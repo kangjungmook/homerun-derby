@@ -50,6 +50,7 @@ let result: SwingResult | null = null;
 let swung = false; // 배트가 공 위치를 지났는가
 let landMs = 0;
 let landed = false;
+let opened = false; // 결과판을 폈는가
 let said = false; // 이 타구에 중계 멘트를 했는가
 let mitted = false; // 지나간 공이 미트에 꽂혔는가
 let streak = 0; // 이어진 홈런 수
@@ -222,7 +223,7 @@ function newGame(id: string | null = null, given?: number) {
 
 function ready() {
   swing = result = null;
-  swung = landed = mitted = said = offered = false;
+  swung = landed = opened = mitted = said = offered = false;
   scene.heat(false);
   scene.fx.clear();
   setCheer(0);
@@ -465,9 +466,15 @@ const turnNote = (): TurnNote | undefined => {
   return t && { points: t.points, strike: t.strike, mine: !watched };
 };
 
-/** 판정을 띄우고 그 순간의 장면을 결과판에 붙인다 */
+/** 판정을 띄운다. 친 공은 눈으로 다 따라간 뒤에 결과판을 편다 */
 function judge(r: SwingResult, p: Pitch) {
   ui.verdict(r, streak, p, turnNote());
+  if (!r.flight) reveal(p);
+}
+
+/** 결과판을 펴고 그 순간의 장면을 붙인다 */
+function reveal(p: Pitch) {
+  ui.open();
   scene.snapshot(ui.shot, p.plateX, p.plateY, swing && { x: swing.x / 1000, y: swing.y / 1000 });
 }
 
@@ -731,7 +738,7 @@ function update(now: number, gap: number) {
     if (ms < 10) scene.squash(1 - Math.max(0, ms) / 10);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260 && !watched);
     if (ms > wide) scene.follow(true);
-    if (!landed) ui.trace(ms / landMs);
+    if (!opened && (!landed || r.outcome === "grounder")) ui.trace(ms);
     if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1500 && ms < landMs - 700) {
       said = true;
       ui.say(["큰 타구, 담장 쪽으로", "뻗어 갑니다", "외야 깊숙이 날아갑니다"][results.length % 3]);
@@ -739,7 +746,7 @@ function update(now: number, gap: number) {
     const settled = ms > landMs + 3500; // 결과를 읽는 동안에는 관중이 가라앉는다
     if (r.outcome === "homerun" && ms > 700) setCheer(settled ? 0.2 : 1);
     else if (r.solid && ms > 500) setCheer(settled ? 0 : 0.3);
-    if (ms >= landMs && !landed) {
+    if (ms >= Math.max(landMs, 900) && !landed) {
       landed = true;
       judge(r, current!);
       showScore(results.length);
@@ -748,12 +755,18 @@ function update(now: number, gap: number) {
         buzz(40, 60, 40, 60, 120);
         if (!calm()) scene.lookUp(26);
         if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom);
-      } else if (!calm()) {
+      } else if (!calm() && landMs >= 900) {
         const b = scene.ballAt();
         scene.fx.dust(b.clone().setY(0.05), 1.6, Math.hypot(b.x, b.z) > 30);
       }
     }
-    if (ms > Math.max(landMs, 900) + cfg.flow.resultMs) offer(now);
+    const seen = watchMs(r);
+    if (ms > seen && !opened) {
+      opened = true;
+      if (r.outcome === "grounder") ui.trace(Infinity);
+      reveal(current!);
+    }
+    if (ms > seen + cfg.flow.resultMs) offer(now);
   }
 }
 
@@ -767,6 +780,12 @@ function slowdown(r: SwingResult, ms: number): number {
   if (r.outcome !== "homerun") return 1;
   const k = Math.abs(ms - (landMs - 350)) / 450; // 관중석에 떨어지기 직전
   return k < 1 ? 0.3 + 0.7 * k * k : 1;
+}
+
+/** 결과판이 공을 가리지 않고 기다리는 시간 (ms). 땅볼은 구르는 모습을, 나머지는 떨어진 뒤까지 보여 준다 */
+function watchMs(r: SwingResult): number {
+  if (r.outcome === "grounder") return Math.max(1500, Math.min((r.flight!.path.length / 3 - 1) * DT, 3500));
+  return Math.max(1500, landMs + (r.outcome === "homerun" ? 1800 : r.outcome === "foul" ? 600 : 1300));
 }
 
 /** 타구가 땅이나 관중석에 닿는 시각 (ms) */

@@ -116,7 +116,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <dl data-id="stats">
         <div><dt>타구 속도</dt><dd><b data-id="ev"></b> km/h</dd></div>
         <div><dt>발사각</dt><dd><b data-id="la"></b>°</dd></div>
-        <div><dt>비거리</dt><dd><b data-id="dist"></b> m</dd></div>
+        <div><dt data-id="distK"></dt><dd><b data-id="dist"></b> m</dd></div>
       </dl>
       <div class="more" data-id="more" hidden>
         <figure data-id="fieldBox"><svg data-id="field" viewBox="0 0 140 108" aria-hidden="true"></svg><figcaption data-id="way"></figcaption></figure>
@@ -212,7 +212,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     $("timing").hidden = !on;
     if (on) root.querySelector<HTMLElement>(".timing b")!.style.left = `${50 + (Math.max(-80, Math.min(80, r.timingMs!)) / 80) * 48}%`;
   };
-  let track: [number, number][] = [];
+  let ran: (ms: number) => number = () => 0; // 그 시각까지 나아간 거리
   const cell = (k: string, v: string) => {
     const d = document.createElement("div");
     d.append(Object.assign(document.createElement("dt"), { textContent: k }), Object.assign(document.createElement("dd"), { textContent: v }));
@@ -333,51 +333,55 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     /** 큰 타구가 떨어지기 전의 중계 멘트. 결과는 말하지 않는다 */
     say: (text: string) => pop(text, "", "cast"),
-    /** 타구 분석 창. path는 떨어질 때까지의 궤적 */
+    /** 타구 분석 창. 공을 보는 동안은 얇은 띠로만 두고 open에서 편다. 땅볼은 멈출 때까지, 나머지는 떨어질 때까지가 궤적이다 */
     flight(r: SwingResult, landSec: number, pitch: Pitch) {
       const f = r.flight!;
-      const end = Math.min(f.path.length / 3 - 1, Math.round(landSec / CONFIG.physics.dt));
+      const roll = r.outcome === "grounder";
+      const end = Math.min(f.path.length / 3 - 1, roll ? Infinity : Math.round(landSec / CONFIG.physics.dt));
+      ran = (ms) => {
+        const i = Math.min(end, Math.max(0, Math.round(ms / 1000 / CONFIG.physics.dt))) * 3;
+        return Math.hypot(f.path[i], f.path[i + 2]);
+      };
+      $("distK").textContent = roll ? "굴러간 거리" : "비거리";
       [airSec, endStep] = [landSec, end];
       const [ex, ez] = [f.path[end * 3], f.path[end * 3 + 2]];
       const fence = fenceAt(ex, ez, CONFIG.park);
       const k = 312 / Math.max(fence + 18, Math.hypot(ex, ez) + 6);
-      track = [];
+      const track: [number, number][] = [];
       let top = 1;
       for (let i = 0; i <= end; i++) top = Math.max(top, f.path[i * 3 + 1]);
       for (let n = 0; n <= 60; n++) {
         const i = Math.round((end * n) / 60) * 3;
         track.push([4 + Math.max(0, Math.hypot(f.path[i], f.path[i + 2])) * k, 80 - f.path[i + 1] * Math.min(k, 1.9, 72 / top)]);
       }
+      $("line").setAttribute("points", track.join(" "));
+      $("dot").setAttribute("cx", String(track[60][0]));
+      $("dot").setAttribute("cy", String(track[60][1]));
       const fx = 4 + fence * k;
       $("fence").setAttribute("d", `M${fx} 80V${80 - 10}`);
       $("fenceM").setAttribute("x", String(fx - 8));
       $("fenceM").setAttribute("y", "75");
       $("fenceM").textContent = `담장 ${fence.toFixed(0)}m`;
       $("grid").innerHTML = [50, 100].map((d) => `<path d="M${4 + d * k} 80V8" /><text x="${4 + d * k + 4}" y="16">${d}m</text>`).join("");
-      $("what").textContent = "타구 추적 중";
       $("note").textContent = named(pitch);
       $("more").hidden = $("next").hidden = true;
       timing(r);
       $("ev").textContent = r.exitKmh.toFixed(0);
       $("la").textContent = r.launchDeg.toFixed(0);
-      $("dist").textContent = "–";
+      $("dist").textContent = "0";
       $("stats").hidden = false;
       $("arc").removeAttribute("hidden");
       $("call").classList.remove("hr");
+      $("call").classList.add("live");
       $("call").hidden = false;
     },
-    /** 날아가는 동안 궤적을 이어 그린다. k: 0~1 */
-    trace(k: number) {
-      const n = Math.min(60, Math.max(0, k) * 60);
-      const i = Math.min(59, Math.floor(n));
-      const [a, b] = [track[i], track[i + 1]];
-      const tip = [a[0] + (b[0] - a[0]) * (n - i), a[1] + (b[1] - a[1]) * (n - i)];
-      $("line").setAttribute("points", [...track.slice(0, i + 1), tip].join(" "));
-      $("dot").setAttribute("cx", String(tip[0]));
-      $("dot").setAttribute("cy", String(tip[1]));
-    },
+    /** 결과판을 편다 */
+    open: () => void $("call").classList.remove("live"),
+    /** 타구 시각 ms까지 나아간 거리를 띠에 올린다 */
+    trace: (ms: number) => void ($("dist").textContent = ran(ms).toFixed(0)),
     /** 판정. streak: 이번까지 이어진 홈런 수 */
     verdict(r: SwingResult, streak: number, pitch: Pitch, turn?: TurnNote) {
+      const d = `${r.distance.toFixed(0)}m`;
       $("what").textContent = turn && r.outcome === "take" ? (turn.strike ? "스트라이크" : "볼") : NAME[r.outcome];
       $("note").textContent = named(pitch);
       $("more").hidden = $("call").hidden = false;
@@ -392,19 +396,18 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
         let top = 0;
         for (let i = 0; i <= endStep; i++) top = Math.max(top, p[i * 3 + 1]);
         $("way").textContent = way((Math.atan2(p[endStep * 3], -p[endStep * 3 + 2]) * 180) / Math.PI);
-        $("fine").replaceChildren(cell("최고 높이", `${top.toFixed(0)}m`), cell("날아간 시간", `${airSec.toFixed(1)}초`), ...facts(r).slice(0, 1));
+        $("fine").replaceChildren(cell("최고 높이", `${top.toFixed(0)}m`), r.outcome === "grounder" ? cell("첫 바운드", d) : cell("날아간 시간", `${airSec.toFixed(1)}초`), ...facts(r).slice(0, 1));
       }
       const gain = turn?.points ? `${turn.mine ? "" : "상대 "}+${turn.points}점` : "";
       const watched = turn && !turn.mine;
       const line = (...s: string[]) => s.filter(Boolean).join("  ");
-      const d = `${r.distance.toFixed(0)}m`;
       if (r.flight) {
-        $("dist").textContent = r.distance.toFixed(0);
+        if (r.outcome !== "grounder") $("dist").textContent = r.distance.toFixed(0);
         $("call").classList.toggle("hr", r.outcome === "homerun");
       }
       if (r.outcome === "homerun")
         return pop(r.distance >= 130 ? "초대형 홈런" : "홈런", line(d, barrel(r) ? "배럴" : "", streak > 1 ? `${streak}연속` : "", gain), "gold huge");
-      if (r.flight) return pop(NAME[r.outcome], line(r.outcome === "foul" ? "" : d, barrel(r) ? "배럴 타구" : "", gain), r.outcome === "foul" ? "dim" : "");
+      if (r.flight) return pop(NAME[r.outcome], line(r.outcome === "foul" || r.outcome === "grounder" ? "" : d, barrel(r) ? "배럴 타구" : "", gain), r.outcome === "foul" ? "dim" : "");
       $("arc").setAttribute("hidden", "");
       $("stats").hidden = true;
       timing(r);

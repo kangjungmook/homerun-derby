@@ -95,6 +95,9 @@ b, dd, li { font-variant-numeric: tabular-nums; }
 h3 { font: 400 clamp(1.375rem, 6.5vw, 1.875rem) / 1.1 "Call", "Barlow Condensed", sans-serif; }
 .call header p { font: 600 var(--fs-m) / 1.2 "Barlow Condensed", system-ui, sans-serif; color: var(--muted); }
 .call.hr h3 { color: var(--amber); }
+/* 공이 날아가는 동안은 숫자 한 줄만 남겨 경기장을 비운다 */
+.call.live > :not(dl) { display: none; }
+.call.live dl { margin: 0; }
 .call button { margin-top: 12px; }
 .more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .more.miss { grid-template-columns: 1fr; border: 0; padding: 0; margin: 0; }

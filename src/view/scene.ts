@@ -18,7 +18,7 @@ const VIEWS = {
 };
 const FIT_ASPECT = 390 / 844; // 좌우 폭을 맞춘 기준 화면
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
-const TRAIL = 22;
+const TRAIL = 44;
 
 /** [노브에서의 거리에 따른 반지름, 높이]와 몸통색. 모두 노브가 원점, +y로 뻗는다 */
 const HANDLE = [[0, 0], [0.026, 0], [0.026, 0.018], [0.0125, 0.035], [0.0125, 0.285], [0.0128, 0.295], [0.0135, 0.34], [0.02, 0.45]];
@@ -140,7 +140,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   scene.add(ball, trail, shadow);
   const trailPts: THREE.Vector3[] = [];
   /** 멀리서도 보이도록 화면상 최소 크기를 보장한다 */
-  const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * 0.0052 * Math.min(1, camera.fov / HOME_FOV)) / R);
+  let big = 0; // 타구를 쫓는 동안 1로 커진다. 투구의 크기와 꼬리는 그대로 둔다
+  const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * (0.0052 + 0.0045 * big) * Math.min(1, camera.fov / HOME_FOV)) / R);
 
   const bat = new THREE.Mesh(
     batGeometry("standard"), new THREE.MeshPhongMaterial({ vertexColors: true, specular: oklch(0.5, 0.02, 80), shininess: 60 }),
@@ -202,6 +203,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   const fx = createFx(scene);
   const trailMat = trail.material as THREE.MeshBasicMaterial;
   const plain = trailMat.color.clone();
+  let glow = 0.2;
   const hot = oklch(0.85, 0.13, 75);
 
   const look = HOME_LOOK.clone();
@@ -336,7 +338,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       shadow.position.set(x, 0.015, z);
       shadow.scale.setScalar(R * ball.scale.x * 1.3);
       trailPts.unshift(ball.position.clone());
-      trailPts.length = Math.min(trailPts.length, TRAIL);
+      trailPts.length = Math.min(trailPts.length, following ? TRAIL : TRAIL / 2);
     },
     hideBall() {
       held = false;
@@ -347,7 +349,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     /** 정타면 공 꼬리가 달아오른다 */
     heat(on: boolean) {
       trailMat.color.copy(on ? hot : plain);
-      trailMat.opacity = on ? 0.42 : 0.2;
+      glow = on ? 0.42 : 0.2;
     },
     fx,
     ballAt: () => ball.position,
@@ -512,10 +514,12 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         camera.rotateY((Math.random() - 0.5) * shake);
         shake *= Math.exp(-dt * 14);
       }
+      big += ((following ? 1 : 0) - big) * (1 - Math.exp(-dt * 5));
+      trailMat.opacity = glow + 0.2 * big;
       const m = new THREE.Matrix4();
       for (let i = 0; i < TRAIL; i++) {
         const p = trailPts[i];
-        const s = p ? seen(p) * (1 - i / TRAIL) * 0.9 : 0;
+        const s = p ? seen(p) * (1 - i / trailPts.length) * 0.9 : 0;
         m.makeScale(s, s, s);
         if (p) m.setPosition(p);
         trail.setMatrixAt(i, m);
