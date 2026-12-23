@@ -12,7 +12,7 @@ const mm = (v: number, [lo, hi]: number[]) => Math.round(Math.min(hi, Math.max(l
 const swingAt = (p: Pitch, ms: number, dx: number, dy: number) => ({
   t: Math.max(0, Math.round((p.plateSec * 1000 + ms) * 10)),
   x: mm(p.plateX - dx, C.input.aimX),
-  y: mm(p.plateY - dy, C.input.aimY), a: 0, s: 5000,
+  y: mm(p.plateY - dy, C.input.aimY), a: 0, s: 9000,
 });
 const homer: Turn = { pitch: MID, swing: swingAt(throwDuel(MID, C), 0, 0, 0.025) };
 const ball: Turn = { pitch: WIDE, swing: null };
@@ -92,7 +92,7 @@ describe("재계산과 입력 검사", () => {
     bad({ x: 451 });
     bad({ y: 810.5 });
     bad({ e: NaN });
-    bad({}, { t: -1, x: 0, y: 800, a: 0, s: 5000 });
+    bad({}, { t: -1, x: 0, y: 800, a: 0, s: 9000 });
   });
 });
 

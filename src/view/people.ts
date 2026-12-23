@@ -51,7 +51,7 @@ function bend(a: THREE.Vector3, end: THREE.Vector3, hint: THREE.Vector3, l1: num
   return { mid, end: a.clone().addScaledVector(dir, d), pole };
 }
 
-interface Meshes { body: THREE.BufferGeometry; glove: THREE.BufferGeometry }
+interface Meshes { body: THREE.BufferGeometry; glove: THREE.BufferGeometry; far: Omit<Meshes, "far"> }
 let meshes: Promise<Meshes> | null = null;
 async function load(url: string): Promise<THREE.BufferGeometry> {
   const res = await fetch(url);
@@ -122,7 +122,29 @@ function numberTexture() {
 // 조명탑 방향. 야간 경기 특유의 여러 갈래 그림자를 만든다.
 const LAMPS: P3[] = [[-0.75, 1, -0.5], [0.8, 1, -0.35], [0.35, 1, 0.8]];
 
-export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: boolean }) {
+/** 가까운 정점끼리 묶어 면을 줄인다. 멀리 서 있는 수비수용이고, 정점 자료는 원본과 함께 쓴다 */
+function coarse(g: THREE.BufferGeometry, cell: number) {
+  const p = g.getAttribute("position");
+  const slot = g.getAttribute("slot");
+  const first = new Map<string, number>();
+  const to = Array.from({ length: p.count }, (_, i) => {
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v / cell)).join() + (slot ? slot.getX(i) : "");
+    if (!first.has(key)) first.set(key, i);
+    return first.get(key)!;
+  });
+  const idx: number[] = [];
+  const all = g.index!.array;
+  for (let i = 0; i < all.length; i += 3) {
+    const [a, b, c] = [to[all[i]], to[all[i + 1]], to[all[i + 2]]];
+    if (a !== b && b !== c && a !== c) idx.push(a, b, c);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [k, v] of Object.entries(g.attributes)) out.setAttribute(k, v);
+  return out.setIndex(idx);
+}
+
+/** far: 멀리 서 있는 사람. 면과 그림자를 줄여 그린다 */
+export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: boolean; far?: boolean }) {
   const group = new THREE.Group();
   const bones = BONES.map(() => {
     const b = new THREE.Bone();
@@ -225,8 +247,9 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
     }
   }
 
-  meshes ??= Promise.all([load(bodyUrl), load(gloveUrl)]).then(([body, g]) => ({ body, glove: g }));
-  void meshes.then((g) => {
+  meshes ??= Promise.all([load(bodyUrl), load(gloveUrl)]).then(([body, glove]) => ({ body, glove, far: { body: coarse(body, 0.03), glove: coarse(glove, 0.03) } }));
+  void meshes.then((all) => {
+    const g = opt.far ? all.far : all;
     const add = (m: THREE.Material) => {
       const mesh = new THREE.SkinnedMesh(g.body, m);
       mesh.bind(skeleton, new THREE.Matrix4());
@@ -235,7 +258,7 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
       return mesh;
     };
     add(cloth);
-    LAMPS.forEach((l, i) => {
+    LAMPS.slice(0, opt.far ? 1 : 3).forEach((l, i) => {
       const dark = new THREE.MeshBasicMaterial({
         color: oklch(0.17, 0.015, 140), transparent: true, opacity: 0.26, depthWrite: false,
         stencilWrite: true, stencilRef: i + 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
@@ -468,4 +491,59 @@ export function batterSwing(u: number, height: number, t: number): { pose: Pose;
       footR: [-1.0, 0.085 + 0.1 * turn, 0.36], kneeR: [-0.5, 0.5, 0.3 - 0.5 * turn],
     },
   };
+}
+
+/** 자세를 통째로 옮기고 돌린다. deg는 바라볼 방향(0 = +z) */
+export function place(p: Pose, x: number, z: number, deg: number): Pose {
+  const [s, c] = [Math.sin(rad(deg)), Math.cos(rad(deg))];
+  const out = { heel: p.heel, yaw: p.yaw.map((y) => y + deg) } as unknown as Record<string, number[]>;
+  for (const k of KEYS) if (p[k].length === 3) out[k] = [c * p[k][0] + s * p[k][2]! + x, p[k][1], c * p[k][2]! - s * p[k][0] + z];
+  return out as unknown as Pose;
+}
+const mixPose = (a: Pose, b: Pose, k: number) =>
+  k <= 0 ? a : k >= 1 ? b : Object.fromEntries(KEYS.map((n) => [n, a[n].map((v, i) => v + (b[n][i]! - v) * k)])) as unknown as Pose;
+
+/** 무릎을 굽히고 공을 기다리는 수비수 */
+const READY: Pose = {
+  hip: [0, 0.76, -0.12], neck: [0, 1.2, 0.17], yaw: [0, 0, 0, -16, 16], heel: [6, 6],
+  handR: [-0.2, 0.74, 0.42], handL: [0.2, 0.74, 0.44], elbowR: [-0.45, 0.85, 0.1], elbowL: [0.45, 0.85, 0.1],
+  footR: [-0.31, 0.09, 0], footL: [0.31, 0.09, 0], kneeR: [-0.36, 0.5, 0.5], kneeL: [0.36, 0.5, 0.5],
+};
+const STAND: Pose = {
+  hip: [0, 0.92, 0], neck: [0, 1.45, 0.02], yaw: [0, 0, 0, -14, 14], heel: [0, 0],
+  handR: [-0.27, 0.86, 0.1], handL: [0.27, 0.9, 0.16], elbowR: [-0.36, 1.1, -0.15], elbowL: [0.36, 1.1, -0.15],
+  footR: [-0.15, 0.085, 0], footL: [0.15, 0.085, 0.02], kneeR: [-0.17, 0.5, 0.3], kneeL: [0.17, 0.5, 0.3],
+};
+/** 달리기. a는 걸음의 위상 */
+function running(a: number): Pose {
+  const s = Math.sin(a);
+  const up = (v: number) => 0.09 + 0.36 * Math.max(0, v);
+  return {
+    hip: [0, 0.88 + 0.03 * Math.cos(a * 2), 0], neck: [0, 1.39 + 0.03 * Math.cos(a * 2), 0.17], yaw: [-12 * s, 16 * s, 0, 0, 0],
+    heel: [Math.max(0, -s) * 50, Math.max(0, s) * 50],
+    handR: [-0.2, 1.08 - 0.1 * s, 0.1 - 0.32 * s], handL: [0.2, 1.08 + 0.1 * s, 0.1 + 0.32 * s],
+    elbowR: [-0.34, 1.05, -0.3 - 0.2 * s], elbowL: [0.34, 1.05, -0.3 + 0.2 * s],
+    footR: [-0.09, up(Math.cos(a)), 0.46 * s], footL: [0.09, up(-Math.cos(a)), -0.46 * s],
+    kneeR: [-0.1, 0.6, 0.9], kneeL: [0.1, 0.6, 0.9],
+  };
+}
+/** 앞쪽 h 높이로 오는 공에 글러브를 댄다 */
+function reaching(h: number): Pose {
+  const low = Math.min(1, Math.max(0, (1 - h) / 0.8));
+  return {
+    hip: [0, 0.92 - 0.36 * low, -0.16 * low], neck: [0, 1.45 - 0.47 * low, 0.05 + 0.24 * low], yaw: [0, 0, 0, -16, 16], heel: [10 * low, 0],
+    handL: [0.08, h, 0.45], handR: [-0.08, h + 0.06, 0.38], elbowL: [0.5, h, 0.1], elbowR: [-0.45, h, 0.1],
+    footR: [-0.17 - 0.18 * low, 0.09, -0.12 * low], footL: [0.17 + 0.16 * low, 0.09, 0.08], kneeR: [-0.38, 0.5, 0.5], kneeL: [0.38, 0.5, 0.5],
+  };
+}
+/** 공을 잡은 뒤 가슴 앞에 쥔다 */
+const HOLD: Pose = { ...STAND, handL: [0.1, 1.2, 0.3], handR: [-0.05, 1.18, 0.32], elbowL: [0.4, 1.0, 0.05], elbowR: [-0.4, 1.0, 0.05] };
+
+/**
+ * 수비수. crouch: 자세를 낮춘 정도, run: 뛰는 정도, step: 걸음의 위상, reach: 글러브를 댄 정도, h: 공 높이, kept: 잡고 나서 흐른 시간 (s)
+ */
+export function fielderPose(f: { crouch: number; run: number; step: number; reach: number; h: number; kept: number }, t: number): Pose {
+  const idle = breathe(mixPose(STAND, READY, smooth(f.crouch)), t, 1 - f.run, [1, 0], (wander(t, 2.3, 4) - 0.5) * 30 * (1 - f.crouch));
+  const p = mixPose(mixPose(idle, running(f.step), smooth(f.run)), reaching(f.h), smooth(f.reach));
+  return mixPose(p, HOLD, smooth(f.kept / 0.5));
 }

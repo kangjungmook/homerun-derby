@@ -246,12 +246,13 @@ function crowd(park: Config["park"]) {
   g.setAttribute("aWho", new THREE.InstancedBufferAttribute(extra, 3));
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: { value: 0 }, uCheer: { value: 0 }, uMove: { value: 1 }, uMap: { value: crowdAtlas() },
+      uTime: { value: 0 }, uCheer: { value: 0 }, uMove: { value: 1 }, uBall: { value: new THREE.Vector3(0, -999, 0) }, uMap: { value: crowdAtlas() },
       uSkin: { value: oklch(0.66, 0.06, 58) }, uHaze: { value: HAZE },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aWho;
       uniform float uTime, uCheer, uMove;
+      uniform vec3 uBall;
       varying vec3 vShirt;
       varying vec2 vU;
       varying float vD, vLit, vFlash;
@@ -259,7 +260,14 @@ function crowd(park: Config["park"]) {
         float ph = aWho.z;
         vec3 p = position;
         float wild = step(ph * 0.9 + 0.08, uCheer);
-        p.y += abs(sin(uTime * (5.0 + 3.0 * ph) + ph * 6.28)) * wild * 0.35;
+        // 환호: 펄쩍 뛰는 사람, 서서 박수 치는 사람, 팔을 들었다 내리는 사람이 섞인다
+        float kind = fract(ph * 7.3);
+        p.y += wild * (0.12 + abs(sin(uTime * (5.0 + 3.0 * ph) + ph * 6.28)) * 0.4 * step(kind, 0.45));
+        // 공이 날아오면 가까운 사람은 손을 뻗고, 바로 앞 사람은 몸을 숙인다
+        vec3 toBall = uBall - instanceMatrix[3].xyz;
+        float away = length(toBall);
+        float grab = 1.0 - smoothstep(3.0, 9.0, away);
+        float duck = 1.0 - smoothstep(1.0, 2.2, away);
         // 평소: 구역(9도)마다 돌아가며 박자에 맞춰 응원하고, 파도타기가 돌고, 혼자서도 손을 든다
         float deg = degrees(atan(instanceMatrix[3].x, -instanceMatrix[3].z));
         float sec = floor((deg + 360.0) / 9.0);
@@ -268,8 +276,13 @@ function crowd(park: Config["park"]) {
         float beat = sin(uTime * 6.6 + ph * 0.9); // 사람마다 조금씩 늦다
         float wave = smoothstep(7.0, 0.0, abs(deg - mod(uTime * 32.0, 380.0) + 120.0));
         float solo = step(0.93, fract(sin(floor(uTime * 0.7 + ph * 57.0) * 3.7 + ph * 913.0) * 4375.5));
-        float up = max(wild, uMove * max(max(club * step(0.1, beat), step(0.35, wave)), solo));
+        float hands = wild * step(kind < 0.45 ? -0.2 : 0.25, sin(uTime * (1.6 + 2.2 * ph) + ph * 50.0)) * step(kind, 0.8);
+        float up = (1.0 - duck) * max(max(hands, step(0.35, grab)), uMove * max(max(club * step(0.1, beat), step(0.35, wave)), solo));
         p.y += uMove * (club * max(beat, 0.0) * 0.2 + wave * 0.35 + sin(uTime * (1.4 + ph) + ph * 40.0) * 0.015);
+        p.y -= duck * 0.55;
+        // 모두 공이 떨어지는 쪽으로 몸을 기울인다. instanceMatrix[0]은 그 사람의 오른쪽
+        float side = dot(toBall, instanceMatrix[0].xyz);
+        p.x += uv.y * (grab * clamp(side, -1.0, 1.0) * 0.45 + (1.0 - smoothstep(25.0, 90.0, away)) * sign(side) * 0.13);
         // 발은 두고 윗몸만 기운다
         p.x += uv.y * (club * sin(uTime * 3.3) * 0.16 + sin(uTime * (0.7 + 1.3 * ph) + ph * 30.0) * 0.09) * mix(0.3, 1.0, uMove);
         vec4 mv = viewMatrix * instanceMatrix * vec4(p, 1.0);
@@ -388,7 +401,11 @@ function distanceSigns(park: Config["park"], scene: THREE.Scene) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.9), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
     const d = edge(deg, park) - 0.12;
     m.position.set(Math.sin(rad(deg)) * d, 1.45, -Math.cos(rad(deg)) * d);
-    m.rotation.y = -rad(deg);
+    // 담장은 홈에서 본 방향과 비스듬하다. 담장 면에 맞춰 돌려야 글자가 묻히지 않는다
+    const [a, b] = [edge(deg - 1, park), edge(deg + 1, park)];
+    m.rotation.y = Math.atan2(
+      Math.cos(rad(deg + 1)) * b - Math.cos(rad(deg - 1)) * a, Math.sin(rad(deg + 1)) * b - Math.sin(rad(deg - 1)) * a,
+    );
     scene.add(m);
   }
 }

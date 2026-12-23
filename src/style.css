@@ -89,8 +89,6 @@ b, dd, li { font-variant-numeric: tabular-nums; }
   position: absolute; left: 16px; right: 16px; top: 56%;
   text-align: center; text-shadow: 0 1px 4px var(--bg);
 }
-.load { position: absolute; left: 50%; top: calc(56% - 44px); translate: -50% 0; padding: 4px 12px; border-radius: 4px; background: var(--panel); font-weight: 600; white-space: nowrap; }
-.load:empty { display: none; }
 
 .call { pointer-events: auto; }
 .call header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
@@ -269,8 +267,7 @@ form button { margin-top: 12px; }
   .bar { margin-left: max(96px, env(safe-area-inset-left, 0px)); width: min(calc(54% - 104px), 440px); }
   .pop { right: 46%; top: calc(var(--top) + 72px); }
   /* 가운데는 공이 오는 길이라 비워 둔다 */
-  .hint, .load { left: auto; right: calc(16px + env(safe-area-inset-right)); translate: none; }
-  .hint { top: 56%; width: 32%; font-size: 0.875rem; word-break: keep-all; text-wrap: balance; }
+  .hint,   .hint { top: 56%; width: 32%; font-size: 0.875rem; word-break: keep-all; text-wrap: balance; }
   .hint br { display: none; }
   .word { font-size: clamp(2rem, 7vw, 3.5rem); }
   .word.huge { font-size: clamp(2.5rem, 9vw, 4.5rem); }

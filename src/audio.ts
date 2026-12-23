@@ -194,12 +194,6 @@ export function whoosh() {
   burst("bandpass", 420, 1500, 1.6, 0.42, 0.09, 0.17);
 }
 
-/** 피칭머신이 공을 뱉는 소리. 타이밍의 기준이 된다. */
-export function thump() {
-  burst("lowpass", 900, 260, 0.7, 0.9, 0.002, 0.09);
-  ring(120, 0.25, 0.07);
-}
-
 /** 슬로모션: 주변 소리가 먹먹해지고 낮은 울림만 남았다가 돌아온다 */
 export function slow(sec: number) {
   if (!ctx) return;

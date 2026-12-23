@@ -6,10 +6,10 @@ import * as audio from "./audio";
 import * as api from "./api";
 import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
-import { readSwing, track, undercut, type Touch } from "./gesture";
+import { readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
-import { playDuel, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
+import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
 import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
 import { createMatch, type Match } from "./match";
@@ -51,6 +51,7 @@ let result: SwingResult | null = null;
 let swung = false; // 배트가 공 위치를 지났는가
 let landMs = 0;
 let landed = false;
+let caught = Infinity; // 수비수가 타구를 잡는 시각 (ms)
 let opened = false; // 결과판을 폈는가
 let said = false; // 이 타구에 중계 멘트를 했는가
 let mitted = false; // 지나간 공이 미트에 꽂혔는가
@@ -226,7 +227,7 @@ function newGame(id: string | null = null, given?: number) {
 function ready() {
   swing = result = null;
   swung = landed = opened = mitted = said = offered = false;
-  scene.heat(false);
+  caught = Infinity;
   scene.fx.clear();
   setCheer(0);
   if (!pressed) [aim.x, aim.y] = cfg.input.aimStart;
@@ -610,15 +611,6 @@ function cock(now: number): number {
   return -(1 + load) * (1 - pushed);
 }
 
-/** 이 깊이에서 밀면 나올 타구 */
-function loadName(): string {
-  const y = path.at(-1)!.y;
-  if (cfg.input.midY - y < cfg.input.minPush) return "";
-  const S = cfg.swing;
-  const deg = S.baseLaunchDeg + (S.launchDegPerMiss * undercut(y, cfg.input.midY, cfg)) / S.whiffHeight;
-  return deg < 8 ? "땅볼 각도" : deg < 17 ? "라인드라이브 각도" : deg < 40 ? "홈런 각도" : "너무 높은 각도";
-}
-
 // 버튼을 누를 때와 소리 크기를 바꿀 때 짧게 소리를 낸다. 첫 화면부터 소리가 켜진다
 for (const type of ["click", "change"]) document.addEventListener(type, (e) => {
   if (!(e.target as Element).closest(type === "click" ? "button" : "[data-k=volume]")) return;
@@ -642,10 +634,9 @@ function update(now: number, gap: number) {
   scene.setAim(aim.x, aim.y, !swing && !watched && ["idle", "stand", "windup", "pitch", "aim"].includes(phase));
   const batting = !watched && (phase === "stand" || phase === "windup" || phase === "pitch");
   const loading = batting && pressed && !swing && path.length > 0;
-  ui.load(loading ? loadName() : "");
   scene.setSwipe(batting && (loading || swing) ? path.filter((p) => p.t > path.at(-1)!.t - 160) : null);
   const windupMs = cfg.flow.windupMs + (isDuel ? cfg.flow.duelReadyMs : 0);
-  scene.setLamp(phase === "windup" && ms > windupMs - 450);
+  if (!isDuel && phase === "windup") scene.setPitcher(Math.min(ms / windupMs, 0.999));
   if (isDuel) {
     // 상대가 코스를 잡기 시작하면 글러브를 올리고, 다리는 천천히 들었다가 던지는 순간만 제 속도로 움직인다
     const up = phase === "stand" ? match!.theyHold : phase === "aim" ? pressed : phase === "sent" || phase === "windup";
@@ -665,7 +656,7 @@ function update(now: number, gap: number) {
       pressed && phase === "aim" ? "여기서 떼면 취소" : "",
     );
   }
-  if (isDuel && phase === "pitch") scene.setPitcher(1 + ms / cfg.flow.windupMs);
+  if (phase === "pitch") scene.setPitcher(1 + ms / cfg.flow.windupMs);
 
   if (isDuel) netLine(now);
   if ((phase === "stand" || phase === "sent") && meet(now)) return; // ms가 지난 단계의 값이라 이번 프레임은 여기까지
@@ -688,9 +679,8 @@ function update(now: number, gap: number) {
     if (phase === "windup" && ms >= windupMs) {
       phase = "pitch";
       t0 = now;
-      if (isDuel) audio.whip();
-      else audio.thump();
-      if (isDuel && !calm()) scene.fx.dust(new Vector3(0.5, 0.05, -cfg.pitch.distance - 0.2), 0.5);
+      audio.whip();
+      if (!calm()) scene.fx.dust(new Vector3(0.5, 0.05, -cfg.pitch.distance - 0.2), 0.5);
     }
   } else if (phase === "pitch") {
     const pitch = current!;
@@ -725,6 +715,7 @@ function update(now: number, gap: number) {
           else audio.thud();
           from = at(pitch.path, contact);
           const stop = calm() ? 0 : cfg.flow.hitStopMs * (best ? 1.6 : result.solid ? 1 : 0.4);
+          result = field(result, pitch);
           landMs = landing(result);
           if (watched) {
             // 중계처럼 홈 쪽 카메라로 바꿔 타구를 쫓는다
@@ -739,7 +730,6 @@ function update(now: number, gap: number) {
             scene.closeUp(new Vector3(...from));
           }
           scene.clearTrail();
-          scene.heat(result.solid);
           if (!watched) ui.contact(result);
           ui.flight(result, landMs / 1000, pitch);
           buzz(result.solid ? 35 : 12);
@@ -774,9 +764,14 @@ function update(now: number, gap: number) {
     pace = fly < 0 ? 1 : slowdown(r, fly);
     fly += gap * pace;
     const ms = fly;
+    scene.setPlay(ms);
+    if (!mitted && ms >= caught) {
+      mitted = true;
+      audio.mitt();
+    }
     const wide = great(r) ? 60 : 180; // 이때부터 카메라가 공을 따라간다
     if (ms > wide) scene.closeUp(null);
-    const p = at(f.path, Math.min(Math.max(ms, 0), r.outcome === "homerun" ? landMs : Infinity));
+    const p = at(f.path, Math.min(Math.max(ms, 0), r.outcome === "homerun" ? landMs : caught));
     // 실제로 맞은 위치에서 계산상의 출발점으로 짧게 이어 붙인다
     const k = Math.exp(-Math.max(ms, 0) / 60);
     const s = at(f.path, 0);
@@ -801,7 +796,7 @@ function update(now: number, gap: number) {
         buzz(40, 60, 40, 60, 120);
         if (!calm()) scene.lookUp(26);
         if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom);
-      } else if (!calm() && landMs >= 900) {
+      } else if (!calm() && landMs >= 900 && landMs < caught) {
         const b = scene.ballAt();
         scene.fx.dust(b.clone().setY(0.05), 1.6, Math.hypot(b.x, b.z) > 30);
       }
@@ -814,6 +809,17 @@ function update(now: number, gap: number) {
     }
     if (ms > seen + cfg.flow.resultMs) offer(now);
   }
+}
+
+/** 수비수를 움직이고, 잡힌 타구는 거기서 끊는다. 보여 주는 것만 바뀌고 비거리와 점수는 그대로다 */
+function field(r: SwingResult, pitch: Pitch): SwingResult {
+  const f = r.flight!;
+  const long = isDuel && pointsFor(r, isStrike(pitch, cfg), cfg) > 0; // 대결에서 점수가 나는 장타는 떨어진 뒤에 잡는다
+  caught = scene.play(f.path, f.landStep, r.outcome === "homerun" ? "out" : r.outcome === "foul" ? "foul" : "in", !long);
+  mitted = false;
+  if (caught === Infinity) return r;
+  const step = Math.round(caught / DT);
+  return { ...r, flight: { ...f, path: f.path.slice(0, step * 3 + 3), landStep: Math.min(f.landStep, step) } };
 }
 
 /** 슬로모션을 보여 줄 만한 타구인가 */

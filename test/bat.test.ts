@@ -10,7 +10,7 @@ const hit = (bat: BatKind, ms = 0, dx = 0, dy = 0.02) => {
   const c = { ...C, swing: swingWith(C.swing, bat) };
   return resolveSwing(p, {
     t: Math.round((p.plateSec * 1000 + ms) * 10),
-    x: Math.round((p.plateX - dx) * 1000), y: Math.round((p.plateY - dy) * 1000), a: 0, s: 5000,
+    x: Math.round((p.plateX - dx) * 1000), y: Math.round((p.plateY - dy) * 1000), a: 0, s: 9000,
   }, c);
 };
 
@@ -47,6 +47,6 @@ it("배럴 기준은 98mph 26~30도, 116mph 8~50도", () => {
 });
 
 it("서버 재계산에 배트가 반영된다", () => {
-  const inputs = makePitches(1, C).map((q) => ({ t: Math.round(q.plateSec * 10000), x: Math.round(q.plateX * 1000), y: Math.round(q.plateY * 1000) - 20, a: 0, s: 5000 }));
+  const inputs = makePitches(1, C).map((q) => ({ t: Math.round(q.plateSec * 10000), x: Math.round(q.plateX * 1000), y: Math.round(q.plateY * 1000) - 20, a: 0, s: 9000 }));
   expect(playGame(1, inputs, C, "standard").best).not.toBe(playGame(1, inputs, C, "heavy").best);
 });

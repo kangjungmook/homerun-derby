@@ -76,7 +76,8 @@ export function flyHit(start: Ball, c: Config): HitFlight {
     const rolling = landStep >= 0 && b.p[1] <= R && b.v[1] === 0;
     if (rolling) {
       const s = Math.sqrt(b.v[0] * b.v[0] + b.v[2] * b.v[2]);
-      const next = s - ph.rollDecel * ph.dt;
+      const air = (0.5 * ph.airDensity * 3.141592653589793 * R * R * ph.dragCd * s * s) / ph.ballMass;
+      const next = s - (ph.rollDecel + air) * ph.dt;
       if (next <= 0) break;
       b.v[0] *= next / s;
       b.v[2] *= next / s;
@@ -123,9 +124,12 @@ export function flyHit(start: Ball, c: Config): HitFlight {
         path.push(...b.p);
         break;
       }
+      // 미끄러지며 잃는 속도는 땅을 누른 세기에 비례하고, 구르기 시작하면(2/7을 잃으면) 더 잃지 않는다
+      const s = Math.sqrt(b.v[0] * b.v[0] + b.v[2] * b.v[2]);
+      const keep = s > 0 ? 1 - Math.min(2 / 7, (ph.turfGrip * (1 + ph.bounce) * -b.v[1]) / s) : 0;
       b.v[1] = -b.v[1] * ph.bounce;
-      b.v[0] *= ph.bounceFriction;
-      b.v[2] *= ph.bounceFriction;
+      b.v[0] *= keep;
+      b.v[2] *= keep;
       b.w = [0, 0, 0];
       if (b.v[1] < 0.6) b.v[1] = 0;
     }

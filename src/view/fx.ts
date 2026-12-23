@@ -42,7 +42,7 @@ export function createFx(scene: THREE.Scene) {
   dots.frustumCulled = false;
   dots.renderOrder = 4;
 
-  // 타격 섬광: 퍼지는 고리와 빛살
+  // 맞는 순간의 짧은 번쩍임
   const f = { uK: { value: 1 }, uPower: { value: 1 } };
   const flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     uniforms: f, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
@@ -50,11 +50,9 @@ export function createFx(scene: THREE.Scene) {
     fragmentShader: /* glsl */ `
       uniform float uK, uPower; varying vec2 vU;
       void main() {
-        float r = length(vU), a = atan(vU.y, vU.x), fade = (1.0 - uK) * (1.0 - uK);
-        float ring = exp(-pow((r - 0.2 - 0.7 * uK) * 16.0, 2.0)) * 0.7;
-        float ray = pow(abs(sin(a * 4.0 + 0.6) * sin(a * 7.0 + 1.9)), 9.0) * smoothstep(0.95, 0.1, r) * 1.6 * uPower;
-        float core = exp(-r * r * (18.0 + 70.0 * uK)) * 1.5;
-        gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * (ring + ray + core) * fade * uPower * step(r, 1.0), 1.0);
+        float r = length(vU), fade = (1.0 - uK) * (1.0 - uK);
+        float core = exp(-r * r * (18.0 + 70.0 * uK));
+        gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * core * fade * uPower * step(r, 1.0), 1.0);
       }`,
   }));
   flash.renderOrder = 7;
@@ -80,16 +78,16 @@ export function createFx(scene: THREE.Scene) {
   const SHELLS = [oklch(0.86, 0.13, 82), oklch(0.95, 0.02, 90), oklch(0.66, 0.17, 28), oklch(0.75, 0.08, 250)];
 
   return {
-    /** power 0~1. 세게 맞을수록 크고 빛살이 생긴다 */
+    /** power 0~1. 공에 묻은 흙과 가루가 튄다 */
     hit(p: THREE.Vector3, power: number) {
       born = u.uTime.value;
       f.uPower.value = 0.35 + 0.65 * power;
       flash.position.copy(p);
-      flash.scale.setScalar(0.7 + 1.5 * power);
+      flash.scale.setScalar(0.5 + 0.5 * power);
       for (let i = 0; i < 10 + 34 * power; i++) {
         const v = ball(rnd(1, 3 + 5 * power));
         v.z = -Math.abs(v.z);
-        emit(p, v, chalk, rnd(0.2, 0.5), rnd(0.008, 0.022), 5);
+        emit(p, v, i % 3 ? chalk : clay, rnd(0.25, 0.7), rnd(0.008, 0.022), 5);
       }
       sent();
     },
@@ -119,7 +117,7 @@ export function createFx(scene: THREE.Scene) {
     tick(time: number, camera: THREE.Camera, heightPx: number) {
       u.uTime.value = time;
       u.uPx.value = heightPx / 2;
-      const k = (time - born) / 0.28;
+      const k = (time - born) / 0.12;
       flash.visible = k >= 0 && k < 1;
       f.uK.value = k;
       flash.quaternion.copy(camera.quaternion);

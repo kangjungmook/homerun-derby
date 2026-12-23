@@ -13,7 +13,7 @@ const hit = (kmh: number, deg: number, rpm: number, spray = 0) =>
 const swing = (p: Pitch, ms: number, dx = 0, dy = 0): SwingInput => ({
   t: Math.round((p.plateSec * 1000 + ms) * 10),
   x: Math.round((p.plateX - dx) * 1000),
-  y: Math.round((p.plateY - dy) * 1000), a: 0, s: 5000,
+  y: Math.round((p.plateY - dy) * 1000), a: 0, s: 9000,
 });
 
 describe("타구 비행", () => {
@@ -156,8 +156,8 @@ describe("재현성", () => {
   it("잘못된 입력은 거부한다", () => {
     expect(() => playGame(1.5, inputs, C)).toThrow();
     expect(() => playGame(42, inputs.slice(1), C)).toThrow();
-    expect(() => playGame(42, inputs.map(() => ({ t: 1.5, x: 0, y: 800, a: 0, s: 5000 })), C)).toThrow();
-    expect(() => playGame(42, inputs.map(() => ({ t: 1, x: 9000, y: 800, a: 0, s: 5000 })), C)).toThrow();
+    expect(() => playGame(42, inputs.map(() => ({ t: 1.5, x: 0, y: 800, a: 0, s: 9000 })), C)).toThrow();
+    expect(() => playGame(42, inputs.map(() => ({ t: 1, x: 9000, y: 800, a: 0, s: 9000 })), C)).toThrow();
   });
 
   it("자체 sin/cos이 정확하고, sim은 엔진별로 다른 함수를 쓰지 않는다", () => {
@@ -194,7 +194,20 @@ describe("난이도", () => {
     console.log("난이도", e, n, h);
     expect(e.hr).toBeGreaterThan(n.hr);
     expect(n.hr).toBeGreaterThan(h.hr);
-    expect(h.hr).toBeGreaterThan(0.05);
+    expect(h.hr).toBeGreaterThan(0);
     expect(h.far).toBeLessThan(155);
   }, 20_000);
+});
+
+it("땅볼은 튀어도 살아서 내야를 지나고, 외야에서 멈춘다", () => {
+  const roll = (kmh: number) => {
+    const { path } = flyHit(launch(kmh, -7, 5, 0, 0, [0, 0.8, 0]), C);
+    let i = 0;
+    while (i < path.length / 3 - 1 && -path[i * 3 + 2] < 36) i++;
+    return { sec: i / 240, end: -path.at(-1)! };
+  };
+  expect(roll(160).sec).toBeLessThan(1.4);
+  expect(roll(160).end).toBeGreaterThan(70);
+  expect(roll(160).end).toBeLessThan(100);
+  expect(roll(128).end).toBeLessThan(roll(160).end);
 });

@@ -16,7 +16,7 @@ export function track(path: Touch[], p: Touch): void {
 }
 
 /** 밀기 시작한 높이(m)에서 나올 배트와 공의 상하 차이. 아래에서 시작할수록 공 밑을 올려친다 */
-export function undercut(low: number, plateY: number, c: Config): number {
+function undercut(low: number, plateY: number, c: Config): number {
   const I = c.input;
   const drop = I.midY - low + I.heightShare * (plateY - I.midY);
   const most = c.swing.whiffHeight * 0.95;

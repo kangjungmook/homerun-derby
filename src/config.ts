@@ -14,8 +14,8 @@ export const CONFIG = {
     liftA: 0.4,
     liftB: 2.32,
     bounce: 0.42,
-    bounceFriction: 0.72,
-    rollDecel: 4.5, // m/s^2
+    turfGrip: 0.5, // 튈 때 잔디가 공을 붙잡는 마찰계수. 낮게 튀면 조금, 높이 떨어지면 많이 느려진다
+    rollDecel: 5, // m/s^2, 구를 때 잔디의 저항. 공기저항은 따로 더한다
     maxFlightSec: 14,
   },
   pitch: {
@@ -45,7 +45,7 @@ export const CONFIG = {
     whiffHeight: 0.11, // m, 상하 허용 (실제 약 0.07 + 폰 조작 보정)
     whiffWidth: 0.28, // m, 좌우 허용
     // 아래 일곱 개는 기본형 배트. 다른 배트는 BATS가 덮어쓴다
-    batKmh: 128, // 79.4mph, 2025 MLB에서 평균 스윙이 가장 빠른 타자 수준
+    batKmh: 124, // 77mph. 온 힘으로 정확히 맞혀야 담장을 넘는다
     restitution: 0.243, // 타구속도 = e*투구속도 + (1+e)*배트속도
     sweetX: 0, // m, 가장 잘 맞는 지점. 음수면 손잡이 쪽 (조작 허용치에 맞춰 실제의 3배로 키운 길이)
     lossHandle: 0.46, // 손잡이 쪽 끝에 맞았을 때의 정확도 손실(0~1)
@@ -53,7 +53,7 @@ export const CONFIG = {
     // 민 방향으로 날아가되, 이르면 왼쪽으로 늦으면 오른쪽으로 밀린다. 45도를 넘으면 파울
     sprayDegPerMs: 0.8,
     maxAimDeg: 60, // 민 방향의 한계
-    fullSpeed: 5, // m/s, 손가락이 이 이상 빠르면 온 힘으로 친 것. 폰에서 1초에 화면 세로의 두 배쯤
+    fullSpeed: 6, // m/s, 손가락이 이 이상 빠르면 온 힘으로 친 것. 폰에서 1초에 화면 세로의 두 배쯤
     softest: 0.7, // 아주 천천히 밀었을 때의 배트 속도 비율
     baseLaunchDeg: 18, // 정중앙에 맞았을 때
     launchDegPerMiss: 62, // 상하 허용치만큼 빗맞았을 때 더해지는 각
@@ -142,11 +142,11 @@ export type Level = "easy" | "normal" | "hard";
 export const LEVELS: Record<Level, { pitch: Partial<Config["pitch"]>; swing: Partial<Config["swing"]> }> = {
   easy: {
     pitch: { warmupKmh: [72, 76, 80], startKmh: 84, endKmh: 100, targetHalfWidth: 0.14 },
-    swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.6, batKmh: 134, lossTiming: 0.35 },
+    swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.6, batKmh: 129, lossTiming: 0.35 },
   },
   normal: { pitch: {}, swing: {} },
   hard: {
     pitch: { warmupKmh: [100, 106, 112], startKmh: 122, endKmh: 148, targetHalfWidth: 0.25 },
-    swing: { whiffMs: 58, whiffHeight: 0.092, whiffWidth: 0.24, sprayDegPerMs: 0.92 },
+    swing: { whiffMs: 58, whiffHeight: 0.092, whiffWidth: 0.24, sprayDegPerMs: 0.92, batKmh: 122 },
   },
 };

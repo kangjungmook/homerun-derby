@@ -39,7 +39,7 @@ it("얕게 당기면 낮게, 깊게 당기면 높게 뜬다", () => {
 });
 
 it("빠르게 밀수록 세게 맞는다", () => {
-  const v = [1.5, 3, 5, 9].map((speed) => swipe({ speed })!.exitKmh);
+  const v = [1.5, 3, 6, 9].map((speed) => swipe({ speed })!.exitKmh);
   expect(v[0]).toBeLessThan(v[1]);
   expect(v[1]).toBeLessThan(v[2]);
   expect(v[3]).toBeCloseTo(v[2], 0);
@@ -68,8 +68,8 @@ it("사람처럼 손이 흔들려도 결과가 골고루 나온다", () => {
     count[k] = (count[k] ?? 0) + 1;
   }
   console.log("밀어 치기 분포", count);
-  expect(count.homerun / N).toBeGreaterThan(0.12);
-  expect(count.homerun / N).toBeLessThan(0.45);
+  expect(count.homerun / N).toBeGreaterThan(0.06);
+  expect(count.homerun / N).toBeLessThan(0.18);
   expect(count.whiff / N).toBeGreaterThan(0.03);
   expect((count.take ?? 0) / N).toBeLessThan(0.02);
 });
