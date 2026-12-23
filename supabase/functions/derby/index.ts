@@ -1,9 +1,10 @@
 // 랭킹전 서버. 기록은 받지 않고, 준 시드와 받은 스윙 입력으로 처음부터 다시 계산한다.
 // 배포 파일 만들기: npm run server (dist-server/index.js)
-import { CONFIG, isBat } from "../../../src/config";
+import { CONFIG, GOOGLE_CLIENT, isBat } from "../../../src/config";
 import { nameKey, nameProblem } from "../../../src/name";
 import { playGame, rulesOf } from "../../../src/sim/game";
 import type { SwingInput } from "../../../src/sim/contact";
+import { googleSub } from "./google";
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(f: (r: Request) => Promise<Response>): void };
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -33,6 +34,15 @@ async function sha(s: string) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** 이 계정으로 로그인한 폰이 함께 쓰는 토큰. 서버 열쇠를 모르면 만들 수 없다 */
+// ponytail: 계정마다 토큰이 하나라 폰 하나만 골라 로그아웃시키지는 못한다. 필요해지면 폰별 토큰 표를 둔다
+async function accountToken(account: string) {
+  const utf = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", utf.encode(KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const h = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, utf.encode(account)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-");
+}
+
 async function handle(q: Record<string, unknown>) {
   const token = typeof q.token === "string" && /^[0-9a-f-]{36}$/.test(q.token) ? q.token : null;
   const hash = token ? await sha(token) : "";
@@ -54,6 +64,15 @@ async function handle(q: Record<string, unknown>) {
       if ((e as { code?: string }).code === "23505") throw new Refuse("이미 다른 사람이 쓰는 닉네임입니다");
       throw e;
     }
+  }
+
+  // 구글 계정에 닉네임과 기록을 잇는다. name이 null이면 닉네임부터 정해야 한다
+  if (q.do === "google") {
+    const sub = await googleSub(String(q.credential ?? ""), GOOGLE_CLIENT);
+    if (!sub) throw new Refuse("구글 로그인을 확인하지 못했습니다. 다시 해 주세요");
+    const fresh = await accountToken(`google:${sub}`);
+    const r = await db("rpc/derby_google", "POST", { p_google: await sha(`google:${sub}`), p_token: hash, p_new: await sha(fresh) });
+    return r ? { ...r, token: fresh } : { name: null };
   }
 
   if (q.rules !== rulesOf(CONFIG)) throw new Refuse("새 버전이 나왔습니다. 화면을 새로고침해 주세요");

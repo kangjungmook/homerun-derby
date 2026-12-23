@@ -1,12 +1,13 @@
 <!doctype html>
-<!-- 앱 아이콘을 그린다. 개발 서버에서 /scripts/icon.html 을 열면 1024px 그림이 나온다. ?mask 는 안드로이드용, ?og 는 링크 미리보기용 -->
+<!-- 앱 아이콘을 그린다. 개발 서버에서 /scripts/icon.html 을 열면 1024px 그림이 나온다. ?mask 는 안드로이드용, ?og 는 링크 미리보기용, ?boot 는 로딩 화면에서 움직이는 24칸짜리 그림(scripts/boot.py가 src/assets/boot.webp로 줄인다) -->
 <meta charset="utf-8" /><title>아이콘</title>
 <style>body { margin: 0; background: #888 } canvas { width: 800px; display: block }</style>
 <canvas id="out" width="1024" height="1024"></canvas>
 <script type="module">
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-const S = 1024, N = 160, v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const boot = location.search === "?boot";
+const S = boot ? 520 : 1024, N = boot ? 48 : 160, v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const r = new THREE.WebGLRenderer({ antialias: false });
 r.shadowMap.enabled = true;
 r.shadowMap.type = THREE.PCFShadowMap;
@@ -43,11 +44,13 @@ for (const side of [1, -1]) {
   }
 }
 // 눈
+const eyes = [];
 for (const x of [-0.19, 0.19]) {
   const n = v3(x, -0.05, Math.sqrt(1 - x * x - 0.0025)), e = new THREE.Group();
   e.position.copy(n).multiplyScalar(0.985);
   e.quaternion.setFromUnitVectors(v3(0, 0, 1), n);
   hero.add(e);
+  eyes.push(e);
   add(ball(), mat("#ffffff", 0.3, 0.8), e).scale.set(0.185, 0.27, 0.06);
   const p = add(ball(), dark, e);
   p.scale.set(0.115, 0.175, 0.04);
@@ -112,13 +115,32 @@ const light = (color, k) => {
 };
 const key = light("#fff4e2", 1.7), dome = light("#eef3ff", 1.75);
 scene.add(new THREE.HemisphereLight("#ffffff", "#ffcf8a", 0.55));
-const cam = new THREE.PerspectiveCamera(16.2, 1, 1, 40);
-cam.position.set(0.32, 0.35, 11.2);
-cam.lookAt(0.3, 0.12, 0);
+const cam = new THREE.PerspectiveCamera(boot ? 28 : 16.2, 1, 1, 40);
+cam.position.set(boot ? 0 : 0.32, 0.35, 11.2);
+cam.lookAt(boot ? 0 : 0.3, boot ? 0.4 : 0.12, 0);
+// 로딩 화면의 동작: 배트를 까딱이며 기다리다, 몸을 비틀고, 한 바퀴 돌며 휘두르고, 내려앉는다. t는 초
+const step = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+const batRest = bat.quaternion.clone(), lean = new THREE.Quaternion();
+const pose = (t) => {
+  const back = step(1, 1.25, t), spin = 1 - (1 - Math.min(1, Math.max(0, (t - 1.25) / 0.5))) ** 1.7, down = step(1.7, 1.95, t);
+  const over = Math.sin(Math.min(1, Math.max(0, (t - 1.72) / 0.48)) * Math.PI);
+  hero.rotation.y = 0.6 * back - (Math.PI * 2 + 0.6) * spin - 0.22 * over;
+  const swing = back * (1 - down), wag = (1 - back) * Math.sin(t * Math.PI * 2) * 0.09;
+  bat.quaternion.copy(batRest).premultiply(lean.setFromAxisAngle(v3(0, 0, 1), -(wag - 0.12 * back * (1 - step(1.25, 1.35, t)) + 0.62 * swing * step(1.25, 1.4, t))));
+  const crouch = back * (1 - step(1.25, 1.36, t)), land = Math.sin(Math.min(1, Math.max(0, (t - 1.72) / 0.3)) * Math.PI);
+  const air = Math.sin(Math.min(1, Math.max(0, (t - 1.27) / 0.48)) * Math.PI);
+  const y = 0.98 - 0.09 * crouch - 0.08 * land + 0.05 * air;
+  hero.scale.set(1.03 + (0.98 - y) * 0.6, y, 1 + (0.98 - y) * 0.6);
+  hero.position.y = 0.34 * air - (0.98 - y) * 0.9;
+  for (const e of eyes) e.scale.y = t >= 0.5 && t < 0.62 ? 0.12 : 1;
+};
 const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.FloatType });
 const sum = new Float32Array(S * S * 4), px = new Float32Array(S * S * 4);
 const halton = (i, b) => { let f = 1, o = 0; for (; i; i = Math.floor(i / b)) o += (f /= b) * (i % b); return o; };
+const shoot = (from = 0, long = 0) => {
+sum.fill(0);
 for (let i = 1; i <= N; i++) {
+  if (boot) pose(from + (i / N) * long); // 셔터가 열린 동안의 움직임까지 평균 내면 빠른 스윙이 자연스럽게 번진다
   const [a, b, c, d] = [2, 3, 5, 7].map((p) => halton(i, p));
   const z = Math.sqrt(1 - a), t = b * Math.PI * 2;
   // 앞쪽 위로 기운 반구
@@ -139,6 +161,17 @@ for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
 }
 const fig = new OffscreenCanvas(S, S);
 fig.getContext("2d").putImageData(img, 0, 0);
+return fig;
+};
+if (boot) {
+  // [시작, 길이] 24칸. 가로 6칸, 세로 4칸
+  const cuts = [[0, 0.18], [0.18, 0.16], [0.34, 0.16], [0.5, 0.12], [0.62, 0.19], [0.81, 0.19], ...Array.from({ length: 4 }, (_, i) => [1 + i * 0.0625, 0.0625]), ...Array.from({ length: 9 }, (_, i) => [1.25 + i * 0.05, 0.05]), ...Array.from({ length: 5 }, (_, i) => [1.7 + i * 0.1, 0.1])];
+  const out = Object.assign(document.getElementById("out"), { width: S * 6, height: S * 4 }), g = out.getContext("2d");
+  cuts.forEach(([t, d], i) => g.drawImage(shoot(t, d > 0.1 ? 0 : d * 0.6), (i % 6) * S, Math.floor(i / 6) * S));
+  document.title = JSON.stringify(cuts.map(([t]) => t));
+  throw "done"; // 아래는 아이콘 그리기
+}
+const fig = shoot();
 const out = document.getElementById("out"), mode = location.search;
 if (mode === "?og") Object.assign(out, { width: 1200, height: 630 }).style.width = "1200px";
 const g = out.getContext("2d"), W = out.width, H = out.height;

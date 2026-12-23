@@ -34,6 +34,21 @@ async function call<T>(body: object): Promise<T> {
 export const board = () => call<Board>({ do: "board" });
 export const start = () => call<{ run: string; seed: number }>({ do: "start" });
 export const finish = (run: string, inputs: (SwingInput | null)[], bat: BatKind) => call<Board>({ do: "finish", run, inputs, bat });
+/** 구글 계정으로 로그인한다. 이 계정에 닉네임이 아직 없으면 null */
+export async function google(credential: string) {
+  const r = await call<{ token: string; name: string; merged: boolean } | { name: null }>({ do: "google", credential });
+  if (r.name === null) logout(); // 다른 계정에 이어진 닉네임이 이 폰에 남아 있었을 수 있다
+  else {
+    save("token", r.token);
+    save("name", r.name);
+    save("google", true);
+  }
+  return r.name === null ? null : r;
+}
+export function logout() {
+  for (const k of ["token", "name"]) save(k, "");
+  save("google", false);
+}
 export async function rename(name: string) {
   const r = await call<{ token: string; name: string }>({ do: "name", name });
   save("token", r.token);

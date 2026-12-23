@@ -16,10 +16,60 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" href="/src/assets/body.bin" as="fetch" type="application/octet-stream" crossorigin />
+    <link rel="preload" href="/src/assets/glove.bin" as="fetch" type="application/octet-stream" crossorigin />
+    <style>
+      #boot { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; word-break: keep-all;
+        background: oklch(0.18 0.022 262); color: oklch(0.97 0.006 90); font: 600 15px/1.4 system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; transition: opacity 0.35s; }
+      #boot.done { opacity: 0; pointer-events: none; }
+      /* 앱 아이콘과 같은 노란 바탕 위의 캐릭터. 24칸 그림을 한 칸씩 넘긴다. 시각은 scripts/icon.html의 cuts */
+      #boot figure { position: relative; display: grid; place-items: center; width: min(58vw, 224px, 44vh); aspect-ratio: 1; margin: 0 0 20px; border-radius: 50%; background: linear-gradient(#ffd257, #f7a21b); }
+      #boot figure div { position: absolute; width: 176%; aspect-ratio: 520 / 269; overflow: hidden; filter: drop-shadow(0 10px 10px rgb(120 56 0 / 0.35)); }
+      #boot img { display: block; width: 600%; height: 400%; animation: boot 2.2s step-end infinite; }
+      #boot b { font: 900 38px/1 "Call", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: -0.045em; font-synthesis: none; }
+      #boot i { width: 168px; height: 6px; margin-top: 12px; border-radius: 3px; overflow: hidden; background: oklch(0.32 0.024 262); }
+      #boot i::before { content: ""; display: block; height: 100%; border-radius: 3px; background: oklch(0.7 0.19 42); transform: translateX(calc(var(--p, 0) * 100% - 100%)); }
+      #boot button { min-height: 52px; margin-top: 8px; padding: 0 28px; border: 0; border-radius: 16px; background: oklch(0.7 0.19 42); color: oklch(0.18 0.022 262); font: inherit; font-weight: 800; }
+      #boot [hidden] { display: none; }
+      @media (prefers-reduced-motion: reduce) { #boot img { animation: none; } }
+      @keyframes boot { 0%, 100% { transform: translate(-0%, 0%); } 8.18% { transform: translate(-16.667%, 0%); } 15.45% { transform: translate(-33.333%, 0%); } 22.73% { transform: translate(-50%, 0%); } 28.18% { transform: translate(-66.667%, 0%); } 36.82% { transform: translate(-83.333%, 0%); } 45.45% { transform: translate(-0%, -25%); } 48.3% { transform: translate(-16.667%, -25%); } 51.14% { transform: translate(-33.333%, -25%); } 53.98% { transform: translate(-50%, -25%); } 56.82% { transform: translate(-66.667%, -25%); } 59.09% { transform: translate(-83.333%, -25%); } 61.36% { transform: translate(-0%, -50%); } 63.64% { transform: translate(-16.667%, -50%); } 65.91% { transform: translate(-33.333%, -50%); } 68.18% { transform: translate(-50%, -50%); } 70.45% { transform: translate(-66.667%, -50%); } 72.73% { transform: translate(-83.333%, -50%); } 75% { transform: translate(-0%, -75%); } 77.27% { transform: translate(-16.667%, -75%); } 81.82% { transform: translate(-33.333%, -75%); } 86.36% { transform: translate(-50%, -75%); } 90.91% { transform: translate(-66.667%, -75%); } 95.45% { transform: translate(-83.333%, -75%); } }
+    </style>
   </head>
   <body>
+    <!-- 불러오는 동안 앱 아이콘의 캐릭터가 스윙한다 -->
+    <div id="boot" role="progressbar" aria-label="경기장을 준비하는 중">
+      <figure><div><img src="/src/assets/boot.webp" alt="" fetchpriority="high" /></div></figure>
+      <b>홈런 더비</b>
+      <span hidden>불러오지 못했습니다. 인터넷 연결을 확인해 주세요</span>
+      <i></i>
+      <button hidden onclick="location.reload()">다시 불러오기</button>
+    </div>
+    <script>
+      // boot(0~1): 불러온 정도, boot(-1): 실패
+      window.boot = (() => {
+        const box = document.querySelector("#boot"), bar = box.querySelector("i");
+        let goal = 0.35, now = 0, last = performance.now(), dead = false;
+        requestAnimationFrame(function step(t) {
+          if (dead) return;
+          const dt = Math.min(50, t - last);
+          last = t;
+          if (goal < 0.9) goal += dt * 0.00002; // 느린 인터넷에서도 멈춘 것처럼 보이지 않게
+          now = Math.min(goal, now + (goal - now) * dt * 0.006 + dt * 0.0003);
+          bar.style.setProperty("--p", now);
+          if (now < 1) return requestAnimationFrame(step);
+          box.classList.add("done");
+          setTimeout(() => box.remove(), 400);
+        });
+        return (v) => {
+          if (v >= 0) return void (goal = Math.max(goal, v));
+          dead = true;
+          bar.hidden = true;
+          for (const el of box.querySelectorAll("span, button")) el.hidden = false;
+        };
+      })();
+    </script>
     <canvas id="stage" aria-label="야간 야구장 타석. 누른 채 아래로 당겼다가 공이 올 때 위로 밀면 스윙합니다."></canvas>
     <div id="ui"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main.ts" onerror="boot(-1)"></script>
   </body>
 </html>

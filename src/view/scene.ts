@@ -2,9 +2,10 @@ import * as THREE from "three";
 import type { BatKind, Config } from "../config";
 import { oklch } from "./color";
 import { createFielders } from "./fielders";
-import { batterIdle, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
+import { batterEnter, batterIdle, batterLoop, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
 import { createFx } from "./fx";
 import { forearmGeometry, gripGeometry, placeHand } from "./hands";
+import type { Bases } from "../sim/field";
 import { createRunners } from "./runners";
 import { buildStadium } from "./stadium";
 
@@ -13,15 +14,19 @@ const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
 const HOME_FOV = 46;
 /** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, rank 전광판 */
 export type Backdrop = "derby" | "real" | "rank";
-export type View = "batter" | "pitcher" | Backdrop;
+export type View = "batter" | "pitcher" | "enter" | Backdrop;
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
   batter: { pos: HOME_POS, look: HOME_LOOK, fov: HOME_FOV, near: 0.05 },
   pitcher: { pos: new THREE.Vector3(0, 10, -110), look: new THREE.Vector3(0.12, -0.5, 0), fov: 2.95, near: 5 },
+  // 타석으로 들어서는 타자의 등 뒤
+  enter: { pos: new THREE.Vector3(-2.5, 1.45, 4.6), look: new THREE.Vector3(-0.85, 1.05, -1), fov: 40, near: 0.05 },
   derby: { pos: new THREE.Vector3(1.75, 0.55, 2.3), look: new THREE.Vector3(-0.95, 0.55, -0.2), fov: 46, near: 0.05 },
   real: { pos: new THREE.Vector3(1.6, 1, -15.2), look: new THREE.Vector3(0.45, 1.02, -19.6), fov: 29, near: 0.05 },
   rank: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 14, -164), fov: 30, near: 0.5 },
 };
+const HITTERS = ["7", "8", "10", "25", "3", "13", "22", "34", "5"]; // 타순대로의 등번호
+const SKINS = [0.67, 0.6, 0.71, 0.52, 0.66, 0.63, 0.69, 0.57, 0.65];
 const FIT_ASPECT = 390 / 844; // 좌우 폭을 맞춘 기준 화면
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
 const TRAIL = 44;
@@ -197,6 +202,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   let held = false; // 투수가 공을 쥐고 있는가
   let rival: number | null = null; // 상대 타자의 스윙 (-1 준비, 0 맞는 순간). null이면 기다린다
   let rivalY = 0.8;
+  let entering = Infinity; // 다음 타자가 걸어 나온 뒤 흐른 시간 (s)
+  let order = 0; // 타순 0~8
+  let kitOf: 0 | 1 = 0; // 던지는 쪽의 옷
   const mitt = new THREE.Vector2(0, 0.8);
   const mittAt = mitt.clone();
   /** 선수들은 매 프레임 살아 움직인다 */
@@ -218,7 +226,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       shadow.visible = false;
     }
     // 치는 사람의 눈으로 볼 때는 타자와 포수가 보이지 않는다. 카메라가 떠오르면 나타난다
-    catcher.group.visible = view === "pitcher" || (following && camera.position.y > 2.4);
+    catcher.group.visible = view === "pitcher" || view === "enter" || (following && camera.position.y > 2.4);
     batter.group.visible = catcher.group.visible || view === "derby";
     if (!batter.group.visible) return;
     heldBat.visible = !ran; // 달릴 때는 배트를 놓는다
@@ -227,20 +235,50 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       catcher.pose(catcherIdle(mittAt.x, mittAt.y, time));
     }
     if (ran) return;
-    const b = following ? batterSwing(1.6, rivalY, time) : rival === null ? batterIdle(time) : batterSwing(rival, rivalY, time);
+    entering += dt;
+    const b = view === "derby" ? batterLoop(drifting ? drift : 2, time) : batterEnter(entering, time) ?? (following ? batterSwing(1.6, rivalY, time) : rival === null ? batterIdle(time) : batterSwing(rival, rivalY, time));
     batter.pose(b.pose);
     heldBat.position.set(...b.at);
     heldBat.quaternion.setFromUnitVectors(UP, dir.set(...b.dir).normalize());
   };
+  const hitter = (n: number): Kit => ({ ...KITS[1 - kitOf], number: HITTERS[n], skin: oklch(SKINS[n], 0.065, 58) });
   const dress = (pitcherKit: 0 | 1) => {
+    kitOf = pitcherKit;
     const field = KITS[pitcherKit];
     pitcher.dress(field);
     fielders.dress(field);
-    batter.dress(KITS[1 - pitcherKit]);
-    runners.dress(KITS[1 - pitcherKit]);
+    batter.dress(hitter(order));
     catcher.dress({ ...field, shirt: field.cap, number: "2" });
   };
   dress(0);
+
+  // 달리는 주자를 비추는 작은 창. 자리와 테두리는 화면(.pip)이 정하고, 그 안을 여기서 그린다
+  const pips = [...document.querySelectorAll<HTMLElement>(".pip")].map((el) => ({ el, cam: new THREE.PerspectiveCamera(20, 1, 1, 400), at: new THREE.Vector3(0, -99, 0) }));
+  let watch = false;
+  const drawPips = (dt: number) => {
+    pips.forEach(({ el, cam, at }, i) => {
+      const m = watch && following && camera.position.y > 5 ? runners.moving[i] : undefined;
+      if (el.hidden === !!m) el.hidden = !m;
+      if (!m) return void at.setY(-99);
+      const a = (m.deg * Math.PI) / 180;
+      want.set(m.x + Math.sin(a) * 0.8, 1, m.z + Math.cos(a) * 0.8); // 뛰는 쪽을 조금 더 보여 준다
+      at.lerp(want, at.distanceTo(want) > 5 ? 1 : 1 - Math.exp(-dt * 8));
+      const [w, h] = [el.clientWidth, el.clientHeight];
+      cam.position.set(at.x * 0.3, 7, 14);
+      cam.aspect = w / h;
+      cam.fov = (Math.atan(1.3 / cam.position.distanceTo(at)) * 360) / Math.PI;
+      cam.updateProjectionMatrix();
+      cam.lookAt(at);
+      if (el.lastElementChild!.textContent !== m.name) el.lastElementChild!.textContent = m.name;
+      const box = [el.offsetLeft + el.clientLeft, canvas.clientHeight - el.offsetTop - el.clientTop - h, w, h] as const;
+      renderer.setViewport(...box);
+      renderer.setScissor(...box);
+      renderer.setScissorTest(true);
+      renderer.render(scene, cam);
+    });
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
+  };
 
   let fit = 1;
   const resize = () => {
@@ -254,7 +292,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     fit = Math.min(1, camera.aspect / FIT_ASPECT);
     camera.zoom = fit;
     // 가로로 눕힌 폰은 오른쪽 판(style.css의 46%, 최대 400px)이 덮는 만큼 장면을 왼쪽으로 민다
-    if (h <= 520 && w > h && view !== "batter") camera.setViewOffset(w, h, Math.min(w * 0.46, 400) / 2, 0, w, h);
+    if (h <= 520 && w > h && view !== "batter" && view !== "enter") camera.setViewOffset(w, h, Math.min(w * 0.46, 400) / 2, 0, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   };
@@ -282,6 +320,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       stadium.showCrowd(true);
       fielders.show(true);
       runners.show(true);
+      order = 0;
+      entering = Infinity;
       dress(0);
       wind = 0;
       held = meter.visible = route.visible = false;
@@ -289,6 +329,20 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       rival = null;
       view = v;
       resize();
+    },
+    /** 다음 타자(타순 0~8)가 걸어 들어온다. show면 카메라가 등 뒤에서 지켜본다 */
+    enter(n: number, show: boolean) {
+      order = n;
+      dress(kitOf);
+      entering = 0;
+      if (show) this.setView("enter");
+    },
+    /** 옷과 선수는 그대로 두고 카메라만 옮긴다 */
+    setView(v: View) {
+      view = v;
+      if (v !== "enter") entering = Infinity;
+      resize();
+      this.follow(false);
     },
     drift(on: boolean) {
       drifting = on;
@@ -361,9 +415,11 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     clearTrail: () => void (trailPts.length = 0),
     /** 수비수들이 타구를 쫓는다 */
     play: fielders.play,
-    /** 루에 선 주자 */
-    setRunners: runners.set,
+    /** 루에 선 주자. who는 루마다의 타순(0~8) */
+    setRunners: (bases: Bases, who: number[] = []) => runners.set(bases, who.map((n) => hitter(Math.max(0, n)))),
     run: runners.run,
+    /** 달리는 주자를 작은 창으로 보일지 */
+    watchRunners: (on: boolean) => void (watch = on),
     setPlay(ms: number) {
       fielders.setTime(ms);
       runners.setTime(ms);
@@ -493,10 +549,6 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       time += dt * pace;
       stadium.tick(time);
       stadium.crowd.uBall.value.copy(following ? ball.position : FAR);
-      if (view === "derby") {
-        rival = drifting ? Math.min(1.2, -1 + Math.max(0, drift - 0.5) * 2.4) : 1.2; // 한 번 휘두르고 그대로 멈춰 선다
-        rivalY = 0.9;
-      }
       act(dt);
       if (following) {
         // 눈높이를 벗어나면 1인칭 팔과 배트는 치운다. 그 자리에 타자가 서 있다
@@ -559,6 +611,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       }
       fx.tick(time, camera, renderer.domElement.height);
       renderer.render(scene, camera);
+      drawPips(dt);
     },
   };
 }

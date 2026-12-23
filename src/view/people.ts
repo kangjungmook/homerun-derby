@@ -53,6 +53,8 @@ function bend(a: THREE.Vector3, end: THREE.Vector3, hint: THREE.Vector3, l1: num
 
 interface Meshes { body: THREE.BufferGeometry; glove: THREE.BufferGeometry; far: Omit<Meshes, "far"> }
 let meshes: Promise<Meshes> | null = null;
+/** 선수 모델을 다 받았을 때. 받지 못하면 거절된다 */
+export const peopleReady = () => meshes!;
 async function load(url: string): Promise<THREE.BufferGeometry> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`선수 모델을 불러오지 못함: ${res.status}`);
@@ -99,6 +101,7 @@ function capGeometry(helmet: boolean, mask: boolean) {
 export interface Kit {
   shirt: THREE.Color; pants: THREE.Color; under: THREE.Color; cap: THREE.Color; trim: THREE.Color;
   number: string;
+  skin?: THREE.Color;
 }
 
 function numberTexture() {
@@ -299,9 +302,10 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
     group,
     pose,
     dress(k: Kit) {
+      const skin = k.skin ?? oklch(0.67, 0.065, 58);
       const color: Record<Slot, THREE.Color> = {
-        skin: oklch(0.67, 0.065, 58), shirt: k.shirt, under: k.under, pants: k.pants, sock: k.under,
-        shoe: oklch(0.27, 0.012, 255), hand: opt.helmet && !opt.mask ? oklch(0.86, 0.01, 90) : oklch(0.67, 0.065, 58),
+        skin, shirt: k.shirt, under: k.under, pants: k.pants, sock: k.under,
+        shoe: oklch(0.27, 0.012, 255), hand: opt.helmet && !opt.mask ? oklch(0.86, 0.01, 90) : skin,
       };
       SLOTS.forEach((s, i) => kit[i].copy(color[s]));
       trim.copy(k.trim);
@@ -515,6 +519,41 @@ export function place(p: Pose, x: number, z: number, deg: number): Pose {
 }
 export const mixPose = (a: Pose, b: Pose, k: number) =>
   k <= 0 ? a : k >= 1 ? b : Object.fromEntries(KEYS.map((n) => [n, a[n].map((v, i) => v + (b[n][i]! - v) * k)])) as unknown as Pose;
+
+type Swinger = ReturnType<typeof batterIdle>;
+/** 타자의 두 자세 사이. 배트도 함께 옮긴다 */
+export function mixBatter(a: Swinger, b: Swinger, k: number): Swinger {
+  const mix = (p: P3, q: P3) => p.map((v, i) => v + (q[i] - v) * k) as P3;
+  return { pose: mixPose(a.pose, b.pose, k), at: mix(a.at, b.at), dir: mix(a.dir, b.dir) };
+}
+/** 메인 화면의 타자: 배트를 흔들며 기다리다 휘두르고, 자세를 고쳐 잡기를 되풀이한다 */
+export function batterLoop(s: number, t: number): Swinger {
+  const c = s % 7;
+  if (c > 3.9) return batterIdle(t);
+  const swing = batterSwing(c < 1.42 ? -1 + Math.max(0, c - 0.5) * 2.4 : 1.2 + (c - 1.42) * 0.12, 0.9, t);
+  return mixBatter(swing, batterIdle(t), smooth((c - 2.8) / 1.1));
+}
+
+/** 다음 타자가 대기석 쪽에서 타석까지 걸어 들어와 자세를 잡는다. s: 흐른 시간 (s). 다 들어왔으면 null */
+const [WALK, SETTLE] = [1.6, 0.6];
+export const ENTER_MS = (WALK + SETTLE) * 1000;
+export function batterEnter(s: number, t: number): Swinger | null {
+  if (s >= WALK + SETTLE) return null;
+  const [x0, z0, x1, z1] = [-2.75, 2.4, -1, 0.02];
+  const u = Math.min(1, s / WALK);
+  const d = u * (1.25 - 0.25 * u); // 타석에 다다르며 느려진다
+  const [x, z] = [x0 + (x1 - x0) * d, z0 + (z1 - z0) * d];
+  const deg = (Math.atan2(x1 - x0, z1 - z0) * 180) / Math.PI;
+  const step = mixPose(STAND, running(Math.hypot(x1 - x0, z1 - z0) * d * 4.4), 0.7 * smooth((1 - u) / 0.15));
+  // 배트는 오른손에 늘어뜨려 든다
+  const hand: P3 = [-0.29, 0.86, 0.12 + 0.06 * Math.sin(s * 7)];
+  const hang: P3 = [-0.12, -0.7, 0.7];
+  const walk = place({ ...step, handR: hand }, x, z, deg);
+  const [sin, cos] = [Math.sin(rad(deg)), Math.cos(rad(deg))];
+  const dir: P3 = [cos * hang[0] + sin * hang[2], hang[1], cos * hang[2] - sin * hang[0]];
+  const k = smooth((s - WALK + 0.3) / (SETTLE + 0.3));
+  return mixBatter({ pose: walk, at: plus(walk.handR, -dir[0] * 0.13, -dir[1] * 0.13, -dir[2] * 0.13), dir }, batterIdle(t), k);
+}
 
 /** 무릎을 굽히고 공을 기다리는 수비수 */
 const READY: Pose = {

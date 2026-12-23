@@ -31,6 +31,27 @@ export interface Real {
 export const realStart = (score: [number, number] = [0, 0], pitcher: Player = 0): Real => ({
   turns: [], score, pitcher, half: 0, balls: 0, strikes: 0, outs: 0, bases: [false, false, false], extra: false, winner: null,
 });
+/** 지금 칠 타자와 루에 있는 주자의 타순(0~8). first는 첫 타자, 빈 루는 -1 */
+export function lineup(s: Real, first = 0): { batter: number; on: number[] } {
+  let batter = first;
+  let on = [-1, -1, -1];
+  // 새 공격이면 루를 비우고, 연장의 2루 주자는 규칙대로 바로 앞 타순이다
+  const align = (bases: Bases) => (on = on.map((who, i) => (!bases[i] ? -1 : who < 0 ? (batter + 8) % 9 : who)));
+  for (const t of s.turns) {
+    if (t.pitcher !== s.pitcher) continue;
+    align(t.before);
+    if (t.call === "strike" || t.call === "ball" || t.call === "foul") continue;
+    const was = on;
+    if (t.call === "walk") on = was[0] < 0 ? [batter, was[1], was[2]] : was[1] < 0 ? [batter, was[0], was[2]] : [batter, was[0], was[1]];
+    if (t.play) {
+      on = was.map((who, i) => (t.play!.moves.some((m) => m.from === i + 1) ? -1 : who));
+      for (const m of t.play.moves) if (!m.out && m.to > 0 && m.to < 4) on[m.to - 1] = m.from ? was[m.from - 1] : batter;
+    }
+    batter = (batter + 1) % 9;
+  }
+  align(s.bases);
+  return { batter, on };
+}
 /** 실전에서의 스윙 수치 */
 export const realSwing = (s: Config["swing"], c: Config, bat: BatKind = "standard"): Config["swing"] =>
   ({ ...swingWith(s, bat), baseLaunchDeg: c.real.launchDeg });

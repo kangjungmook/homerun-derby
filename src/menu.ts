@@ -1,5 +1,6 @@
 import * as api from "./api";
-import { BATS, CONFIG, swingWith, type BatKind, type Level } from "./config";
+import { BATS, CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
+import { googleButton, inApp } from "./google";
 import { ICON } from "./icons";
 import type { Mode } from "./match";
 import { nameProblem } from "./name";
@@ -104,6 +105,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <p class="note bad" data-id="nameMsg" role="alert"></p>
         <button class="go">이 닉네임 쓰기</button>
       </form>
+      <div class="google" hidden></div>
     </div></section>
     <section data-s="settings" hidden><div class="sheet">
       ${head("설정")}
@@ -112,6 +114,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
+      <div class="google" hidden></div>
     </div></section>`;
   root.append(box);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -120,6 +123,63 @@ export function createMenu(root: HTMLElement, on: Actions) {
   let mode: Mode = load<Mode>("mode", "derby") === "real" ? "real" : "derby";
   let level: Level = load<string>("level", "normal") in LEVEL ? load<Level>("level", "normal") : "normal";
   let back: Screen = "home"; // 닉네임 화면에서 돌아갈 곳
+  let pending = ""; // 닉네임을 정하면 이을 구글 증표
+
+  /** 로그인 칸: 이어져 있으면 로그아웃, 앱 안의 브라우저면 나가는 법, 아니면 구글 버튼 */
+  function account(s: Screen, msg = "") {
+    const el = box.querySelector<HTMLElement>(`[data-s="${s}"] .google`);
+    if (!el) return;
+    el.hidden = !GOOGLE_CLIENT || (s === "name" && (!!pending || load("google", false)));
+    if (el.hidden) return;
+    const on = load("google", false);
+    const note = (text: string) => Object.assign(document.createElement("p"), { className: "note", textContent: text });
+    const link = (text: string, act: (b: HTMLButtonElement) => void) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: text });
+      b.addEventListener("click", () => act(b));
+      return b;
+    };
+    const say = note(msg);
+    say.setAttribute("role", "status");
+    if (on) {
+      const row = Object.assign(document.createElement("div"), { className: "row", textContent: "구글 계정에 연결됨" });
+      row.append(link("로그아웃", () => {
+        api.logout();
+        show("settings");
+        void refresh();
+      }));
+      return el.replaceChildren(row, say);
+    }
+    if (inApp) {
+      return el.replaceChildren(
+        note("구글은 카카오톡이나 인스타그램 안에서 로그인을 막습니다. 주소를 복사해 Safari나 Chrome에서 열면 로그인할 수 있습니다"),
+        link("주소 복사", (b) => void navigator.clipboard.writeText(location.origin).then(() => (b.textContent = "복사했습니다"), () => (b.textContent = location.host))),
+      );
+    }
+    const slot = document.createElement("div");
+    el.replaceChildren(slot, note("다른 폰에서도 내 닉네임과 랭킹 기록을 이어 씁니다. 이메일과 이름은 저장하지 않습니다"), say);
+    googleButton(slot, (c) => void login(c, s, say)).catch(() => (say.textContent = "구글 로그인을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요"));
+  }
+  async function login(credential: string, s: Screen, say: HTMLElement) {
+    say.textContent = "로그인하는 중";
+    try {
+      const r = await api.google(credential);
+      void refresh();
+      if (!r) {
+        pending = credential;
+        if (s !== "name") back = s;
+        show("name");
+        $("nameMsg").classList.remove("bad");
+        return void ($("nameMsg").textContent = "이 구글 계정으로 쓸 닉네임을 정해 주세요");
+      }
+      const to = s === "name" ? back : s;
+      show(to);
+      const text = r.merged ? `${r.name} 닉네임으로 이 폰의 기록을 합쳤습니다` : `${r.name} 닉네임으로 로그인했습니다`;
+      account(to, text);
+      if (to === "rank") $("msg").textContent = text;
+    } catch (e) {
+      say.textContent = (e as Error).message;
+    }
+  }
 
   function show(s: Screen) {
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
@@ -127,6 +187,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.scrollTop = 0;
     on.look(s === "rank" ? "rank" : mode);
     if (s === "home" || s === "settings") home();
+    if (s !== "name") pending = "";
+    account(s);
     if (s === "rank") {
       $("msg").textContent = "";
       draw();
@@ -135,6 +197,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (s === "name") {
       nick.value = load("name", "");
       $("nameMsg").textContent = "";
+      $("nameMsg").classList.add("bad");
       nick.focus({ preventScroll: true });
     }
   }
@@ -281,12 +344,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
     e.preventDefault();
     const name = nick.value.trim().normalize("NFC");
     const problem = nameProblem(name);
+    $("nameMsg").classList.add("bad");
     $("nameMsg").textContent = problem ?? "";
     if (problem) return;
     const b = box.querySelector<HTMLButtonElement>("form button")!;
     b.disabled = true;
     try {
       await api.rename(name);
+      if (pending) await api.google(pending);
       nick.blur();
       show(back);
       if (back !== "rank") void refresh();

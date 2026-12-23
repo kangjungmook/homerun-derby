@@ -110,6 +110,9 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
     <p class="net" data-id="net" role="status"></p>
     <p class="hint" data-id="hint" hidden>누른 채 아래로 당겨 배트를 모으고 <br />공이 올 때 공을 지나 위로 쭉 미세요</p>
+    <section class="hitter" data-id="hitter" hidden><h2 data-id="hitName"></h2><p data-id="hitNote"></p></section>
+    <figure class="pip" hidden><figcaption></figcaption></figure>
+    <figure class="pip" hidden><figcaption></figcaption></figure>
     <div class="pop" data-id="pop" aria-live="polite"></div>
     <section class="call" data-id="call" hidden>
       <header><h3 data-id="what"></h3><p data-id="note"></p></header>
@@ -327,6 +330,12 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("other").hidden = !other[0];
       ($("again") as HTMLButtonElement).disabled = busy;
     },
+    /** 타석에 들어서는 타자의 자막. 이름이 없으면 치운다 */
+    hitter(name: string, note = "") {
+      $("hitter").hidden = !name;
+      $("hitName").textContent = name;
+      $("hitNote").textContent = note;
+    },
     hint: (on: boolean) => void ($("hint").hidden = !on),
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
       pips("pips2", total, done);
@@ -511,6 +520,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       pop(turn.strike ? "스트라이크" : "볼", line(turn.strike ? "존에 들어온 공이었습니다" : watched ? "상대가 참았습니다" : "잘 참았습니다", gain), turn.strike ? "dim" : "");
     },
     clear() {
+      $("hitter").hidden = true;
       $("next").hidden = true;
       $("call").hidden = true;
       $("pop").replaceChildren();

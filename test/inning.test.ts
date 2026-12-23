@@ -4,7 +4,7 @@ import { launch, type Outcome, type SwingResult } from "../src/sim/contact";
 import { throwDuel, type PitchInput, type Turn } from "../src/sim/duel";
 import { chase, defend, SPOTS, type Bases } from "../src/sim/field";
 import { flyHit } from "../src/sim/flight";
-import { comPitch, playReal, realStart, realSwing, stepNinth } from "../src/sim/inning";
+import { comPitch, lineup, playReal, realStart, realSwing, stepNinth } from "../src/sim/inning";
 import { isStrike } from "../src/sim/duel";
 
 /** 정해진 세기와 방향으로 날아간 타구 */
@@ -130,4 +130,30 @@ describe("혼자 하기: 9회말", () => {
     expect(s.turns[0].play).not.toBeNull();
     if (s.turns[0].call === "hit" && s.turns[0].play!.hit === 4) expect(s).toMatchObject({ winner: 1, pitcher: null });
   });
+});
+
+it("안타를 친 타자가 그 번호 그대로 루에 선다", () => {
+  let hits = 0;
+  let walks = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    let s = realStart([3, 0]);
+    while (s.pitcher !== null) {
+      const { batter } = lineup(s, 4);
+      const p = comPitch(seed, s, C);
+      const take = !isStrike(p, C) || s.turns.length % 5 === 0;
+      const t = Math.round(p.plateSec * 10000) + ((seed * 7 + s.turns.length * 13) % 21) - 10;
+      s = stepNinth(s, seed, take ? null : { t, x: Math.round(p.plateX * 1000), y: Math.round(p.plateY * 1000) - 20, a: 0, s: 5000 }, realSwing(C.swing, C), C);
+      if (s.pitcher === null) break;
+      const now = lineup(s, 4);
+      const on = now.on.filter((n) => n >= 0);
+      expect(now.on.map((n) => n >= 0)).toEqual(s.bases);
+      expect(new Set(on).size).toBe(on.length);
+      expect(on).not.toContain(now.batter);
+      const last = s.turns.at(-1)!;
+      if (last.call === "hit" && last.play!.hit < 4) { hits++; expect(now.on[last.play!.hit - 1]).toBe(batter); }
+      if (last.call === "walk") { walks++; expect(now.on[0]).toBe(batter); }
+    }
+  }
+  expect(hits).toBeGreaterThan(20);
+  expect(walks).toBeGreaterThan(5);
 });

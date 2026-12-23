@@ -20,6 +20,8 @@ export function createRunners(scene: THREE.Scene, batter: ReturnType<typeof crea
   let play: Play | null = null;
   let shown = true;
   let ms = -1;
+  /** 지금 뛰고 있는 사람. 앞선 주자부터, 타자는 맨 뒤 */
+  const moving: { name: string; x: number; z: number; deg: number }[] = [];
   const F = c.real;
 
   /** 출발한 루에서 dist(m)만큼 나아간 자리와 방향 */
@@ -42,10 +44,11 @@ export function createRunners(scene: THREE.Scene, batter: ReturnType<typeof crea
   };
 
   return {
+    moving,
     show(v: boolean) { shown = v; },
-    dress: (k: Kit) => men.forEach((m, i) => m.dress({ ...k, number: ["8", "10", "25"][i] })),
-    /** 공을 기다리는 동안 루에 선 주자들 */
-    set(bases: Bases) {
+    /** 공을 기다리는 동안 루에 선 주자들과 그들의 옷 */
+    set(bases: Bases, kits: Kit[]) {
+      men.forEach((m, i) => { if (bases[i]) m.dress(kits[i]); });
       on = bases;
       play = null;
       ms = -1;
@@ -58,6 +61,7 @@ export function createRunners(scene: THREE.Scene, batter: ReturnType<typeof crea
     /** 타자가 달리고 있으면 true. 그때는 타석의 자세를 잡지 않는다 */
     act(time: number, crouch: number): boolean {
       const t = ms / 1000;
+      moving.length = 0;
       for (const m of men) {
         m.group.visible = shown && on[m.base - 1];
         if (!m.group.visible) continue;
@@ -73,6 +77,7 @@ export function createRunners(scene: THREE.Scene, batter: ReturnType<typeof crea
         const s = Math.min(1, Math.max(0, (t - start) / sec)) * total;
         const p = along(m.base, LEAD + s);
         m.group.visible = move.to < 4 || s < total;
+        if (m.group.visible) moving.unshift({ name: `${m.base}루 주자`, ...p });
         m.pose(place(s > 0 && s < total ? running(s * 2.1) : readyPose(0, time), p.x, p.z, p.deg));
       }
       const me = play?.moves.at(-1);
@@ -84,6 +89,7 @@ export function createRunners(scene: THREE.Scene, batter: ReturnType<typeof crea
       const s = Math.min(1, ((me.to ? t : Math.min(t, play!.grab!.sec)) - 0.55) / (end - 0.55)) * total;
       const p = along(0, s);
       const going = s < total && (me.to || t < play!.grab!.sec);
+      moving.push({ name: "타자", ...p });
       batter.pose(place(going ? running(s * 2.1) : readyPose(0, time), p.x, p.z, p.deg));
       return true;
     },
