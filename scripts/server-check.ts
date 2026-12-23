@@ -18,7 +18,14 @@ ok("중복 거절", dup.s === 400, dup.error);
 ok("이름 바꾸기", (await call({ do: "name", name: id + "b", token: a.token })).token === a.token);
 ok("이름 없이 시작 거절", (await call({ do: "start", rules })).s === 400);
 ok("다른 규칙 거절", (await call({ do: "start", rules: 1, token: a.token })).s === 400);
-const run = await call({ do: "start", rules, token: a.token });
+ok("로그인 없이 시작 거절", (await call({ do: "start", rules, token: a.token })).s === 400);
+// 구글 로그인은 여기서 할 수 없다. 기다리는 동안 SQL로 잇는다: update players set google = 'zz' where name = 위 닉네임
+console.log("기다림", id + "b");
+let run = { s: 400 } as Awaited<ReturnType<typeof call>>;
+for (let i = 0; i < 30 && run.s !== 200; i++) {
+  await new Promise((r) => setTimeout(r, 2000));
+  run = await call({ do: "start", rules, token: a.token });
+}
 const inputs = makePitches(run.seed, C).map((p, i) => i === 4 ? null : ({ t: Math.round((p.plateSec * 1000 + (i - 5) * 7) * 10), x: Math.round(p.plateX * 1000), y: Math.round(p.plateY * 1000) - 15 + i * 3, a: (i - 5) * 40, s: 3000 + i * 400 }));
 ok("너무 빠른 기록 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs })).s === 400);
 await new Promise((r) => setTimeout(r, 15500));

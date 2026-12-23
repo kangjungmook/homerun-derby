@@ -101,6 +101,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <p class="now" data-id="me"></p>
       <p class="note" data-id="msg" role="status"></p>
       <button class="go" data-id="try">10구 도전하기</button>
+      <div class="google" hidden></div>
     </div></section>
     <section data-s="soon" hidden><div class="sheet">
       ${head("랭킹전")}
@@ -144,6 +145,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     el.hidden = !GOOGLE_CLIENT || (s === "name" && (!!pending || load("google", false)));
     if (el.hidden) return;
     const on = load("google", false);
+    if (s === "rank" && on) return void (el.hidden = true); // 로그인했으면 도전 버튼이 대신 보인다
     const note = (text: string) => Object.assign(document.createElement("p"), { className: "note", textContent: text });
     const link = (text: string, act: (b: HTMLButtonElement) => void) => {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: text });
@@ -169,7 +171,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       );
     }
     const slot = document.createElement("div");
-    el.replaceChildren(slot, note("다른 폰에서도 내 닉네임과 랭킹 기록을 이어 씁니다. 이메일과 이름은 저장하지 않습니다"), say);
+    el.replaceChildren(slot, ...(s === "rank" ? [] : [note("다른 폰에서도 내 닉네임과 랭킹 기록을 이어 씁니다. 이메일과 이름은 저장하지 않습니다")]), say);
     googleButton(slot, (c) => void login(c, s, say), () => s === "login" && slot.isConnected && slot.offsetParent !== null).catch(() => (say.textContent = "구글 로그인을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요"));
   }
   async function login(credential: string, s: Screen, say: HTMLElement) {
@@ -295,12 +297,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const none = (text: string) => Object.assign(document.createElement("li"), { className: "none", textContent: text });
 
   function draw() {
+    const on = load("google", false);
+    $("try").hidden = !on;
     $("try").textContent = bat() === "metal" ? "나무 배트로 10구 도전" : "10구 도전하기";
     if (!latest) return $("ranks").replaceChildren(none("순위를 불러오는 중입니다"));
     const { top, me } = latest;
     $("left").textContent = timeLeft(latest.week, Date.now());
     $("ranks").replaceChildren(...(top.length ? top.map(row) : [none("아직 기록이 없습니다. 첫 기록을 남겨 보세요")]));
-    cells($("me"), me ? [`${me.rank}위`, `내 최고 홈런 ${me.hr}개, ${me.best.toFixed(1)}m`, gap(me, top)] : ["", "아직 내 기록이 없습니다", "10구를 치면 순위에 오릅니다"]);
+    cells($("me"), me ? [`${me.rank}위`, `내 최고 홈런 ${me.hr}개, ${me.best.toFixed(1)}m`, gap(me, top)] : ["", on ? "아직 내 기록이 없습니다" : "로그인해야 랭킹전에 도전할 수 있습니다", "10구를 치면 순위에 오릅니다"]);
   }
 
   function take(b: api.Board) {
@@ -312,8 +316,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
 
   async function refresh() {
+    const token = load("token", "");
     try {
       take(await api.board());
+      // 서버에 없는 계정이면 이 폰의 로그인도 푼다. 그사이 로그인했다면 그대로 둔다
+      if (latest && !latest.name && token && token === load("token", "")) {
+        api.logout();
+        if (!box.hidden && !box.querySelector<HTMLElement>('[data-s="rank"]')!.hidden) show("rank");
+      }
     } catch (e) {
       $("msg").textContent = (e as Error).message;
       if (latest) return;
@@ -327,10 +337,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
 
   /** 랭킹전 한 판을 시작한다. 실패하면 순위 화면에 이유를 보인다 */
   async function challenge() {
-    if (!load("token", "")) {
-      back = "rank";
-      return show("name");
-    }
+    if (!load("google", false)) return show("rank");
     if (bat() === "metal") {
       // 금속 배트는 프로 경기처럼 랭킹전에서 쓸 수 없다. 버튼에 적힌 대로 나무 배트로 바꾼다
       const wood = box.querySelector<HTMLInputElement>("[name=bat]")!;
