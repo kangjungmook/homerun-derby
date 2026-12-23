@@ -158,16 +158,17 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
   const kit = SLOTS.map(() => new THREE.Color());
   const trim = new THREE.Color();
   const belt = new THREE.Color();
+  const lit = { value: 1 }; // 0에 가까우면 누구인지 모르는 검은 윤곽
   const sockTop = { value: opt.mask ? 0.53 : 0.33 }; // 포수는 정강이 보호대를 찬다
   const num = numberTexture();
   const cloth = new THREE.MeshLambertMaterial();
   cloth.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uKit: { value: kit }, uTrim: { value: trim }, uBelt: { value: belt }, uNum: { value: num.t }, uSock: sockTop });
+    Object.assign(s.uniforms, { uKit: { value: kit }, uTrim: { value: trim }, uBelt: { value: belt }, uNum: { value: num.t }, uSock: sockTop, uLit: lit });
     s.vertexShader = `attribute float slot; uniform vec3 uKit[7]; varying vec3 vKit, vRest; varying float vBack, vCloth;\n${s.vertexShader}`
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vKit = uKit[int(slot + 0.5)]; vRest = position; vBack = -normal.z;
         vCloth = abs(slot - 1.0) < 0.5 || abs(slot - 3.0) < 0.5 ? 1.0 : 0.0;`);
-    s.fragmentShader = `uniform vec3 uTrim, uBelt, uKit[7]; uniform float uSock; uniform sampler2D uNum; varying vec3 vKit, vRest; varying float vBack, vCloth;\n${s.fragmentShader}`
+    s.fragmentShader = `uniform vec3 uTrim, uBelt, uKit[7]; uniform float uSock, uLit; uniform sampler2D uNum; varying vec3 vKit, vRest; varying float vBack, vCloth;\n${s.fragmentShader}`
       .replace("#include <color_fragment>", /* glsl */ `
         diffuseColor.rgb = vKit;
         float px = fwidth(vRest.y) + 0.0008;
@@ -206,7 +207,7 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
         // 등번호
         vec2 nu = vec2(0.5 - vRest.x / 0.23, (vRest.y - 1.17) / 0.23);
         float on = step(0.15, vBack) * step(0.0, min(nu.x, nu.y)) * step(max(nu.x, nu.y), 1.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, on * texture2D(uNum, nu).a);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, on * texture2D(uNum, nu).a) * uLit;`)
       .replace("#include <opaque_fragment>", /* glsl */ `
         // 조명탑이 윤곽을 비추는 밝은 테두리
         float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
@@ -291,6 +292,7 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
     if (opt.glove) {
       glove = new THREE.Mesh(g.glove, new THREE.MeshLambertMaterial({ color: oklch(0.48, 0.085, 52) }));
       glove.matrixAutoUpdate = false;
+      glove.visible = lit.value === 1;
       if (opt.mask) glove.geometry = g.glove.clone().scale(1.2, 1.1, 1.3);
       group.add(glove);
     }
@@ -301,7 +303,9 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
   return {
     group,
     pose,
-    dress(k: Kit) {
+    dress(k: Kit, bright = 1) {
+      lit.value = bright;
+      if (glove) glove.visible = bright === 1;
       const skin = k.skin ?? oklch(0.67, 0.065, 58);
       const color: Record<Slot, THREE.Color> = {
         skin, shirt: k.shirt, under: k.under, pants: k.pants, sock: k.under,
@@ -310,7 +314,7 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
       SLOTS.forEach((s, i) => kit[i].copy(color[s]));
       trim.copy(k.trim);
       belt.copy(k.cap);
-      capMat.color.copy(k.cap);
+      capMat.color.copy(k.cap).multiplyScalar(bright);
       num.draw(k.number);
       void document.fonts?.load("700 126px 'Barlow Condensed'").then(() => num.draw(k.number));
     },
@@ -566,6 +570,17 @@ const STAND: Pose = {
   handR: [-0.27, 0.86, 0.1], handL: [0.27, 0.9, 0.16], elbowR: [-0.36, 1.1, -0.15], elbowL: [0.36, 1.1, -0.15],
   footR: [-0.15, 0.085, 0], footL: [0.15, 0.085, 0.02], kneeR: [-0.17, 0.5, 0.3], kneeL: [0.17, 0.5, 0.3],
 };
+/** 대결 전후에 카메라를 보고 선 두 사람. 투수는 글러브를 앞에 모으고, 타자는 배트를 어깨에 걸친다 */
+export const facePitcher = (t: number): Pose => place(breathe({ ...HOLD, footR: [-0.2, 0.085, 0], footL: [0.2, 0.085, 0.04] }, t, 1, [1, 0], 0), -0.44, 0, 16);
+export function faceBatter(t: number): Swinger {
+  const deg = -16;
+  const p = place(breathe({ ...STAND, handR: [-0.3, 1.24, 0.24], elbowR: [-0.42, 1.0, 0.02], footR: [-0.2, 0.085, 0], footL: [0.2, 0.085, 0.04] }, t * 1.1 + 2, 1, [1, 0], 0), 0.44, 0, deg);
+  const [sin, cos] = [Math.sin(rad(deg)), Math.cos(rad(deg))];
+  const lean: P3 = [-0.12, 0.72, -0.68];
+  const dir: P3 = [cos * lean[0] + sin * lean[2], lean[1], cos * lean[2] - sin * lean[0]];
+  return { pose: p, at: plus(p.handR, -dir[0] * 0.13, -dir[1] * 0.13, -dir[2] * 0.13), dir };
+}
+
 /** 달리기. a는 걸음의 위상 */
 export function running(a: number): Pose {
   const s = Math.sin(a);

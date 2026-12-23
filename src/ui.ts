@@ -135,6 +135,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <button type="button" class="link fold" data-id="fold" hidden></button>
     </section>
     <section class="end" data-id="end" hidden>
+      <div class="vs" data-id="endVs"><p><span></span></p><strong></strong><p><span></span></p></div>
       <h2 data-id="endHr"></h2>
       <p class="far" data-id="endBig"></p>
       <p class="note" data-id="endBest"></p>
@@ -145,6 +146,11 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <button type="button" class="link other" data-id="other"></button>
     </section>
     <section class="end" data-id="pass" hidden>
+      <div class="vs" data-id="passVs"><p><span></span></p><strong></strong><p><span></span></p></div>
+      <div class="levels two" data-id="rule" role="radiogroup" aria-label="대결 방식" hidden>
+        <label><input type="radio" name="rule" value="derby" /><span>홈런 더비</span></label>
+        <label><input type="radio" name="rule" value="real" /><span>실전 야구</span></label>
+      </div>
       <h2 data-id="passName"></h2>
       <p class="note" data-id="passNote"></p>
       <button type="button" class="go" data-id="passGo"></button>
@@ -207,6 +213,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     types.append(label);
   }
   let onPass = () => {};
+  let onRule: (real: boolean) => void = () => {};
+  $("rule").addEventListener("change", (e) => onRule((e.target as HTMLInputElement).value === "real"));
   let names = ["", ""];
   $("passGo").addEventListener("click", () => onPass());
   /** 판정 문구를 크게 한 번 띄운다. 같은 자리를 다시 쓰므로 앞 문구는 바로 바뀐다 */
@@ -271,6 +279,29 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     $("endBig").hidden = false;
     $("endBig").textContent = `${score[0]} : ${score[1]}`;
     $("endBest").textContent = `${names[0]} : ${names[1]}`;
+  };
+  /** 마주 선 두 사람의 이름표. mid는 사이에 놓을 글자, wait는 아직 오지 않은 자리 */
+  const faces = (id: string, mid: string, wait = -1) => {
+    $(id).hidden = !mid;
+    $(id).querySelector("strong")!.textContent = mid;
+    $(id).querySelectorAll("p").forEach((p, i) => {
+      p.classList.toggle("wait", i === wait);
+      p.firstElementChild!.textContent = i === wait ? "기다리는 중" : names[i];
+    });
+  };
+  /** 대결의 결과: 두 사람의 점수와, 항목마다 양쪽을 견준 줄 */
+  const compare = (score: readonly number[], won: boolean, rows: [string, (p: Player) => string | number][]) => {
+    $("end").classList.toggle("won", won);
+    $("endBig").hidden = true;
+    $("endBest").textContent = "";
+    faces("endVs", `${score[0]} : ${score[1]}`);
+    $("duel").hidden = true;
+    $("list").className = "cmp";
+    $("list").replaceChildren(...rows.map(([k, of]) => {
+      const li = document.createElement("li");
+      li.append(...[["b", of(0)], ["span", k], ["b", of(1)]].map(([tag, t]) => Object.assign(document.createElement(tag as string), { textContent: String(t) })));
+      return li;
+    }));
   };
   let airSec = 0;
   let endStep = 0;
@@ -411,8 +442,19 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       const w = s.winner;
       const walkOff = w !== null && w !== "draw" && s.turns.at(-1)!.pitcher !== w && s.turns.at(-1)!.points > 0;
       $("endHr").textContent = w === "draw" ? "무승부" : w === me ? (walkOff ? "끝내기 승리" : "승리") : solo ? "끝내기 실패" : walkOff ? "끝내기 패배" : "패배";
+      if (!solo) {
+        const n = (p: Player, f: (t: RealTurn) => boolean) => s.turns.filter((t) => t.pitcher !== p && f(t)).length;
+        compare(s.score, w === me, [
+          ["안타", (p) => n(p, (t) => t.call === "hit")], ["홈런", (p) => n(p, (t) => t.play?.hit === 4)],
+          ["볼넷", (p) => n(p, (t) => t.call === "walk")], ["삼진", (p) => n(p, (t) => t.call === "strikeout")],
+        ]);
+        $("end").hidden = false;
+        $("exit").hidden = true;
+        return;
+      }
+      faces("endVs", "");
       final(s.score, w === me);
-      $("list").classList.add("two");
+      $("list").className = "two";
       $("list").replaceChildren(...([0, 1] as Player[]).filter((p) => s.turns.some((t) => t.pitcher !== p)).map((p) => {
         const own = s.turns.filter((t) => t.pitcher !== p);
         const n = (f: (t: RealTurn) => boolean) => own.filter(f).length;
@@ -440,6 +482,19 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("passGo").hidden = !button;
       onPass = go;
       $("pass").hidden = !title;
+      if (!title) $("duel").hidden = false; // 마주 선 화면에서 감춘 점수판을 다시 편다
+      $("rule").hidden = true;
+      $("pass").classList.remove("start");
+      faces("passVs", "");
+    },
+    /** 안내판 위에 두 사람의 이름표를 세운다. wait는 아직 오지 않은 자리, pick이 있으면 대결 방식을 고를 수 있다 */
+    versus(wait: number, real: boolean, pick?: (real: boolean) => void) {
+      $("duel").hidden = true;
+      faces("passVs", "VS", wait);
+      $("pass").classList.toggle("start", wait < 0);
+      $("rule").hidden = !pick;
+      onRule = pick ?? (() => {});
+      for (const r of $("rule").querySelectorAll("input")) r.checked = (r.value === "real") === real;
     },
     picker: (on: boolean) => void ($("picker").hidden = !on),
     pitchType: () => type,
@@ -558,23 +613,19 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("call").hidden = true;
       $("pop").replaceChildren();
       $("endHr").textContent = w === "draw" || w === null ? "무승부" : w === me ? "승리" : "패배";
-      final(d.score, w === me);
-      $("list").classList.add("two");
-      $("list").replaceChildren(...([0, 1] as Player[]).map((p) => {
-        const li = document.createElement("li");
-        const own = d.turns.filter((t) => t.pitcher !== p);
-        const hr = own.filter((t) => t.swing.outcome === "homerun").length;
-        const best = Math.max(0, ...own.filter((t) => t.swing.outcome !== "foul").map((t) => t.swing.distance));
-        li.textContent = `${names[p]}: 홈런 ${hr}개, 최고 ${m(best)}`;
-        return li;
-      }));
+      const own = (p: Player) => d.turns.filter((t) => t.pitcher !== p).map((t) => t.swing);
+      compare(d.score, w === me, [
+        ["홈런", (p) => own(p).filter((r) => r.outcome === "homerun").length],
+        ["최고 비거리", (p) => m(Math.max(0, ...own(p).filter((r) => r.outcome !== "foul").map((r) => r.distance)))],
+      ]);
       $("end").hidden = false;
       $("exit").hidden = true;
     },
     end(g: GameResult, adjusted: boolean) {
       $("end").hidden = false;
       $("exit").hidden = $("hint").hidden = true;
-      $("list").classList.remove("two");
+      $("list").className = "";
+      faces("endVs", "");
       $("call").hidden = true;
       $("pop").replaceChildren();
       $("endHr").textContent = `홈런 ${g.homeRuns}개`;

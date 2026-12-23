@@ -341,7 +341,8 @@ function enter(code: string, role: Player, mode: Mode, ask = false) {
   menu.hide();
   real = mode === "real";
   scene.wear(-1, -1); // 대결에서는 두 팀의 옷을 헷갈리지 않게 원래대로 입는다
-  setLevel("normal");
+  setLevel("normal", duelBat(bat()));
+  wield();
   isDuel = true;
   watched = false;
   turns = [];
@@ -357,21 +358,35 @@ function enter(code: string, role: Player, mode: Mode, ask = false) {
   match = createMatch({ id, role, name: load("name", "") || "친구", bat: bat(), mode });
   phase = "pass";
   ui.mode(real ? "real" : "duel");
-  ui.names("나", "친구");
-  scene.setPlayers(0, "pitcher");
+  if (role === 0) ui.names("나", "친구");
+  else ui.names("친구", "나");
   ready();
-  scene.setMeter(0, aim.y, null);
-  scene.setPitcher(0);
+  scene.versus(role === 0, role === 1);
+  const rule = real ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다. 홈런 3점, 80m 넘는 뜬 타구와 참아 낸 볼은 1점";
   const join = () => {
     audio.unlock();
     void connect(code);
-    const share = (note: string) =>
-      ui.pass("친구를 초대하세요", note, "초대 링크 보내기", () => void invite(url).then((t) => { if (t && phase === "pass") share(t); }));
-    if (role === 0) share("링크를 받은 친구가 들어오면 바로 시작합니다. 이 화면을 켜 두세요");
-    else ui.pass("친구를 기다리는 중", "초대한 친구가 게임을 켜 두면 바로 시작합니다");
+    const mine = match;
+    const share = (sent = "") => {
+      ui.pass(sent ? "친구를 기다리는 중" : "친구를 초대하세요", sent || rule, sent ? "링크 다시 보내기" : "초대 링크 보내기", () => void invite(url).then((t) => {
+        if (t && match === mine && playing < 0 && phase === "pass") share(t);
+      }));
+      // 링크를 보낸 뒤에는 방식을 바꾸지 않는다. 받은 친구가 다른 방에 들어가게 된다
+      ui.versus(1, real, sent || ask ? undefined : (r) => {
+        leave();
+        enter(newRoom(), 0, r ? "real" : "derby");
+      });
+    };
+    if (role === 0) share();
+    else {
+      ui.pass("친구를 기다리는 중", "초대한 친구가 게임을 켜 두면 바로 시작합니다");
+      ui.versus(0, real);
+    }
   };
-  if (ask) ui.pass("친구의 도전장", real ? "실전 야구 한 이닝. 번갈아 공격하고, 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다. 홈런 3점, 80m 넘는 뜬 타구와 참아 낸 볼은 1점", "대결 시작", join);
-  else join();
+  if (ask) {
+    ui.pass(role === 0 ? "하던 대결이 있습니다" : `${real ? "실전 야구" : "홈런 더비"} 도전장`, rule, role === 0 ? "이어 하기" : "도전 받기", join);
+    ui.versus(1 - role, real);
+  } else join();
 }
 
 async function connect(code: string) {
@@ -441,8 +456,20 @@ function startDuel() {
   const them = m.peer!.name;
   if (m.side() === 0) ui.names("나", them);
   else ui.names(them, "나");
-  if (duel.pitcher === null) endDuel();
-  else nextTurn();
+  if (duel.pitcher === null) return endDuel();
+  if (m.g || m.log.length || m.thrown) return nextTurn();
+  // 처음 만났으면 상대의 얼굴이 드러나는 순간을 잠깐 보여 준다
+  phase = "pass";
+  scene.useBat(m.bats()[1]);
+  if (m.side() === 1) wield();
+  scene.versus(true, true);
+  setCheer(0.6);
+  audio.mitt();
+  ui.pass("플레이볼", m.side() === 0 ? "먼저 던집니다" : "먼저 칩니다");
+  ui.versus(-1, real);
+  setTimeout(() => {
+    if (match === m && playing === m.g && phase === "pass" && !m.trouble) nextTurn();
+  }, 2400);
 }
 
 function nextTurn() {
@@ -569,6 +596,7 @@ function endDuel() {
   scene.hideBall();
   setCheer(0);
   const m = match!;
+  scene.versus(true, true);
   const menuAct: Act = ["메뉴로", () => toMenu()];
   if (m.trouble === "bye") ui.after("친구가 나갔습니다", menuAct, ["", () => {}]);
   else if (m.waiting) ui.after("친구의 대답을 기다리는 중입니다", ["한 판 더", () => {}], menuAct, true);

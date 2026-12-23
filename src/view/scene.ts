@@ -4,7 +4,7 @@ import type { Config } from "../config";
 import { createBats, createRack } from "./bat";
 import { oklch } from "./color";
 import { createFielders } from "./fielders";
-import { batterEnter, batterIdle, batterLoop, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
+import { batterEnter, batterIdle, batterLoop, faceBatter, facePitcher, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
 import { createFx } from "./fx";
 import { type Arm, forearmGeometry, gripGeometry, placeArm, upperArmGeometry } from "./hands";
 import type { Bases } from "../sim/field";
@@ -18,13 +18,15 @@ const HOME_FOV = 46;
 /** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, rank 전광판, bat 배트 꽂이 */
 type Lch = [number, number, number];
 export type Backdrop = "derby" | "real" | "rank" | "bat";
-export type View = "batter" | "pitcher" | "enter" | Backdrop;
+export type View = "batter" | "pitcher" | "enter" | "versus" | Backdrop;
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
   batter: { pos: HOME_POS, look: HOME_LOOK, fov: HOME_FOV, near: 0.05 },
   pitcher: { pos: new THREE.Vector3(0, 10, -110), look: new THREE.Vector3(0.12, -0.5, 0), fov: 2.95, near: 5 },
   // 타석으로 들어서는 타자의 등 뒤
   enter: { pos: new THREE.Vector3(-2.5, 1.45, 4.6), look: new THREE.Vector3(-0.85, 1.05, -1), fov: 40, near: 0.05 },
+  // 마주 겨룰 두 사람
+  versus: { pos: new THREE.Vector3(0, 0.8, 7.2), look: new THREE.Vector3(0, 0.36, 0), fov: 30, near: 0.05 },
   derby: { pos: new THREE.Vector3(1.75, 0.55, 2.3), look: new THREE.Vector3(-0.95, 0.55, -0.2), fov: 46, near: 0.05 },
   real: { pos: new THREE.Vector3(1.6, 1, -15.2), look: new THREE.Vector3(0.5, 0.74, -19.6), fov: 27, near: 0.05 },
   rank: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 7, -164), fov: 30, near: 0.5 },
@@ -188,6 +190,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   const look = HOME_LOOK.clone();
   const want = new THREE.Vector3();
   let following = false;
+  let known = true; // 대결 화면의 타자가 누구인지 아는가
   let view: View = "batter";
   let shake = 0;
   let punch = 0;
@@ -226,6 +229,17 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       shadow.visible = false;
     }
     // 치는 사람의 눈으로 볼 때는 타자와 포수가 보이지 않는다. 카메라가 떠오르면 나타난다
+    if (view === "versus") {
+      catcher.group.visible = false;
+      batter.group.visible = true;
+      heldBat.visible = known;
+      pitcher.pose(facePitcher(time));
+      const f = faceBatter(time);
+      batter.pose(f.pose);
+      heldBat.position.set(...f.at);
+      heldBat.quaternion.setFromUnitVectors(UP, dir.set(...f.dir).normalize());
+      return;
+    }
     catcher.group.visible = view === "pitcher" || view === "enter" || (following && camera.position.y > 2.4);
     batter.group.visible = catcher.group.visible || view === "derby";
     if (!batter.group.visible) return;
@@ -299,8 +313,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       }`,
   }));
   lens.frustumCulled = false;
-  const KEY = { derby: [5, 5, 0.6], real: [4, 4.5, 4.5] } as const; // 선수를 옆에서 비추는 조명탑
-  const drawPortrait = (who: THREE.Object3D, key: readonly [number, number, number]) => {
+  const KEY = { derby: [5, 5, 0.6], real: [4, 4.5, 4.5], versus: [2.5, 4.5, 6] } as const; // 선수를 옆에서 비추는 조명탑
+  const drawPortrait = (who: THREE.Object3D[], key: readonly [number, number, number]) => {
     const { width: w, height: h } = renderer.domElement;
     const [sw, sh] = [Math.ceil(w / 4), Math.ceil(h / 4)];
     if (behind.image.width !== sw || behind.image.height !== sh) {
@@ -310,7 +324,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       lens.material.uniforms.uMap.value = behind;
       lens.material.uniforms.uAspect.value = w / h;
     }
-    who.visible = false;
+    for (const w of who) w.visible = false;
     renderer.setViewport(0, 0, sw / pixelRatio, sh / pixelRatio);
     renderer.render(scene, camera);
     renderer.copyFramebufferToTexture(behind);
@@ -320,8 +334,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     lens.material.uniforms.uBlur.value = 0;
     renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
     renderer.render(lens, camera);
-    who.visible = true;
-    for (const o of [who, sky, sun]) o.traverse((c) => c.layers.enable(1));
+    for (const w of who) w.visible = true;
+    for (const o of [...who, sky, sun]) o.traverse((c) => c.layers.enable(1));
     const [day, at] = [[sky.intensity, sun.intensity], sun.position.clone()];
     [sky.intensity, sun.intensity] = [1.6, 4];
     sun.position.set(...key);
@@ -332,6 +346,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     renderer.autoClear = true;
     [sky.intensity, sun.intensity] = day;
     sun.position.copy(at);
+    for (const w of who) w.traverse((c) => c.layers.disable(1));
   };
 
   let fit = 1;
@@ -379,6 +394,20 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       dress(pitcherKit);
       view = v;
       resize();
+    },
+    /** 대결할 두 사람을 세운다. 아직 오지 않은 사람은 검은 윤곽으로 둔다 */
+    versus(first: boolean, second: boolean) {
+      stadium.showCrowd(true);
+      fielders.show(true);
+      runners.show(true);
+      order = 0;
+      wind = 0;
+      held = meter.visible = route.visible = false;
+      known = second;
+      dress(0);
+      pitcher.dress(KITS[0], first ? 1 : 0.008);
+      batter.dress(hitter(0), second ? 1 : 0.008);
+      this.setView("versus");
     },
     /** 도장깨기의 몇 번째 투수가 던지고, 나는 누구에게서 얻은 옷을 입는가. -1이면 원래 옷 */
     wear(foe: number, mine: number) {
@@ -709,8 +738,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
         route.instanceMatrix.needsUpdate = true;
       }
       fx.tick(time, camera, renderer.domElement.height);
-      if (view === "derby") drawPortrait(batter.group, KEY.derby);
-      else if (view === "real") drawPortrait(pitcher.group, KEY.real);
+      if (view === "derby") drawPortrait([batter.group], KEY.derby);
+      else if (view === "real") drawPortrait([pitcher.group], KEY.real);
+      else if (view === "versus") drawPortrait([pitcher.group, batter.group], KEY.versus);
       else renderer.render(scene, camera);
       drawPips(dt);
     },
