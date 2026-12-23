@@ -1,7 +1,7 @@
 type Child = Node | string | number | null | undefined | false;
 type Props = Record<string, string | number | boolean | ((e: never) => void) | undefined>;
 const SVG = "http://www.w3.org/2000/svg";
-const SHAPES = new Set(["svg", "rect", "line", "text", "g"]);
+const SHAPES = new Set(["svg", "rect", "line", "text", "path", "circle"]);
 
 /**
  * 화면은 모두 이 함수로 만든다. 글자는 글자로만 들어가고 HTML로 읽히지 않는다.
