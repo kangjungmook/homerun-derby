@@ -22,12 +22,13 @@ const run = await call({ do: "start", rules, token: a.token });
 const inputs = makePitches(run.seed, C).map((p, i) => i === 4 ? null : ({ t: Math.round((p.plateSec * 1000 - 80 + (i - 5) * 7) * 10), x: Math.round(p.plateX * 1000), y: Math.round(p.plateY * 1000) - 15 + i * 3 }));
 ok("너무 빠른 기록 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs })).s === 400);
 await new Promise((r) => setTimeout(r, 15500));
-ok("망가진 입력 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs: [1] })).s === 400);
+ok("망가진 입력 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs: [1], bat: "heavy" })).s === 400);
+ok("금속 배트 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs, bat: "metal" })).s === 400);
 ok("남의 판 거절", (await call({ do: "finish", rules, token: crypto.randomUUID(), run: run.run, inputs })).s === 400);
 // DB가 JSON으로 내보낼 때 소수 15자리에서 자르므로 그만큼만 비교한다
 const same = (v?: number) => v !== undefined && Math.abs(v - g.best) < 1e-9;
-const g = playGame(run.seed, inputs, C);
-const b = await call({ do: "finish", rules, token: a.token, run: run.run, inputs });
+const g = playGame(run.seed, inputs, C, "heavy");
+const b = await call({ do: "finish", rules, token: a.token, run: run.run, inputs, bat: "heavy" });
 ok("서버 재계산이 같다", b.me?.hr === g.homeRuns && same(b.me?.best), [b.me, g.homeRuns, g.best]);
-const again = await call({ do: "finish", rules, token: a.token, run: run.run, inputs: inputs.map(() => null) });
+const again = await call({ do: "finish", rules, token: a.token, run: run.run, inputs: inputs.map(() => null), bat: "light" });
 ok("같은 판은 한 번만", same(again.me?.best), again.week);

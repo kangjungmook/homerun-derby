@@ -1,9 +1,16 @@
 import * as api from "./api";
-import type { Level } from "./config";
+import { BATS, CONFIG, swingWith, type BatKind, type Level } from "./config";
 import { nameProblem } from "./name";
-import { load, save, settings } from "./store";
+import { bat, load, save, settings } from "./store";
 
 const LEVEL: Record<Level, string> = { easy: "쉬움", normal: "보통", hard: "어려움" };
+const BAT: Record<BatKind, [string, string]> = {
+  standard: ["기본형", "힘과 다루기가 고르다"],
+  light: ["가벼운 배트", "타이밍이 조금 어긋나도 맞힌다. 비거리는 짧다"],
+  heavy: ["무거운 배트", "맞으면 가장 멀리 간다. 타이밍이 까다롭다"],
+  torpedo: ["어뢰 배트", "몸쪽 공에 강하다. 배트 끝은 약하다"],
+  metal: ["금속 배트", "나무보다 훨씬 멀리 간다. 랭킹전에서는 못 쓴다"],
+};
 export const record = (r: { hr: number; best: number }) => `홈런 ${r.hr}개, ${r.best.toFixed(1)}m`;
 
 /** 난이도별 최고 기록: 홈런 수가 먼저, 같으면 비거리 */
@@ -26,7 +33,7 @@ interface Actions {
   board(b: api.Board): void;
 }
 
-type Screen = "home" | "rank" | "name" | "settings";
+type Screen = "home" | "bat" | "rank" | "name" | "settings";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -39,7 +46,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="levels" role="group" aria-labelledby="soloK"></div>
       <button data-go="rank">랭킹전<small data-id="rankNote">이번 주 기록으로 겨루기</small></button>
       <button class="plain" data-id="duel">친구랑 하기<small>폰 하나로 번갈아 던지고 치기</small></button>
-      <button class="plain" data-go="settings">설정</button>
+      <div class="levels two">
+        <button class="plain" data-go="bat">배트<small data-id="batNow"></small></button>
+        <button class="plain" data-go="settings">설정<small>소리, 조준</small></button>
+      </div>
+    </section>
+    <section data-s="bat" hidden>
+      <header><h1>배트</h1><button class="link" data-go="home">메뉴로</button></header>
+      <p class="note">타구 최고는 130km/h 직구를 한가운데 맞혔을 때입니다</p>
+      <div class="bats" role="radiogroup" aria-label="배트"></div>
     </section>
     <section data-s="rank" hidden>
       <header><h1>랭킹전</h1><button class="link" data-go="home">메뉴로</button></header>
@@ -87,7 +102,26 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
   }
 
+  for (const k of Object.keys(BAT) as BatKind[]) {
+    const s = swingWith(CONFIG.swing, k);
+    const label = document.createElement("label");
+    const i = Object.assign(document.createElement("input"), { type: "radio", name: "bat", value: k, checked: k === bat() });
+    i.addEventListener("change", () => {
+      save("bat", k);
+      home();
+      on.changed();
+    });
+    const t = document.createElement("span");
+    const line = (tag: string, text: string) => t.append(Object.assign(document.createElement(tag), { textContent: text }));
+    line("b", BAT[k][0]);
+    line("small", BAT[k][1]);
+    line("small", `${BATS[k].grams}g, 스윙 ${s.batKmh.toFixed(0)}km/h, 타구 최고 ${(s.restitution * 119 + (1 + s.restitution) * s.batKmh).toFixed(0)}km/h`);
+    label.append(i, t);
+    box.querySelector(".bats")!.append(label);
+  }
+
   function home() {
+    $("batNow").textContent = BAT[bat()][0];
     $("who").textContent = load("name", "") || "닉네임 정하기";
     const best = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {});
     box.querySelector(".levels")!.replaceChildren(...(Object.keys(LEVEL) as Level[]).map((l) => {
@@ -155,6 +189,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (!load("token", "")) {
       back = "rank";
       return show("name");
+    }
+    if (bat() === "metal") {
+      show("rank");
+      return void ($("msg").textContent = "금속 배트는 프로 경기처럼 랭킹전에서 쓸 수 없습니다. 메뉴의 배트에서 나무 배트를 골라 주세요");
     }
     const b = $<HTMLButtonElement>("try");
     b.disabled = true;

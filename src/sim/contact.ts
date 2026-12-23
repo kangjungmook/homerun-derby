@@ -26,6 +26,13 @@ export interface SwingResult {
   flight: HitFlight | null;
 }
 
+/** 배럴 타구: 98mph는 26~30도, 빠를수록 넓어져 116mph는 8~50도 (Statcast 기준을 직선으로 이음) */
+export function barrel(r: SwingResult): boolean {
+  const mph = r.exitKmh / 1.609344;
+  const t = Math.min(1, (mph - 98) / 18);
+  return r.outcome !== "foul" && t >= 0 && r.launchDeg >= 26 - 18 * t && r.launchDeg <= 30 + 20 * t;
+}
+
 export function launch(
   kmh: number, launchDeg: number, sprayDeg: number, backspin: number, sidespin: number,
   p: Ball["p"],
@@ -57,8 +64,9 @@ export function resolveSwing(pitch: Pitch, input: SwingInput | null, c: Config):
   const seen = { ...none, timingMs, missX, missY };
   if (nt * nt > 1 || nx * nx + ny * ny > 1) return { ...seen, outcome: "whiff" };
 
+  const off = (missX - S.sweetX) / S.whiffWidth; // 음수면 손잡이 쪽에 맞았다
   const quality =
-    (1 - S.lossHeight * ny * ny) * (1 - S.lossWidth * nx * nx) * (1 - S.lossTiming * nt * nt);
+    (1 - S.lossHeight * ny * ny) * (1 - (off < 0 ? S.lossHandle : S.lossTip) * off * off) * (1 - S.lossTiming * nt * nt);
   const exitKmh =
     quality * (S.restitution * pitch.plateSpeed * 3.6 + (1 + S.restitution) * S.batKmh);
   const launchDeg = S.baseLaunchDeg + S.launchDegPerMiss * ny;

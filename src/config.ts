@@ -7,8 +7,10 @@ export const CONFIG = {
     airDensity: 1.2, // kg/m^3
     ballMass: 0.145, // kg
     ballRadius: 0.0366, // m
-    dragCd: 0.35,
-    // 양력계수 Cl = S / (liftA + liftB * S), S = 회전 표면속도 / 공 속도
+    // 항력계수 Cd = dragCd + dragSpin * S, 양력계수 Cl = S / (liftA + liftB * S), S = 회전 표면속도 / 공 속도
+    // Nathan이 공개한 백스핀별 비거리 표(103mph, 27도: 0rpm 336ft ~ 3000rpm 403ft)에 맞춘 값. 오차 1ft 안쪽
+    dragCd: 0.395,
+    dragSpin: 0.051,
     liftA: 0.4,
     liftB: 2.32,
     bounce: 0.42,
@@ -26,12 +28,15 @@ export const CONFIG = {
     targetHalfWidth: 0.2, // m
     targetLow: 0.64,
     targetHigh: 0.98,
-    // rpm: 총 회전수. axis: 타자 쪽(+z)으로 오는 공의 회전축
+    // 우투수. rpm: 총 회전수, axis: 타자 쪽(+z)으로 오는 공의 회전축 (z는 공을 휘게 하지 않는 자이로 회전)
+    // speed와 axis는 2025 MLB 우투수 평균 구속과 변화량(Statcast)에 맞춘 값
     types: {
-      fastball: { speed: 1, rpm: 2100, axis: [-1, 0, 0] },
-      curve: { speed: 0.82, rpm: 2500, axis: [0.9, 0.44, 0] },
-      slider: { speed: 0.91, rpm: 2300, axis: [0.1, 0.99, 0] },
-      changeup: { speed: 0.85, rpm: 1500, axis: [-0.6, -0.8, 0] },
+      fastball: { speed: 1.00, rpm: 2259, axis: [-0.699, -0.349, 0.624] },
+      sinker: { speed: 0.99, rpm: 2168, axis: [-0.335, -0.692, 0.640] },
+      slider: { speed: 0.91, rpm: 2408, axis: [-0.073, 0.139, 0.988] },
+      sweeper: { speed: 0.87, rpm: 2500, axis: [-0.022, 0.523, 0.852] },
+      curve: { speed: 0.85, rpm: 2470, axis: [0.421, 0.313, 0.851] },
+      changeup: { speed: 0.91, rpm: 1741, axis: [-0.231, -0.709, 0.666] },
     },
   },
   swing: {
@@ -39,8 +44,12 @@ export const CONFIG = {
     whiffMs: 75, // 이보다 어긋나면 헛스윙
     whiffHeight: 0.11, // m, 상하 허용 (실제 약 0.07 + 폰 조작 보정)
     whiffWidth: 0.28, // m, 좌우 허용
-    batKmh: 134,
-    restitution: 0.2, // 타구속도 = e*투구속도 + (1+e)*배트속도
+    // 아래 일곱 개는 기본형 배트. 다른 배트는 BATS가 덮어쓴다
+    batKmh: 128, // 79.4mph, 2025 MLB에서 평균 스윙이 가장 빠른 타자 수준
+    restitution: 0.243, // 타구속도 = e*투구속도 + (1+e)*배트속도
+    sweetX: 0, // m, 가장 잘 맞는 지점. 음수면 손잡이 쪽 (조작 허용치에 맞춰 실제의 3배로 키운 길이)
+    lossHandle: 0.46, // 손잡이 쪽 끝에 맞았을 때의 정확도 손실(0~1)
+    lossTip: 0.38, // 배트 끝 쪽
     sprayDegPerMs: 1.0, // 45도를 넘으면 파울 방향
     baseLaunchDeg: 18, // 정중앙에 맞았을 때
     launchDegPerMiss: 62, // 상하 허용치만큼 빗맞았을 때 더해지는 각
@@ -50,16 +59,15 @@ export const CONFIG = {
     sideSpin: 800, // rpm, 45도 방향에서의 휘는 회전
     // 정확도 손실(0~1), 각 허용치 끝에서의 값
     lossHeight: 0.62,
-    lossWidth: 0.4,
     lossTiming: 0.45,
     solid: 0.93, // 이 이상이면 정타
   },
   park: {
-    fenceLine: 100, // m, 좌우 폴
-    fenceCenter: 122,
+    fenceLine: 95, // m, 좌우 폴
+    fenceCenter: 120,
     fenceHeight: 3,
   },
-  zone: { halfWidth: 0.25, low: 0.59, high: 1.03 }, // m, 스트라이크 존
+  zone: { halfWidth: 0.236, low: 0.487, high: 1.004 }, // m, 2025 KBO 자동 판정 존을 키 180cm 타자에 맞춘 크기 (폭 47.18cm, 높이는 키의 27.04~55.75%)
   duel: {
     pitchesPerSide: 5,
     maxExtraRounds: 10, // 동점 승부(1구씩)를 이만큼 하면 무승부
@@ -97,12 +105,32 @@ export const CONFIG = {
 };
 export type Config = typeof CONFIG;
 
+export type BatKind = "standard" | "light" | "heavy" | "torpedo" | "metal";
+/**
+ * 배트마다 다른 값. 관성모멘트(MOI, 손잡이 6인치 지점, oz-in²)에서 계산했다 (test/bat.test.ts):
+ * 배트속도는 MOI가 클수록 느리고, 튕겨 내는 힘(restitution)은 MOI가 클수록 세다.
+ * speed는 기본형 대비 배트속도, quick은 타이밍 허용치의 배율로, 가벼운 배트가 다루기 쉽다는 점을 옮긴 조작 수치다.
+ */
+export const BATS: Record<BatKind, { grams: number; moi: number; speed: number; quick: number; swing: Partial<Config["swing"]> }> = {
+  standard: { grams: 960, moi: 13350, speed: 1, quick: 1, swing: {} },
+  light: { grams: 880, moi: 11500, speed: 1.04, quick: 1.1, swing: { restitution: 0.21, delayMs: 77 } },
+  heavy: { grams: 1020, moi: 15000, speed: 0.969, quick: 0.9, swing: { restitution: 0.267, delayMs: 83 } },
+  // 무게와 관성모멘트는 기본형과 같고, 잘 맞는 곳이 1.5cm 손 쪽에 있으며 12% 넓다
+  torpedo: { grams: 960, moi: 13350, speed: 1, quick: 1, swing: { sweetX: -0.045, lossHandle: 0.36, lossTip: 0.42 } },
+  // 속이 빈 몸통이 눌렸다 펴지며 같은 스윙에서 5~7mph 더 빠르게 친다. 프로에서 금지라 랭킹전에서도 뺀다
+  metal: { grams: 880, moi: 11500, speed: 1.04, quick: 1.1, swing: { restitution: 0.256, delayMs: 77 } },
+};
+export const isBat = (v: unknown): v is BatKind => typeof v === "string" && Object.hasOwn(BATS, v);
+/** 배트를 쥐었을 때의 스윙 수치 */
+export const swingWith = (s: Config["swing"], bat: BatKind): Config["swing"] =>
+  ({ ...s, ...BATS[bat].swing, batKmh: s.batKmh * BATS[bat].speed, whiffMs: s.whiffMs * BATS[bat].quick });
+
 export type Level = "easy" | "normal" | "hard";
 /** 혼자 하기의 난이도. 보통은 위 수치 그대로이고, 랭킹전은 언제나 보통으로 한다. */
 export const LEVELS: Record<Level, { pitch: Partial<Config["pitch"]>; swing: Partial<Config["swing"]> }> = {
   easy: {
     pitch: { warmupKmh: [72, 76, 80], startKmh: 84, endKmh: 100, targetHalfWidth: 0.14 },
-    swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.75 },
+    swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.75, batKmh: 134, lossTiming: 0.35 },
   },
   normal: { pitch: {}, swing: {} },
   hard: {

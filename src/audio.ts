@@ -125,7 +125,15 @@ function ring(freq: number, peak: number, decay: number, wait = 0, far = false) 
 }
 
 /** 정타: 짧고 단단한 나무 소리 */
-export function crack(perfect = false) {
+export function crack(perfect = false, metal = false) {
+  if (metal) {
+    // 속이 빈 금속 몸통이 길게 운다
+    burst("highpass", 2600, 1800, 0.7, 0.7, 0.001, 0.03, 0, true);
+    ring(2190, 0.42, 0.5, 0, true);
+    ring(3420, 0.2, 0.32, 0, true);
+    ring(640, 0.5, 0.08);
+    return;
+  }
   burst("highpass", 1800, 1200, 0.7, 0.9, 0.001, 0.035, 0, true);
   burst("bandpass", 1500, 900, 1.2, 1.1, 0.001, 0.09, 0, true);
   ring(1180, 0.5, 0.07);
@@ -189,6 +197,16 @@ export function whoosh() {
 export function thump() {
   burst("lowpass", 900, 260, 0.7, 0.9, 0.002, 0.09);
   ring(120, 0.25, 0.07);
+}
+
+/** 슬로모션: 주변 소리가 먹먹해지고 낮은 울림만 남았다가 돌아온다 */
+export function slow(sec: number) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  crowdTone.frequency.setTargetAtTime(180, t, 0.05);
+  crowdTone.frequency.setTargetAtTime(900, t + sec, 0.2);
+  ring(46, 0.55, sec);
+  burst("lowpass", 240, 70, 0.8, 0.4, sec * 0.6, sec * 0.5);
 }
 
 /** 0 = 웅성거림, 1 = 홈런 함성 */

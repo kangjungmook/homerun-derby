@@ -1,6 +1,6 @@
 // 랭킹전 서버. 기록은 받지 않고, 준 시드와 받은 스윙 입력으로 처음부터 다시 계산한다.
 // 배포 파일 만들기: npm run server (dist-server/index.js)
-import { CONFIG } from "../../../src/config";
+import { CONFIG, isBat } from "../../../src/config";
 import { nameKey, nameProblem } from "../../../src/name";
 import { playGame, rulesOf } from "../../../src/sim/game";
 import type { SwingInput } from "../../../src/sim/contact";
@@ -71,11 +71,12 @@ async function handle(q: Record<string, unknown>) {
       const took = Date.now() - Date.parse(run.started_at);
       if (took < 15_000 || took > 3_600_000) throw new Refuse("한 판에 걸린 시간이 맞지 않아 기록하지 않았습니다");
       const inputs = (q.inputs as (SwingInput | null)[]).map((i) => i && { t: i.t, x: i.x, y: i.y });
+      if (!isBat(q.bat) || q.bat === "metal") throw new Refuse("랭킹전에서는 나무 배트만 쓸 수 있습니다");
       let g;
-      try { g = playGame(run.seed, inputs, CONFIG); } catch { throw new Refuse("잘못된 기록입니다"); }
+      try { g = playGame(run.seed, inputs, CONFIG, q.bat); } catch { throw new Refuse("잘못된 기록입니다"); }
       const now = new Date().toISOString();
       const week = await db("rpc/derby_week", "POST", { at: now });
-      await db(`runs?id=eq.${q.run}&finished_at=is.null`, "PATCH", { finished_at: now, week, inputs, home_runs: g.homeRuns, best: g.best });
+      await db(`runs?id=eq.${q.run}&finished_at=is.null`, "PATCH", { finished_at: now, week, inputs, bat: q.bat, home_runs: g.homeRuns, best: g.best });
     }
     return board(hash);
   }

@@ -122,7 +122,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
   padding: 8px 16px calc(var(--bottom) + 16px);
 }
 .picker .note { text-align: center; }
-.types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 440px; margin: 8px auto 0; pointer-events: auto; }
+.types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 440px; margin: 8px auto 0; pointer-events: auto; }
 .types label { position: relative; }
 .types input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .types span {
@@ -173,6 +173,15 @@ button small { display: block; font-size: var(--fs-s); font-weight: 400; line-he
 .menu section > button { margin-top: 8px; min-height: 56px; padding: 8px 16px; }
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
 .levels button { min-height: 64px; padding: 8px 4px; }
+.levels.two { grid-template-columns: 1fr 1fr; margin: 0; }
+.bats { max-height: 56vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; text-align: left; }
+.bats label { position: relative; display: block; margin-bottom: 8px; }
+.bats input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.bats span { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; }
+.bats small { color: var(--muted); font-size: var(--fs-s); }
+.bats input:checked + span { border-color: var(--amber); }
+.bats input:checked + span b { color: var(--amber); }
+.bats input:focus-visible + span { outline: 2px solid var(--amber); outline-offset: 2px; }
 .ranks {
   display: block; max-height: 38vh; margin: 12px 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
   border-top: 1px solid var(--line); text-align: left;

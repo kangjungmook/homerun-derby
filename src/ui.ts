@@ -1,4 +1,4 @@
-import type { Outcome, SwingResult } from "./sim/contact";
+import { barrel, type Outcome, type SwingResult } from "./sim/contact";
 import type { Duel, Player } from "./sim/duel";
 import type { GameResult } from "./sim/game";
 import type { PitchType } from "./sim/pitch";
@@ -11,7 +11,7 @@ const NAME: Record<Outcome, string> = {
 };
 
 export const PITCH_NAME: Record<PitchType, string> = {
-  fastball: "직구", slider: "슬라이더", curve: "커브", changeup: "체인지업",
+  fastball: "직구", sinker: "투심", slider: "슬라이더", sweeper: "스위퍼", curve: "커브", changeup: "체인지업",
 };
 export const PLAYER = ["A", "B"] as const;
 
@@ -197,6 +197,8 @@ export function createUi(root: HTMLElement, onExit: () => void) {
       if (perfect(r)) pop("퍼펙트", "배트 중심에 맞았습니다", "gold");
       else if (r.solid) pop("정타", advice(r));
       else if (Math.abs(t) > 12) pop(t < 0 ? "빨랐다" : "늦었다", advice(r), "dim");
+      else if (r.missX !== null && r.missX < -0.12) pop("먹힌 타구", "손잡이 쪽에 맞았습니다", "dim");
+      else if (r.missX !== null && r.missX > 0.12) pop("끝에 맞음", "배트 끝에 걸렸습니다", "dim");
       else pop("빗맞음", "공의 중심을 벗어났습니다", "dim");
     },
     /** 큰 타구가 떨어지기 전의 중계 멘트. 결과는 말하지 않는다 */
@@ -248,8 +250,8 @@ export function createUi(root: HTMLElement, onExit: () => void) {
         $("call").classList.toggle("hr", r.outcome === "homerun");
       }
       if (r.outcome === "homerun")
-        return pop(r.distance >= 135 ? "초대형 홈런" : "홈런", line(d, streak > 1 ? `${streak}연속` : "", gain), "gold huge");
-      if (r.flight) return pop(NAME[r.outcome], line(r.outcome === "foul" ? "" : d, gain), r.outcome === "foul" ? "dim" : "");
+        return pop(r.distance >= 130 ? "초대형 홈런" : "홈런", line(d, barrel(r) ? "배럴" : "", streak > 1 ? `${streak}연속` : "", gain), "gold huge");
+      if (r.flight) return pop(NAME[r.outcome], line(r.outcome === "foul" ? "" : d, barrel(r) ? "배럴 타구" : "", gain), r.outcome === "foul" ? "dim" : "");
       $("arc").setAttribute("hidden", "");
       $("stats").hidden = true;
       timing(r);

@@ -4,15 +4,15 @@ import "./style.css";
 import { Vector3 } from "three";
 import * as audio from "./audio";
 import * as api from "./api";
-import { CONFIG, LEVELS, type Level } from "./config";
+import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
 import { bindInput } from "./input";
-import { resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
+import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { playDuel, throwDuel, type Duel, type PitchInput, type Turn } from "./sim/duel";
 import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
 import { createMenu, keepBest, record } from "./menu";
-import { settings } from "./store";
+import { bat, settings } from "./store";
 import { createUi, perfect, PITCH_NAME, PLAYER, type Act, type TurnNote } from "./ui";
 import { createScene } from "./view/scene";
 import { standHeight } from "./view/stadium";
@@ -59,6 +59,9 @@ let pressedAt = 0;
 
 let isDuel = false;
 let level: Level = "normal";
+let held: BatKind = "standard"; // 이번 판에 쥔 배트
+let fly = 0; // 타구가 날아간 시간 (ms). 슬로모션 때 천천히 흐른다
+let pace = 1;
 let run: string | null = null; // 랭킹전이면 서버가 준 판 번호
 let game = 0; // 늦게 온 서버 응답이 다음 판의 화면을 바꾸지 않게 한다
 let turns: Turn[] = [];
@@ -116,16 +119,25 @@ const menu = createMenu(root, {
   board: showChampion,
 });
 
-function setLevel(l: Level) {
+function setLevel(l: Level, b = held) {
   level = l;
+  held = b;
   // 디버그 슬라이더가 안쪽 객체를 붙들고 있으므로 묶음째 갈지 않고 값만 되돌린다
   for (const [k, v] of Object.entries(structuredClone(CONFIG))) Object.assign(cfg[k as keyof typeof cfg], v);
   Object.assign(cfg.pitch, LEVELS[l].pitch);
   Object.assign(cfg.swing, LEVELS[l].swing);
+  Object.assign(cfg.swing, swingWith(cfg.swing, b));
   base = JSON.stringify(cfg);
 }
 
+/** 이번 난이도의 원래 수치. 배트는 재계산하는 쪽에서 입힌다 */
+const levelRules = () => ({ pitch: { ...CONFIG.pitch, ...LEVELS[level].pitch }, swing: { ...CONFIG.swing, ...LEVELS[level].swing } });
+
 function applySettings() {
+  if (bat() !== held) {
+    setLevel(level, bat());
+    scene.useBat(held);
+  }
   audio.volume(settings.volume);
   document.documentElement.classList.toggle("calm", settings.calm);
   scene.drift(!calm());
@@ -164,7 +176,7 @@ async function report(id: string, sent: (SwingInput | null)[]) {
   const again: Act = ["다시 도전하기", () => void menu.challenge()];
   ui.after("기록을 보내는 중입니다", again, board, true);
   try {
-    const b = await api.finish(id, sent);
+    const b = await api.finish(id, sent, held);
     menu.take(b);
     if (mine === game) ui.after(b.me ? `이번 주 ${b.me.rank}위. 내 최고 기록은 ${record(b.me)}` : "", again, board);
   } catch (e) {
@@ -273,7 +285,7 @@ function next(now: number) {
   // 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 도중에 수치를 바꾼 판은 재계산할 수 없다.
   showScore(results.length); // 마지막 공을 탭으로 넘겨도 점수판은 맞춘다
   const tuned = adjusted();
-  const g = tuned ? tally(results) : playGame(seed, inputs, cfg);
+  const g = tuned ? tally(results) : playGame(seed, inputs, { ...CONFIG, ...levelRules() }, held);
   ui.end(g, tuned);
   if (run) return void report(run, inputs);
   const best = !tuned && keepBest(level, g.homeRuns, g.best);
@@ -347,7 +359,8 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && (phase === "windup" || phase === "pitch")) windup(performance.now());
 });
 
-function update(now: number) {
+function update(now: number, gap: number) {
+  pace = 1;
   const ms = now - t0;
   scene.setAim(aim.x, aim.y, !swing && ["idle", "windup", "pitch", "aim"].includes(phase));
   const windupMs = cfg.flow.windupMs + (isDuel ? cfg.flow.duelReadyMs : 0);
@@ -388,12 +401,17 @@ function update(now: number) {
         swung = true;
         if (result.flight) {
           const best = perfect(result);
-          if (result.solid) audio.crack(best);
+          if (result.solid) audio.crack(best, held === "metal");
           else audio.thud();
           from = at(pitch.path, contact);
           const stop = calm() ? 0 : cfg.flow.hitStopMs * (best ? 1.6 : result.solid ? 1 : 0.4);
           landMs = landing(result);
           finish(result, "flight", t0 + contact + stop);
+          fly = now - t0;
+          if (great(result)) {
+            audio.slow(1.3);
+            scene.closeUp(new Vector3(...from));
+          }
           scene.clearTrail();
           scene.heat(result.solid);
           ui.contact(result);
@@ -426,13 +444,19 @@ function update(now: number) {
   } else if (phase === "flight" && result?.flight) {
     const r = result;
     const f = r.flight!;
+    pace = fly < 0 ? 1 : slowdown(r, fly);
+    fly += gap * pace;
+    const ms = fly;
+    const wide = great(r) ? 60 : 180; // 이때부터 카메라가 공을 따라간다
+    if (ms > wide) scene.closeUp(null);
     const p = at(f.path, Math.min(Math.max(ms, 0), r.outcome === "homerun" ? landMs : Infinity));
     // 실제로 맞은 위치에서 계산상의 출발점으로 짧게 이어 붙인다
     const k = Math.exp(-Math.max(ms, 0) / 60);
     const s = at(f.path, 0);
     scene.setBall(p[0] + (from[0] - s[0]) * k, p[1] + (from[1] - s[1]) * k, p[2] + (from[2] - s[2]) * k, ms / 25);
+    if (ms < 10) scene.squash(1 - Math.max(0, ms) / 10);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260);
-    if (ms > 180) scene.follow(true);
+    if (ms > wide) scene.follow(true);
     if (!landed) ui.trace(ms / landMs);
     if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1500 && ms < landMs - 700) {
       said = true;
@@ -456,6 +480,18 @@ function update(now: number) {
     }
     if (ms > Math.max(landMs, 900) + cfg.flow.resultMs * (r.outcome === "homerun" ? 1.7 : 1)) next(now);
   }
+}
+
+/** 슬로모션을 보여 줄 만한 타구인가 */
+const great = (r: SwingResult) => !calm() && (r.outcome === "homerun" || barrel(r) || (perfect(r) && r.outcome !== "foul"));
+
+/** 타구 시각 ms에서의 재생 속도. 맞는 순간과, 홈런이면 담장을 넘는 순간에 느려진다 */
+function slowdown(r: SwingResult, ms: number): number {
+  if (!great(r)) return 1;
+  if (ms < 200) return 0.05 + 0.95 * Math.max(0, (ms - 40) / 160) ** 1.5;
+  if (r.outcome !== "homerun") return 1;
+  const k = Math.abs(ms - (landMs - 350)) / 450; // 관중석에 떨어지기 직전
+  return k < 1 ? 0.3 + 0.7 * k * k : 1;
 }
 
 /** 타구가 땅이나 관중석에 닿는 시각 (ms) */
@@ -497,10 +533,10 @@ function tune(avg: number) {
 requestAnimationFrame(function frame(now) {
   const gap = now - last;
   last = now;
-  update(now);
+  update(now, Math.min(gap, 100));
   cheer += (cheerTo - cheer) * Math.min(1, gap / 250);
   scene.setCheer(calm() ? 0 : cheer);
-  scene.render(Math.min(gap, 50) / 1000);
+  scene.render(Math.min(gap, 50) / 1000, pace);
   if (gap < 200) {
     frameSum += gap;
     if (++frames === 60) {

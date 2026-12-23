@@ -64,8 +64,8 @@ export function makePitches(seed: number, c: Config): Pitch[] {
   const rand = rng(seed);
   const P = c.pitch;
   const warm = P.warmupKmh.length;
-  // 네 구종이 반드시 섞이도록 주머니에서 뽑는다.
-  const bag: PitchType[] = ["fastball", "fastball", "curve", "slider", "changeup", "curve", "slider"];
+  // 모든 구종이 반드시 섞이도록 주머니에서 뽑는다.
+  const bag: PitchType[] = ["fastball", "fastball", "sinker", "slider", "sweeper", "curve", "changeup"];
   for (let i = bag.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [bag[i], bag[j]] = [bag[j], bag[i]];

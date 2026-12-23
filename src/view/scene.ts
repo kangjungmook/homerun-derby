@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Config } from "../config";
+import type { BatKind, Config } from "../config";
 import { oklch } from "./color";
 import { BATTER, BATTER_HANDS, catcherPose, createPerson, windupPose, type Kit } from "./people";
 import { createFx } from "./fx";
@@ -19,11 +19,21 @@ const VIEWS = {
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
 const TRAIL = 22;
 
-/** 손잡이는 짙은 테이프, 몸통은 나무색 */
-function batGeometry(profile: number[][]) {
+/** [노브에서의 거리에 따른 반지름, 높이]와 몸통색. 모두 노브가 원점, +y로 뻗는다 */
+const HANDLE = [[0, 0], [0.026, 0], [0.026, 0.018], [0.0125, 0.035], [0.0125, 0.285], [0.0128, 0.295], [0.0135, 0.34], [0.02, 0.45]];
+const BARREL = [[0.031, 0.6], [0.033, 0.7], [0.032, 0.82], [0.02, 0.85], [0, 0.852]];
+const BAT_LOOK: Record<BatKind, { barrel: number[][]; color: [number, number, number]; shine: number }> = {
+  standard: { barrel: BARREL, color: [0.7, 0.085, 70], shine: 60 },
+  light: { barrel: [[0.029, 0.6], [0.0305, 0.7], [0.03, 0.82], [0.018, 0.85], [0, 0.848]], color: [0.83, 0.05, 85], shine: 40 },
+  heavy: { barrel: [[0.032, 0.58], [0.0335, 0.7], [0.0335, 0.84], [0.022, 0.87], [0, 0.872]], color: [0.38, 0.06, 45], shine: 90 },
+  torpedo: { barrel: [[0.032, 0.56], [0.0335, 0.64], [0.0325, 0.7], [0.027, 0.78], [0.021, 0.83], [0.012, 0.848], [0, 0.852]], color: [0.6, 0.1, 55], shine: 60 },
+  metal: { barrel: BARREL, color: [0.78, 0.012, 250], shine: 160 },
+};
+function batGeometry(kind: BatKind) {
+  const profile = [...HANDLE, ...BAT_LOOK[kind].barrel];
   const g = new THREE.LatheGeometry(profile.map(([x, h]) => new THREE.Vector2(x, h)), 24);
   const pos = g.getAttribute("position");
-  const wood = oklch(0.7, 0.085, 70);
+  const wood = oklch(...BAT_LOOK[kind].color);
   const tape = oklch(0.27, 0.012, 60);
   const colors = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) (pos.getY(i) < 0.29 ? tape : wood).toArray(colors, i * 3);
@@ -131,10 +141,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   /** 멀리서도 보이도록 화면상 최소 크기를 보장한다 */
   const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * 0.0052) / R);
 
-  // 배트: 노브가 원점, +y로 뻗음
-  const profile = [[0, 0], [0.026, 0], [0.026, 0.018], [0.0125, 0.035], [0.0125, 0.285], [0.0128, 0.295], [0.0135, 0.34], [0.02, 0.45], [0.031, 0.6], [0.033, 0.7], [0.032, 0.82], [0.02, 0.85], [0, 0.852]];
   const bat = new THREE.Mesh(
-    batGeometry(profile), new THREE.MeshPhongMaterial({ vertexColors: true, specular: oklch(0.5, 0.02, 80), shininess: 60 }),
+    batGeometry("standard"), new THREE.MeshPhongMaterial({ vertexColors: true, specular: oklch(0.5, 0.02, 80), shininess: 60 }),
   );
   scene.add(bat);
   const heldBat = new THREE.Mesh(bat.geometry, bat.material);
@@ -192,6 +200,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   let view: View = "batter";
   let shake = 0;
   let punch = 0;
+  let near: THREE.Vector3 | null = null; // 슬로모션 때 다가가 볼 지점
   let lift = 0; // 홈런 뒤 불꽃이 보이게 시선을 올리는 높이 (m)
   let pixelRatio = Math.min(devicePixelRatio, 2);
   let time = 0;
@@ -314,6 +323,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     follow(on: boolean) {
       following = on;
       if (!on) {
+        near = null;
         lift = 0;
         camera.position.copy(VIEWS[view].pos);
         look.copy(VIEWS[view].look);
@@ -322,6 +332,16 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         camera.updateProjectionMatrix();
       }
     },
+    /** 배트를 바꿔 든다 */
+    useBat(kind: BatKind) {
+      bat.geometry.dispose();
+      bat.geometry = heldBat.geometry = batGeometry(kind);
+      bat.material.shininess = BAT_LOOK[kind].shine;
+    },
+    /** 슬로모션 동안 맞은 곳으로 다가간다. null이면 놓는다 */
+    closeUp: (p: THREE.Vector3 | null) => void (near = p),
+    /** 맞는 순간 공이 눌린 정도 (0~1) */
+    squash: (k: number) => void (ball.scale.z *= 1 - 0.35 * k),
     lookUp: (m: number) => void (lift = m),
     shake: (amount: number) => void (shake = amount),
     setCheer: (v: number) => void (stadium.crowd.uCheer.value = v),
@@ -330,8 +350,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       pixelRatio = v;
       resize();
     },
-    render(dt: number) {
-      time += dt;
+    /** pace: 슬로모션이면 1보다 작다. 카메라는 제 속도로 움직인다 */
+    render(dt: number, pace = 1) {
+      time += dt * pace;
       stadium.tick(time);
       wheels[0].rotation.x += dt * 34;
       wheels[1].rotation.x -= dt * 34;
@@ -342,6 +363,13 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         want.set(b.x, b.y + lift, b.z);
         look.lerp(want, 1 - Math.exp(-dt * (lift ? 2.5 : 9)));
         camera.fov += (50 - camera.fov) * (1 - Math.exp(-dt * 2));
+        camera.updateProjectionMatrix();
+      }
+      if (near) {
+        const k = 1 - Math.exp(-dt * 5);
+        camera.position.lerp(want.set(near.x + 0.34, near.y - 0.3, near.z + 1.55), k);
+        look.lerp(ball.position, 1 - Math.exp(-dt * 10));
+        camera.fov += (42 - camera.fov) * k;
         camera.updateProjectionMatrix();
       }
       if (view === "menu") {

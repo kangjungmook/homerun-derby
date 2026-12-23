@@ -20,7 +20,7 @@ const looking: Turn = { pitch: MID, swing: null };
 const rep = (t: Turn, n: number) => Array<Turn>(n).fill(t);
 
 describe("제구", () => {
-  it("정확하면 네 구종 모두 노린 곳에 들어간다", () => {
+  it("정확하면 모든 구종이 노린 곳에 들어간다", () => {
     for (const type of TYPES)
       for (const [x, y] of [[-450, 400], [450, 1250], [0, 810]]) {
         const p = throwDuel({ type, x, y, e: 200 }, C);

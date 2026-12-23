@@ -19,12 +19,12 @@ export function step(b: Ball, c: Config["physics"]): void {
   if (speed > 0) {
     const r = c.ballRadius;
     const k = (0.5 * c.airDensity * 3.141592653589793 * r * r) / c.ballMass;
-    const drag = k * c.dragCd * speed;
+    const s = (r * spin) / speed;
+    const drag = k * (c.dragCd + c.dragSpin * s) * speed;
     ax -= drag * v[0];
     ay -= drag * v[1];
     az -= drag * v[2];
     if (spin > 0) {
-      const s = (r * spin) / speed;
       const lift = (k * (s / (c.liftA + c.liftB * s)) * speed) / spin;
       ax += lift * (w[1] * v[2] - w[2] * v[1]);
       ay += lift * (w[2] * v[0] - w[0] * v[2]);

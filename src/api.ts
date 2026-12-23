@@ -1,4 +1,5 @@
 import { CONFIG } from "./config";
+import type { BatKind } from "./config";
 import type { SwingInput } from "./sim/contact";
 import { rulesOf } from "./sim/game";
 import { load, save } from "./store";
@@ -31,7 +32,7 @@ async function call<T>(body: object): Promise<T> {
 
 export const board = () => call<Board>({ do: "board" });
 export const start = () => call<{ run: string; seed: number }>({ do: "start" });
-export const finish = (run: string, inputs: (SwingInput | null)[]) => call<Board>({ do: "finish", run, inputs });
+export const finish = (run: string, inputs: (SwingInput | null)[], bat: BatKind) => call<Board>({ do: "finish", run, inputs, bat });
 export async function rename(name: string) {
   const r = await call<{ token: string; name: string }>({ do: "name", name });
   save("token", r.token);

@@ -1,4 +1,4 @@
-import type { Config } from "../config";
+import { BATS, swingWith, type BatKind, type Config } from "../config";
 import { resolveSwing, type SwingInput, type SwingResult } from "./contact";
 import { makePitches } from "./pitch";
 
@@ -29,7 +29,8 @@ export function checkSwing(i: SwingInput | null, c: Config): void {
 }
 
 /** 시드와 입력만으로 한 판을 다시 계산한다. 2단계에서 서버가 이 함수를 부른다. */
-export function playGame(seed: number, inputs: (SwingInput | null)[], c: Config): GameResult {
+export function playGame(seed: number, inputs: (SwingInput | null)[], base: Config, bat: BatKind = "standard"): GameResult {
+  const c = { ...base, swing: swingWith(base.swing, bat) };
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("잘못된 시드");
   if (inputs.length !== c.pitch.count) throw new Error("입력 개수가 맞지 않음");
   for (const i of inputs) checkSwing(i, c);
@@ -39,7 +40,7 @@ export function playGame(seed: number, inputs: (SwingInput | null)[], c: Config)
 /** 판정에 쓰는 수치의 지문. 화면과 서버의 수치가 다르면 기록을 받지 않는다. */
 export function rulesOf(c: Config): number {
   let h = 0;
-  for (const ch of JSON.stringify([c.physics, c.pitch, c.swing, c.park, c.input.aimX, c.input.aimY]))
+  for (const ch of JSON.stringify([c.physics, c.pitch, c.swing, BATS, c.park, c.input.aimX, c.input.aimY]))
     h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
   return h;
 }

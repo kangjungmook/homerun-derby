@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG as C, LEVELS } from "../src/config";
 import { launch, resolveSwing, type SwingInput } from "../src/sim/contact";
-import { flyHit } from "../src/sim/flight";
+import { flyHit, step } from "../src/sim/flight";
 import { playGame } from "../src/sim/game";
-import { cos, rng, sin } from "../src/sim/math";
+import { cos, RPM, rng, sin } from "../src/sim/math";
 import { makePitches, throwPitch, type Pitch } from "../src/sim/pitch";
 
 const hit = (kmh: number, deg: number, rpm: number, spray = 0) =>
@@ -17,22 +17,21 @@ const swing = (p: Pitch, ms: number, dx = 0, dy = 0): SwingInput => ({
 });
 
 describe("타구 비행", () => {
-  it("160km/h, 28도, 2200rpm은 115~130m", () => {
-    const d = hit(160, 28, 2200).distance;
-    console.log("기준 타구 비거리", d.toFixed(1));
-    expect(d).toBeGreaterThan(115);
-    expect(d).toBeLessThan(130);
+  it("백스핀별 비거리가 Nathan의 표와 1.5m 안에서 같다 (103mph, 27도)", () => {
+    const c = { ...C, park: { ...C.park, fenceLine: 200, fenceCenter: 200 } }; // 담장에 막히지 않게
+    for (const [rpm, ft] of [[0, 336], [500, 368], [1000, 386], [1500, 395], [2000, 400], [2500, 403], [3000, 403]])
+      expect(Math.abs(flyHit(launch(103 * 1.609344, 27, 0, rpm, 0, [0, 0.8, 0]), c).distance - ft * 0.3048), `${rpm}rpm`).toBeLessThan(1.5);
   });
 
-  it("게임에서 나올 수 있는 최대 비거리는 약 150m", () => {
+  it("게임에서 나올 수 있는 최대 비거리는 약 135m", () => {
     let best = 0;
     const p = throwPitch("fastball", C.pitch.endKmh + 1.5, 0, 0.8, C);
     for (let dy = -0.02; dy <= 0.08; dy += 0.002)
       for (let ms = -40; ms <= 40; ms += 10)
         best = Math.max(best, resolveSwing(p, swing(p, ms, 0, dy), C).distance);
     console.log("최대 비거리", best.toFixed(1));
-    expect(best).toBeGreaterThan(142);
-    expect(best).toBeLessThan(155);
+    expect(best).toBeGreaterThan(128);
+    expect(best).toBeLessThan(145);
   });
 
   it("백스핀은 더 멀리, 톱스핀은 더 짧게", () => {
@@ -42,7 +41,7 @@ describe("타구 비행", () => {
 
   it("45도 밖은 파울, 낮은 타구는 담장을 못 넘는다", () => {
     expect(hit(160, 28, 2200, 50).fair).toBe(false);
-    expect(hit(160, 28, 2200).homeRun).toBe(true);
+    expect(hit(172, 28, 2200).homeRun).toBe(true);
     expect(hit(170, 6, 500).homeRun).toBe(false);
   });
 });
@@ -55,11 +54,11 @@ describe("투구", () => {
     expect(makePitches(7, C)).not.toEqual(makePitches(8, C));
   });
 
-  it("3구까지 느린 직구, 이후 네 구종이 모두 나온다", () => {
+  it("3구까지 느린 직구, 이후 여섯 구종이 모두 나온다", () => {
     for (const ps of pitches) {
       expect(ps).toHaveLength(10);
       expect(ps.slice(0, 3).every((p) => p.type === "fastball" && p.kmh < 100)).toBe(true);
-      expect(new Set(ps.slice(3).map((p) => p.type)).size).toBe(4);
+      expect(new Set(ps.slice(3).map((p) => p.type)).size).toBe(6);
     }
   });
 
@@ -86,6 +85,23 @@ describe("투구", () => {
     expect(vy("fastball", C)).toBeLessThan(vy("fastball", still));
     expect(vx("slider", C)).toBeLessThan(0); // 오른쪽으로 휘니 왼쪽으로 출발
     expect(vx("changeup", C)).toBeGreaterThan(0);
+  });
+
+  it("평균 구속에서 휘는 양이 2025 MLB 우투수 평균과 1.5cm 안에서 같다", () => {
+    // [구종, mph, 좌우(+면 1루 쪽), 회전으로 뜨는 양] 인치
+    const real = [["fastball", 95.1, -7.7, 15.8], ["sinker", 94, -15.1, 7.3], ["slider", 86.9, 4.2, 1.9],
+      ["sweeper", 83.2, 13.9, 0.9], ["curve", 80.7, 9.1, -10.4], ["changeup", 86.7, -14.5, 4]] as const;
+    const fly = (v: number, w: [number, number, number]) => {
+      const b = { p: [0, 1.8, -16.6] as [number, number, number], v: [0, 0, v / 3.6] as [number, number, number], w };
+      while (b.p[2] < 0) step(b, C.physics);
+      return b.p;
+    };
+    for (const [type, mph, hb, ivb] of real) {
+      const t = C.pitch.types[type];
+      const a = fly(mph * 1.609, t.axis.map((n) => n * t.rpm * RPM) as [number, number, number]);
+      const z = fly(mph * 1.609, [0, 0, 0]);
+      expect(Math.hypot(a[0] - z[0] - hb * 0.0254, a[1] - z[1] - ivb * 0.0254), type).toBeLessThan(0.015);
+    }
   });
 });
 
@@ -180,5 +196,5 @@ describe("난이도", () => {
     expect(n.hr).toBeGreaterThan(h.hr);
     expect(h.hr).toBeGreaterThan(0.05);
     expect(h.far).toBeLessThan(155);
-  });
+  }, 20_000);
 });
