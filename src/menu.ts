@@ -50,7 +50,7 @@ interface Actions {
   look(v: Backdrop): void;
 }
 
-type Screen = "home" | "bat" | "rank" | "soon" | "name" | "settings";
+type Screen = "login" | "home" | "bat" | "rank" | "soon" | "name" | "settings";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -60,6 +60,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const tile = (k: Mode, name: string, sub: string) =>
     `<label><input type="radio" name="mode" value="${k}" /><span>${ICON[k]}<b>${name}</b><small>${sub}</small><i>${ICON.check}</i></span></label>`;
   box.innerHTML = `
+    <section data-s="login" hidden><div class="sheet hello">
+      <img src="/icon-192.png" alt="" width="72" height="72" />
+      <h2>홈런 더비</h2>
+      <div class="google"></div>
+      <button class="link" data-id="guest">로그인 없이 하기</button>
+    </div></section>
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
       <p class="mine" data-id="mine"></p>
@@ -166,12 +172,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
       void refresh();
       if (!r) {
         pending = credential;
-        if (s !== "name") back = s;
+        if (s !== "name") back = s === "login" ? "home" : s;
         show("name");
         $("nameMsg").classList.remove("bad");
         return void ($("nameMsg").textContent = "이 구글 계정으로 쓸 닉네임을 정해 주세요");
       }
-      const to = s === "name" ? back : s;
+      const to = s === "name" ? back : s === "login" ? "home" : s;
       show(to);
       const text = r.merged ? `${r.name} 닉네임으로 이 폰의 기록을 합쳤습니다` : `${r.name} 닉네임으로 로그인했습니다`;
       account(to, text);
@@ -182,6 +188,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
 
   function show(s: Screen) {
+    // 처음 온 사람에게 한 번 묻는다. 구글이 로그인을 막는 앱 안에서는 바로 메뉴로 간다
+    if (s === "home" && GOOGLE_CLIENT && !inApp && !load("google", false) && !load("guest", false)) s = "login";
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     box.scrollTop = 0;
@@ -326,6 +334,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
       if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
       show(b.dataset.go === "rank" && mode === "real" ? "soon" : (b.dataset.go as Screen));
     });
+  $("guest").addEventListener("click", () => {
+    save("guest", true);
+    show("home");
+  });
   $("nameBack").addEventListener("click", () => show(back));
   $("try").addEventListener("click", () => void challenge());
   $("toDerby").addEventListener("click", () => {

@@ -115,6 +115,9 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .note.bad { color: oklch(0.8 0.11 30); }
 .row { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 16px; min-height: 56px; border-bottom: 1px solid var(--line); }
 .row:last-child { border: 0; }
+.hello { text-align: center; }
+.hello img { display: block; margin: 0 auto 12px; border-radius: 20px; }
+.hello .link { min-width: 160px; margin-top: 8px; }
 .google { padding-top: 16px; text-align: center; }
 .google .row { text-align: left; }
 .google > div:first-child:not(.row) { display: grid; justify-items: center; min-height: 44px; color-scheme: light; }

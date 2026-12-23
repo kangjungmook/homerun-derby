@@ -23,9 +23,10 @@
         background: oklch(0.18 0.022 262); color: oklch(0.97 0.006 90); font: 600 15px/1.4 system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; transition: opacity 0.35s; }
       #boot.done { opacity: 0; pointer-events: none; }
       /* 앱 아이콘과 같은 노란 바탕 위의 캐릭터. 24칸 그림을 한 칸씩 넘긴다. 시각은 scripts/icon.html의 cuts */
-      #boot figure { position: relative; display: grid; place-items: center; width: min(58vw, 224px, 44vh); aspect-ratio: 1; margin: 0 0 20px; border-radius: 50%; background: linear-gradient(#ffd257, #f7a21b); }
-      #boot figure div { position: absolute; width: 176%; aspect-ratio: 520 / 269; overflow: hidden; filter: drop-shadow(0 10px 10px rgb(120 56 0 / 0.35)); }
-      #boot img { display: block; width: 600%; height: 400%; animation: boot 2.2s step-end infinite; }
+      #boot figure { position: relative; display: grid; place-items: center; --w: min(58vw, 224px, 44vh); width: var(--w); height: var(--w); margin: 0 0 20px; border-radius: 50%; background: radial-gradient(closest-side, rgb(120 56 0 / 0.4), transparent) 46% 88% / 62% 12% no-repeat, linear-gradient(#ffd257, #f7a21b); }
+      /* 사파리는 aspect-ratio로 정한 높이 안의 %를 못 풀어 24칸이 다 보인다. 한 칸(520x269)의 높이를 직접 적는다 */
+      #boot figure div { position: absolute; width: calc(var(--w) * 1.76); height: calc(var(--w) * 0.91046); overflow: hidden; }
+      #boot img { position: absolute; top: 0; left: 0; display: block; max-width: none; width: calc(var(--w) * 10.56); height: calc(var(--w) * 3.64184); animation: boot 2.2s step-end infinite; }
       #boot b { font: 900 38px/1 "Call", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: -0.045em; font-synthesis: none; }
       #boot i { width: 168px; height: 6px; margin-top: 12px; border-radius: 3px; overflow: hidden; background: oklch(0.32 0.024 262); }
       #boot i::before { content: ""; display: block; height: 100%; border-radius: 3px; background: oklch(0.7 0.19 42); transform: translateX(calc(var(--p, 0) * 100% - 100%)); }
