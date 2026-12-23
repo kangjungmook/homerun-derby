@@ -47,6 +47,16 @@ export function keepNinth(level: Level, won: boolean): Ninth {
 /** 3D 화면이 꺼져 저절로 다시 연 뒤 이 시간(ms) 안에는 또 열지 않고, 로그인 화면도 건너뛴다 */
 export const REVIVE_MS = 15000;
 
+/** 기기마다 앱으로 설치하는 방법 */
+const INSTALL = {
+  iphone: ["아이폰", "Safari로 이 사이트를 엽니다", "주소창 옆 점 세 개를 누르고 공유를 고릅니다. 공유 버튼이 바로 보이면 그것을 누릅니다", "아래로 내려 '홈 화면에 추가'를 누릅니다", "'웹 앱으로 열기'가 보이면 켜고 추가를 누릅니다"],
+  android: ["안드로이드", "Chrome으로 이 사이트를 엽니다", "주소창 오른쪽 점 세 개를 누릅니다", "'홈 화면에 추가'를 누르고 설치를 고릅니다"],
+  desktop: ["컴퓨터", "Chrome이나 Edge로 이 사이트를 엽니다", "주소창 오른쪽 끝의 설치 아이콘을 누릅니다", "설치를 누르면 바탕화면이나 앱 목록에서 열 수 있습니다"],
+};
+type Device = keyof typeof INSTALL;
+const DEVICE: Device = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? "iphone" : /Android/.test(navigator.userAgent) ? "android" : "desktop";
+const installed = matchMedia("(display-mode: standalone)").matches;
+
 /** 첫 화면에서 고르는 경기 */
 type Pick = Mode | "boss";
 const MODE: Record<Pick, [string, string]> = {
@@ -69,7 +79,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "rank" | "soon" | "club" | "name" | "settings" | "leave";
+type Screen = "login" | "home" | "bat" | "rank" | "soon" | "club" | "install" | "name" | "settings" | "leave";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -87,6 +97,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
+      <div class="notice" data-id="notice"${installed || load("noticed", false) ? " hidden" : ""}>
+        <button type="button" data-go="install"><b>앱으로 설치할 수 있습니다</b><span>방법 보기</span></button>
+        <button type="button" data-id="noticed" aria-label="공지 닫기">${ICON.close}</button>
+      </div>
       <div class="hud">
         <img src="/icon-192.png" alt="" width="40" height="40" />
         <p><b data-id="whoami"></b><span data-id="mine"></span></p>
@@ -159,10 +173,19 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
-      <div class="row" data-id="install" hidden>주소창 없이 앱으로 열기<button type="button" class="link">설치</button></div>
-      <p class="note" data-id="installNote" role="status"></p>
+      <div class="row"${installed ? " hidden" : ""}>주소창 없이 앱으로 열기<button type="button" class="link" data-go="install">방법 보기</button></div>
       <div class="google" hidden></div>
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
+    </div></section>
+    <section data-s="install" hidden><div class="sheet">
+      ${head("앱으로 설치하기", `data-go="home" data-id="installBack"`)}
+      ${inApp ? `<p class="soon">카카오톡이나 인스타그램 안에서는 설치할 수 없습니다. 먼저 Safari나 Chrome으로 여세요</p>` : ""}
+      <div class="levels" role="radiogroup" aria-label="기기">
+        ${Object.entries(INSTALL).map(([k, [name]]) => `<label><input type="radio" name="device" value="${k}"${k === DEVICE ? " checked" : ""} /><span>${name}</span></label>`).join("")}
+      </div>
+      <ol class="steps" data-id="steps"></ol>
+      <p class="note" data-id="stepsNote">앱에서는 로그인을 한 번 더 해야 하고, 혼자 하기 기록은 새로 시작합니다</p>
+      <button type="button" class="go" data-id="installNow" hidden>지금 설치하기</button>
     </div></section>
     <section data-s="leave" hidden><div class="sheet">
       ${head("계정 탈퇴", `data-go="settings"`)}
@@ -459,6 +482,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
 
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]"))
     b.addEventListener("click", () => {
+      if (b.dataset.go === "install") $("installBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
       if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
       show(b.dataset.go === "rank" && mode === "real" ? "soon" : (b.dataset.go as Screen));
     });
@@ -482,15 +506,26 @@ export function createMenu(root: HTMLElement, on: Actions) {
   });
   // 브라우저의 주소창과 띠는 페이지가 없앨 수 없다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열린다
   let install: (Event & { prompt(): void }) | null = null;
-  $("install").hidden = inApp || !/iPhone|iPad/.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches;
+  const guide = (d: Device) => {
+    $("steps").replaceChildren(...INSTALL[d].slice(1).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    $("stepsNote").hidden = d !== "iphone"; // 아이폰만 앱과 Safari의 저장 공간이 다르다
+    $("installNow").hidden = !install || d !== DEVICE;
+  };
+  guide(DEVICE);
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=device]")) i.addEventListener("change", () => guide(i.value as Device));
+  $("noticed").addEventListener("click", () => {
+    save("noticed", true);
+    $("notice").hidden = true;
+  });
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     install = e as typeof install;
-    $("install").hidden = false;
+    guide(box.querySelector<HTMLInputElement>("[name=device]:checked")!.value as Device);
   });
-  $("install").querySelector("button")!.addEventListener("click", () => {
-    if (install) return install.prompt();
-    $("installNote").textContent = "주소창 옆 점 세 개나 공유 버튼을 누르고 '홈 화면에 추가'를 고르세요";
+  $("installNow").addEventListener("click", () => {
+    install?.prompt(); // 한 번만 쓸 수 있다
+    install = null;
+    $("installNow").hidden = true;
   });
   $("nameBack").addEventListener("click", () => show(back));
   $("try").addEventListener("click", () => void challenge());
@@ -541,5 +576,5 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
   }
 
-  return { show, take, refresh, challenge, hide: () => void (box.hidden = true) };
+  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, hide: () => void (box.hidden = true) };
 }

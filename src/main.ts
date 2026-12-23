@@ -243,6 +243,7 @@ function toMenu(screen: "home" | "rank" = "home") {
   scene.hideBall();
   scene.hero(hero);
   menu.show(screen);
+  if (game > 1 && screen === "home") void freshen();
 }
 
 /** 랭킹전 기록을 보내고 순위를 알린다 */
@@ -848,6 +849,22 @@ const revive = () => void setTimeout(() => {
 canvas.addEventListener("webglcontextlost", revive);
 document.addEventListener("visibilitychange", revive);
 addEventListener("pageshow", revive);
+
+/** 홈 화면에 설치한 앱은 닫아도 예전 페이지를 들고 있다. 새로 배포한 버전이 있으면 첫 화면에서만 페이지를 새로 연다 */
+async function freshen() {
+  if (!import.meta.env.PROD || document.hidden || phase !== "menu") return;
+  try {
+    const html = await (await fetch("/", { cache: "no-store" })).text();
+    const next = html.match(/\/assets\/index-[\w-]+\.js/)?.[0];
+    if (!next || import.meta.url.endsWith(next) || sessionStorage.getItem("next") === next) return;
+    if (document.hidden || phase !== "menu" || document.activeElement?.matches("input:not([type])")) return; // 그사이 경기를 시작했거나 닉네임을 쓰는 중이다
+    sessionStorage.setItem("next", next); // 새로 열어도 예전 것이 오면 되풀이하지 않는다
+    if (menu.entered()) save("revived", Date.now());
+    location.reload();
+  } catch { /* 인터넷이 끊겼으면 다음에 확인한다 */ }
+}
+document.addEventListener("visibilitychange", () => void freshen());
+addEventListener("pageshow", () => void freshen());
 
 function update(now: number, gap: number) {
   pace = 1;
