@@ -34,14 +34,12 @@ html, body {
 b, dd, li { font-variant-numeric: tabular-nums; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-/* 아이폰 사파리는 fixed와 overflow: hidden을 상태바와 주소창 사이에서 자른다. 게임 화면을 문서에 깔아 주소창 뒤까지 잇고,
-   비치지 않는 상태바와는 어둠으로 잇는다 */
+/* 아이폰 사파리는 상태바와 주소창 뒤를 바탕색으로 칠하고 게임을 비추지 않는다. 문서를 늘려도 화면만 밀리므로, 위아래 끝을 그 색으로 이어 경계를 지운다 */
 @supports (-webkit-touch-callout: none) {
-  html, body { height: 100lvh; overflow: visible; }
-  #stage { position: absolute; inset: 0 0 auto; height: 100lvh; }
-  #ui::before { content: ""; position: absolute; inset: 0 0 auto; height: 72px; background: linear-gradient(var(--ink), transparent); }
-  /* 메뉴 뒤 어둠도 주소창 밑까지 잇는다 */
-  body:has(.menu:not([hidden]))::after { content: ""; position: absolute; inset: auto 0 0; height: calc(100lvh - 100svh); background: var(--ink); pointer-events: none; }
+  @media (display-mode: browser) {
+    #ui { isolation: isolate; }
+    #ui::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(var(--ink), transparent 72px, transparent calc(100% - 56px), var(--ink)); }
+  }
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 

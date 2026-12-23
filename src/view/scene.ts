@@ -265,23 +265,19 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   };
 
   let fit = 1;
-  // 아이폰에서는 캔버스가 주소창 뒤까지 이어진다. 구도는 가려지지 않는 높이(#ui)에 맞추고 그 아래는 이어 그리기만 한다
-  const ui = document.querySelector("#ui")!;
-  const seenHeight = () => Math.min(canvas.clientHeight, ui.clientHeight || Infinity);
   const resize = () => {
     renderer.setPixelRatio(pixelRatio);
     // 창 크기가 아니라 캔버스가 실제로 차지한 크기를 쓴다. 인앱 브라우저는 주소창 때문에 둘이 다르다
-    const w = canvas.clientWidth;
-    const h = seenHeight();
+    const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
-    renderer.setSize(w, canvas.clientHeight, false);
+    renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // 기준보다 길쭉한 폰에서도 좌우가 잘리지 않게 그만큼 물러선다
     fit = Math.min(1, camera.aspect / FIT_ASPECT);
     camera.zoom = fit;
     // 가로로 눕힌 폰은 오른쪽 판(style.css의 46%, 최대 400px)이 덮는 만큼 장면을 왼쪽으로 민다
-    if (h <= 520 && w > h && view !== "batter" && view !== "enter") camera.setViewOffset(w, h, Math.min(w * 0.46, 400) / 2, 0, w, canvas.clientHeight);
-    else camera.setViewOffset(w, h, 0, 0, w, canvas.clientHeight);
+    if (h <= 520 && w > h && view !== "batter" && view !== "enter") camera.setViewOffset(w, h, Math.min(w * 0.46, 400) / 2, 0, w, h);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     if (view === "bat") {
       // 꽂이가 이름 칸(.bats) 위의 빈 곳을 채우고, 배트마다 제 이름 바로 위에 서게 한다
@@ -295,16 +291,14 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       rack.space(side ? 0.16 : ((row.width / 5) * tall) / h, away);
     }
   };
-  const sizes = new ResizeObserver(resize);
-  sizes.observe(canvas);
-  sizes.observe(ui);
+  new ResizeObserver(resize).observe(canvas);
   resize();
 
   return {
     renderer,
     board: stadium.board,
     /** 조준면(z = 0)에서 화면 1px이 몇 m인지 */
-    metersPerPx: () => (2 * Math.abs(VIEWS[view].pos.z) * Math.tan((VIEWS[view].fov * Math.PI) / 360)) / fit / seenHeight(),
+    metersPerPx: () => (2 * Math.abs(VIEWS[view].pos.z) * Math.tan((VIEWS[view].fov * Math.PI) / 360)) / fit / canvas.clientHeight,
     /** 1대1 대결: 던지는 쪽의 옷을 정하고 시점을 바꾼다 */
     setPlayers(pitcherKit: 0 | 1, v: View) {
       route.visible = false;
@@ -376,8 +370,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     },
     /** 화면의 자리(px)가 홈플레이트 면(z = 0)의 어디인지 */
     toPlate(px: number, py: number): [number, number] {
-      const { left, top, width } = canvas.getBoundingClientRect();
-      const height = seenHeight();
+      const { left, top, width, height } = canvas.getBoundingClientRect();
       const v = VIEWS.batter;
       const k = (2 * Math.abs(v.pos.z) * Math.tan((v.fov * Math.PI) / 360)) / fit / height;
       // 카메라가 살짝 내려다보므로 가운데 높이(0.81m)가 화면에 놓이는 자리를 기준으로 잰다. 휘두르며 움직인 카메라는 따지지 않는다

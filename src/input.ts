@@ -30,7 +30,7 @@ export function blockZoom(): void {
     e.preventDefault();
     on?.click(); // 막으면 사라지는 클릭을 대신 넣어, 빠르게 두 번 눌러도 다 먹는다
   }, { passive: false });
-  // 아이폰에서는 문서가 주소창 뒤까지 길어서 끌면 밀릴 수 있다. 닉네임을 쓰는 동안만 자판에 맞춰 움직이게 둔다
+  // 아이폰은 자판을 열 때 화면을 밀어 올리고 그대로 두기도 한다. 닉네임을 쓰는 동안이 아니면 제자리로 돌린다
   const back = () => { if (scrollY && !document.activeElement?.matches("#nick")) scrollTo(0, 0); };
   addEventListener("scroll", back);
   document.addEventListener("focusout", () => setTimeout(back));
