@@ -140,8 +140,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   scene.add(ball, trail, shadow);
   const trailPts: THREE.Vector3[] = [];
   /** 멀리서도 보이도록 화면상 최소 크기를 보장한다 */
-  let big = 0; // 타구를 쫓는 동안 1로 커진다. 투구의 크기와 꼬리는 그대로 둔다
-  const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * (0.0052 + 0.0045 * big) * Math.min(1, camera.fov / HOME_FOV)) / R);
+  let big = 0; // 타구를 쫓는 동안 1. 멀리 간 공이 사람이나 담장만 해 보이지 않게 줄이고, 대신 꼬리로 보이게 한다
+  const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * (0.0052 - 0.0015 * big) * Math.min(1, camera.fov / HOME_FOV)) / R);
 
   const bat = new THREE.Mesh(
     batGeometry("standard"), new THREE.MeshPhongMaterial({ vertexColors: true, specular: oklch(0.5, 0.02, 80), shininess: 60 }),

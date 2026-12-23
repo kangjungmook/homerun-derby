@@ -132,25 +132,17 @@ function ring(freq: number, peak: number, decay: number, wait = 0, far = false) 
   o.stop(t + decay + 0.02);
 }
 
-/** 정타: 짧고 단단한 나무 소리 */
+/** 정타: 딱 끊기는 첫소리 뒤로 맑게 "띵~" 울린다. 금속 배트는 더 높고 길다 */
 export function crack(perfect = false, metal = false) {
-  if (metal) {
-    // 속이 빈 금속 몸통이 길게 운다
-    burst("highpass", 2600, 1800, 0.7, 0.7, 0.001, 0.03, 0, true);
-    ring(2190, 0.42, 0.5, 0, true);
-    ring(3420, 0.2, 0.32, 0, true);
-    ring(640, 0.5, 0.08);
-    return;
-  }
-  burst("highpass", 1800, 1200, 0.7, 0.9, 0.001, 0.035, 0, true);
-  burst("bandpass", 1500, 900, 1.2, 1.1, 0.001, 0.09, 0, true);
-  ring(1180, 0.5, 0.07);
-  ring(520, 0.7, 0.11, 0, true);
-  ring(190, 0.6, 0.09);
-  if (!perfect) return;
-  // 배트 중심에 정확히 맞으면 묵직한 저음과 짧은 울림이 더해진다
-  ring(72, 0.9, 0.22);
-  ring(2350, 0.07, 0.4, 0.015, true);
+  const f = metal ? 2480 : 2090;
+  const long = (metal ? 0.75 : 0.5) * (perfect ? 1.4 : 1);
+  burst("highpass", 2600, 1800, 0.7, 0.6, 0.001, 0.02, 0, true);
+  ring(620, 0.35, 0.05);
+  ring(f, 0.5, long, 0, true);
+  ring(f * 1.004, 0.22, long); // 살짝 어긋난 두 음이 맥놀이를 만들어 쇠가 우는 느낌을 준다
+  ring(f * 1.63, 0.2, long * 0.6, 0, true);
+  ring(f * 2.41, 0.09, long * 0.35);
+  if (perfect) ring(72, 0.7, 0.2); // 정중앙이면 묵직한 저음까지
 }
 
 /** 공이 포수 미트에 꽂히는 소리 */
@@ -189,11 +181,12 @@ export function fanfare() {
   });
 }
 
-/** 빗맞음: 둔하고 낮은 소리 */
+/** 빗맞음: 덜 울리는 짧은 "틱" */
 export function thud() {
-  burst("bandpass", 520, 300, 1.5, 0.7, 0.002, 0.07);
-  ring(265, 0.45, 0.09);
-  ring(130, 0.4, 0.08);
+  burst("highpass", 1800, 1300, 0.7, 0.4, 0.001, 0.025);
+  ring(420, 0.3, 0.05);
+  ring(1480, 0.34, 0.16, 0, true);
+  ring(2430, 0.12, 0.1);
 }
 
 /** 헛스윙: 바람 가르는 소리 */
