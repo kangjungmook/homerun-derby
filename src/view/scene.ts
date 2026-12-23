@@ -4,6 +4,7 @@ import { oklch } from "./color";
 import { createFielders } from "./fielders";
 import { batterIdle, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
 import { createFx } from "./fx";
+import { forearmGeometry, gripGeometry, placeHand } from "./hands";
 import { createRunners } from "./runners";
 import { buildStadium } from "./stadium";
 
@@ -77,7 +78,6 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   const sun = new THREE.DirectionalLight(oklch(0.98, 0.01, 90), 2.2);
   sun.position.set(-4, 10, 6);
   scene.add(sun);
-  const lambert = (L: number, C: number, h: number) => new THREE.MeshLambertMaterial({ color: oklch(L, C, h) });
 
   // 선수들. 투수가 공을 놓는 손이 투구 궤적의 시작점과 겹치도록 세운다
   const RUBBER = { x: 0.45, z: -cfg.pitch.distance - 1.56 };
@@ -117,15 +117,13 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   const heldBat = new THREE.Mesh(bat.geometry, bat.material);
   batter.group.add(heldBat);
   // 1인칭으로 보이는 타자의 장갑과 팔
-  const gloveM = lambert(0.88, 0.01, 90);
-  const armM = lambert(0.33, 0.05, 258);
-  const palms = [0.075, 0.16].map(() => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12).scale(0.043, 0.046, 0.05), gloveM);
-    const a = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.056, 1, 16), armM);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.0445, 0.046, 1, 16), gloveM);
-    cuff.scale.y = 0.13;
-    cuff.position.y = 0.4;
-    a.add(cuff);
+  const skin = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const [grip, forearm] = [gripGeometry(), forearmGeometry()];
+  // 아래가 왼손, 위가 오른손
+  const palms = [-1, 1].map((side) => {
+    const m = new THREE.Mesh(grip, skin);
+    m.scale.x = side;
+    const a = new THREE.Mesh(forearm, skin);
     scene.add(m, a);
     return { m, a };
   });
@@ -388,15 +386,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       bat.position.z += load * 0.1;
       if (k <= -1) bat.position.y += Math.sin(time * 2.2) * 0.006;
       bat.quaternion.setFromUnitVectors(UP, dir);
-      palms.forEach(({ m, a }, i) => {
-        m.position.copy(bat.position).addScaledVector(dir, 0.07 + i * 0.085);
-        m.quaternion.copy(bat.quaternion);
-        const to = ELBOWS[i].clone().sub(m.position);
-        const len = to.length();
-        a.position.copy(m.position).addScaledVector(to, 0.5);
-        a.scale.set(1, len, 1);
-        a.quaternion.setFromUnitVectors(UP, to.normalize().negate());
-      });
+      palms.forEach(({ m, a }, i) => placeHand(m, a, want.copy(bat.position).addScaledVector(dir, 0.078 + i * 0.088), dir, ELBOWS[i]));
     },
     /**
      * 공이 홈을 지나는 순간을 포수 뒤에서 찍어 to에 그린다. bat은 스윙한 조준점.

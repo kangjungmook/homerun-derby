@@ -160,10 +160,11 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
   const cloth = new THREE.MeshLambertMaterial();
   cloth.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uKit: { value: kit }, uTrim: { value: trim }, uBelt: { value: belt }, uNum: { value: num.t }, uSock: sockTop });
-    s.vertexShader = `attribute float slot; uniform vec3 uKit[7]; varying vec3 vKit, vRest; varying float vBack;\n${s.vertexShader}`
+    s.vertexShader = `attribute float slot; uniform vec3 uKit[7]; varying vec3 vKit, vRest; varying float vBack, vCloth;\n${s.vertexShader}`
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vKit = uKit[int(slot + 0.5)]; vRest = position; vBack = -normal.z;`);
-    s.fragmentShader = `uniform vec3 uTrim, uBelt, uKit[7]; uniform float uSock; uniform sampler2D uNum; varying vec3 vKit, vRest; varying float vBack;\n${s.fragmentShader}`
+        vKit = uKit[int(slot + 0.5)]; vRest = position; vBack = -normal.z;
+        vCloth = abs(slot - 1.0) < 0.5 || abs(slot - 3.0) < 0.5 ? 1.0 : 0.0;`);
+    s.fragmentShader = `uniform vec3 uTrim, uBelt, uKit[7]; uniform float uSock; uniform sampler2D uNum; varying vec3 vKit, vRest; varying float vBack, vCloth;\n${s.fragmentShader}`
       .replace("#include <color_fragment>", /* glsl */ `
         diffuseColor.rgb = vKit;
         float px = fwidth(vRest.y) + 0.0008;
@@ -180,13 +181,25 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(uTrim, uKit[0], step(1.478 - 0.02 * step(vBack, 0.0), vRest.y)), collar * step(1.462 - 0.02 * step(vBack, 0.0), vRest.y));
         float nape = step(1.585, vRest.y) * smoothstep(-0.35, -0.2, vBack - (vRest.y - 1.6) * 1.2);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.016, 0.012), nape * step(1.5, vRest.y));
-        vec2 eye = vec2(ax - 0.031, vRest.y - 1.638) / vec2(0.014, 0.007);
-        diffuseColor.rgb *= 1.0 - 0.8 * step(vBack, -0.3) * step(1.5, vRest.y) * (1.0 - smoothstep(0.6, 1.2, length(eye)));
+        // 얼굴: 눈, 눈썹, 입, 볼과 턱의 그늘, 모자챙 그늘
+        float face = step(vBack, -0.3) * step(1.52, vRest.y);
+        vec2 eye = vec2(ax - 0.031, vRest.y - 1.638) / vec2(0.0145, 0.0065);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.58, 0.54), face * (1.0 - smoothstep(0.8, 1.1, length(eye))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.02, 0.015), face * (1.0 - smoothstep(0.8, 1.2, length(vec2(ax - 0.031, vRest.y - 1.638) / 0.0062))));
+        float brow = 1.0 - smoothstep(0.7, 1.2, length(vec2(ax - 0.032, vRest.y - 1.6545 + ax * 0.06) / vec2(0.019, 0.0038)));
+        float lips = 1.0 - smoothstep(0.6, 1.2, length(vec2(ax, vRest.y - 1.575) / vec2(0.022, 0.0034)));
+        diffuseColor.rgb *= 1.0 - face * (0.75 * brow + 0.5 * lips + 0.32 * smoothstep(1.64, 1.67, vRest.y) + 0.22 * smoothstep(0.03, 0.065, ax) + 0.2 * smoothstep(1.56, 1.535, vRest.y));
         // 벨트, 앞단추 선, 바지 옆줄, 신발 밑창
         diffuseColor.rgb = mix(diffuseColor.rgb, uBelt, trunk * (1.0 - smoothstep(0.013, 0.013 + px, abs(vRest.y - 1.04))));
         float torso = trunk * step(1.07, vRest.y) * step(vRest.y, 1.47);
         diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, torso * step(vBack, -0.2) * (1.0 - smoothstep(0.004, 0.004 + px, abs(ax - 0.013))) * 0.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8), step(vRest.y, 0.022));
+        // 옷 주름: 무릎, 허리, 어깨에 모이고, 다리 사이와 겨드랑이는 어둡다
+        float bunch = 0.3 + exp(-pow((vRest.y - 0.52) / 0.1, 2.0)) + 0.9 * exp(-pow((vRest.y - 1.09) / 0.07, 2.0)) + 0.6 * exp(-pow((ax - 0.2) / 0.07, 2.0)) * step(1.1, vRest.y);
+        float crease = sin(vRest.y * 78.0 + sin(vRest.x * 34.0 + vRest.z * 27.0) * 2.2) * sin(vRest.y * 21.0 + vRest.x * 40.0 - vRest.z * 33.0);
+        float tight = smoothstep(0.02, 0.0, fwidth(vRest.y) * 0.8);
+        diffuseColor.rgb *= 1.0 + vCloth * tight * 0.15 * bunch * crease;
+        diffuseColor.rgb *= 1.0 - vCloth * (0.34 * exp(-pow((vRest.y - 0.86) / 0.1, 2.0)) * smoothstep(0.075, 0.0, ax) + 0.22 * exp(-pow(length(vec2(ax - 0.19, vRest.y - 1.3)) / 0.06, 2.0)));
         // 등번호
         vec2 nu = vec2(0.5 - vRest.x / 0.23, (vRest.y - 1.17) / 0.23);
         float on = step(0.15, vBack) * step(0.0, min(nu.x, nu.y)) * step(max(nu.x, nu.y), 1.0);

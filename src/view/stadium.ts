@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Config } from "../config";
 import { fenceAt } from "../sim/flight";
 import { oklch } from "./color";
@@ -118,8 +119,19 @@ function groundMaterial(park: Config["park"]) {
         float tuft = (noise(vec2(vP.x * 7.0, vP.y * 2.2)) - 0.5) * f2;
         float patchy = noise(vP * 0.22) - 0.5;
         vec3 grass = mix(uGrass2, uGrass, stripe) * (1.0 + 0.34 * blade + 0.24 * tuft + 0.16 * patchy);
-        float rake = (noise(vP * vec2(5.0, 24.0)) - 0.5) * (1.0 - smoothstep(0.2, 0.8, (fw.x + fw.y) * 13.0));
-        vec3 dirt = uDirt * (1.0 + 0.2 * rake + 0.3 * tuft + 0.3 * patchy);
+        // 흙: 고른 자국, 알갱이, 드문드문한 잔돌, 스파이크에 패인 타석과 투수판 앞
+        float px = max(fw.x, fw.y);
+        float rake = (noise(vP * vec2(3.0, 11.0)) - 0.5) * (1.0 - smoothstep(0.2, 0.8, px * 11.0));
+        float grain = (noise(vP * 43.0) - 0.5) * (1.0 - smoothstep(0.3, 1.0, px * 43.0));
+        float grit = (noise(vP * 117.0 + 9.0) - 0.5) * (1.0 - smoothstep(0.3, 1.0, px * 117.0));
+        float pebble = smoothstep(0.86, 0.95, noise(vP * 61.0 + 31.0)) * (1.0 - smoothstep(0.3, 1.0, px * 61.0));
+        float worn = exp(-dot((abs(vP) - vec2(0.95, 0.1)) * vec2(2.4, 1.7), (abs(vP) - vec2(0.95, 0.1)) * vec2(2.4, 1.7)))
+          + exp(-dot((vP - vec2(0.4, -18.9)) * 1.6, (vP - vec2(0.4, -18.9)) * 1.6));
+        float scuff = (noise(vP * 5.0 + 3.0) - 0.5) * (1.0 - smoothstep(0.3, 1.0, px * 5.0));
+        vec3 dirt = uDirt * (1.0 + 0.09 * rake + 0.26 * grain + 0.24 * grit + 0.2 * patchy + 0.16 * scuff + 0.5 * pebble - worn * (0.13 - 0.5 * scuff));
+        // 투수 마운드는 솟아 있어 조명 쪽 비탈이 밝다
+        vec2 mound = vP - vec2(0.0, -18.44);
+        dirt *= 1.0 + 0.16 * smoothstep(2.74, 1.2, length(mound)) * smoothstep(0.2, 1.4, length(mound)) * dot(normalize(mound + 0.001), vec2(-0.5, 0.86));
 
         float arc = length(vP - vec2(0.0, -18.44)) - 28.96 + (noise(vP * 1.7) - 0.5) * 0.12;
         float skin = max(arc, -min(q.x, q.y) - 0.9);
@@ -132,6 +144,7 @@ function groundMaterial(park: Config["park"]) {
         float fairSide = step(0.0, min(q.x, q.y));
         dirtMask = max(dirtMask, fairSide * smoothstep(fence - 4.8 - w, fence - 4.8 + w, d));
         vec3 col = mix(grass, dirt, dirtMask);
+        col *= 1.0 - 0.3 * (1.0 - dirtMask) * (1.0 - smoothstep(0.0, 0.16 + w, min(abs(max(skin, -infield)), abs(d - 3.96))));
 
         float line = 0.0;
         float lw = 0.055;
@@ -147,11 +160,12 @@ function groundMaterial(park: Config["park"]) {
         line = max(line, inside(hp, max(fwidth(hp), 0.004) * 0.6));
         float rb = box(vP, vec2(0.45, -20.0), vec2(0.305, 0.076));
         line = max(line, inside(rb, max(fwidth(rb), 0.004) * 0.6));
-        // 1, 2, 3루
-        line = max(line, inside(box(q, vec2(27.2, 0.2), vec2(0.2)), w));
-        line = max(line, inside(box(q, vec2(0.2, 27.2), vec2(0.2)), w));
-        line = max(line, inside(box(q, vec2(27.2), vec2(0.2)), w));
-        col = mix(col, uChalk, line * 0.92);
+        // 분필 선은 고르지 않게 번지고 지워진다
+        float dust = 0.93 - 0.32 * smoothstep(0.35, 0.8, noise(vP * 9.0 + 5.0)) * step(0.02, hp) - 0.2 * max(0.0, grain);
+        col = mix(col, uChalk, line * dust);
+        // 1, 2, 3루가 땅에 드리운 그늘
+        float bag = min(min(box(q, vec2(27.2, 0.2), vec2(0.19)), box(q, vec2(0.2, 27.2), vec2(0.19))), box(q, vec2(27.2), vec2(0.19)));
+        col *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.14, bag));
 
         // 조명탑 빛이 겹치는 내야가 가장 밝다
         col *= mix(1.22, 0.66, smoothstep(6.0, 125.0, length(vP - vec2(0.0, -14.0))));
@@ -344,6 +358,77 @@ function deckTexture(rows: number) {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
+/** 벽 한 칸을 그려 가로로 이어 붙인다. width: 한 칸의 실제 길이 (m) */
+function wall(width: number, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [w, h];
+  draw(c.getContext("2d")!);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.x = 1 / width;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide });
+}
+const shaded = (g: CanvasRenderingContext2D, h: number, w: number, top: string, low: string) => {
+  const v = g.createLinearGradient(0, 0, 0, h);
+  v.addColorStop(0, top);
+  v.addColorStop(1, low);
+  g.fillStyle = v;
+  g.fillRect(0, 0, w, h);
+};
+/** 담장: 세로 이음매가 있는 푹신한 패드 */
+const padding = () => wall(2.4, 128, 128, (g) => {
+  shaded(g, 128, 128, "#2c5440", "#18352a");
+  g.fillStyle = "rgb(12 26 21 / 0.75)";
+  g.fillRect(0, 0, 3, 128);
+  g.fillStyle = "rgb(150 190 165 / 0.16)";
+  g.fillRect(3, 0, 4, 128);
+  g.fillStyle = "rgb(12 26 21 / 0.35)";
+  g.fillRect(118, 0, 10, 128);
+});
+/** 중견수 뒤: 어두운 골판 벽과 그 앞의 나무. 흰 공이 묻히지 않게 끝까지 어둡게 둔다 */
+const backdrop = () => wall(9, 512, 256, (g) => {
+  shaded(g, 256, 512, "#1d3a2d", "#13271f");
+  for (let x = 0; x < 512; x += 16) {
+    g.fillStyle = "rgb(8 18 14 / 0.5)";
+    g.fillRect(x, 0, 3, 256);
+    g.fillStyle = "rgb(120 160 135 / 0.07)";
+    g.fillRect(x + 3, 0, 5, 256);
+  }
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // 잎 뭉치를 아래에서 위로 겹쳐 그린다. 위쪽 잎이 빛을 받는다
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * 512;
+    const top = 96 + 26 * Math.sin((x / 512) * Math.PI * 8) + 12 * Math.sin((x / 512) * Math.PI * 22);
+    const y = 256 - (256 - top) * Math.sqrt(rnd());
+    const lit = Math.max(0, 1 - (y - top) / 70) * (0.5 + rnd() * 0.5);
+    g.fillStyle = `rgb(${18 + 30 * lit} ${38 + 46 * lit} ${27 + 24 * lit})`;
+    for (const dx of [-512, 0, 512]) {
+      g.beginPath();
+      g.ellipse(x + dx, y, 5 + rnd() * 6, 4 + rnd() * 4, rnd() * 3, 0, 7);
+      g.fill();
+    }
+  }
+});
+/** 아래층 뒤 복도: 기둥 사이로 불 켜진 통로가 보인다 */
+const concourse = () => wall(9, 256, 64, (g) => {
+  shaded(g, 64, 256, "#6d5c43", "#97815c");
+  for (const [x, w, lit] of [[18, 92, 1], [146, 92, 0.75]]) {
+    const v = g.createLinearGradient(0, 8, 0, 64);
+    v.addColorStop(0, `rgb(${228 * lit} ${196 * lit} ${140 * lit})`);
+    v.addColorStop(0.35, `rgb(${120 * lit} ${98 * lit} ${70 * lit})`);
+    v.addColorStop(1, "#2c2822");
+    g.fillStyle = v;
+    g.fillRect(x, 8, w, 56);
+    g.fillStyle = "#26262a";
+    for (let i = 0; i < 4; i++) g.fillRect(x + 8 + i * 22 + (i % 2) * 6, 38 + (i % 3) * 3, 8, 26); // 지나가는 사람
+  }
+  g.fillStyle = "#3a332a";
+  g.fillRect(0, 0, 256, 4);
+});
 
 const DISPLAY = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 
@@ -565,12 +650,12 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
   const led = ledTexture();
   const add = (g: THREE.BufferGeometry, m: THREE.Material) => scene.add(new THREE.Mesh(g, m));
   // 색이 같은 면은 합쳐서 한 번에 그린다
-  add(ribbon(park, 0, 0, 0, fh), flat(0.33, 0.05, 160));
+  add(ribbon(park, 0, 0, 0, fh), padding());
   add(ribbon(park, -0.02, fh - 0.14, -0.02, fh), flat(0.82, 0.13, 90));
   add(ribbon(park, LOWER.near, LOWER.y0, LOWER.far, LOWER.y1), deck(18));
   add(ribbon(park, UPPER.near, UPPER.y0, UPPER.far, UPPER.y1), deck(13));
-  add(ribbon(park, 1.4, fh, LOWER.far - 6, LOWER.y1 - 1.6, EYE), flat(0.27, 0.035, 160));
-  add(ribbon(park, LOWER.far, LOWER.y1, LOWER.far, UPPER.y0 - 2.4), flat(0.6, 0.055, 78));
+  add(ribbon(park, 1.4, fh, LOWER.far - 6, LOWER.y1 - 1.6, EYE), backdrop());
+  add(ribbon(park, LOWER.far, LOWER.y1, LOWER.far, UPPER.y0 - 2.4), concourse());
   add(mergeGeometries([
     ribbon(park, 0, fh, LOWER.near, LOWER.y0),
     ribbon(park, UPPER.near, UPPER.y0 - 2.4, UPPER.far, UPPER.y0 - 2.4),
@@ -582,6 +667,12 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
   ]), flat(0.42, 0.012, 255));
   add(ribbon(park, UPPER.near, UPPER.y0 - 2, UPPER.near, UPPER.y0 - 0.2), new THREE.MeshBasicMaterial({ map: led.map, side: THREE.DoubleSide }));
   distanceSigns(park, scene);
+  // 1, 2, 3루
+  const bags = new THREE.InstancedMesh(new RoundedBoxGeometry(0.38, 0.1, 0.38, 2, 0.03), new THREE.MeshLambertMaterial({ color: oklch(0.93, 0.008, 90) }), 3);
+  const turn = new THREE.Matrix4().makeRotationY(Math.PI / 4);
+  [[19.37, -19.09], [0, -38.47], [-19.37, -19.09]].forEach(([x, z], i) => bags.setMatrixAt(i, turn.setPosition(x, 0.04, z)));
+  bags.frustumCulled = false;
+  scene.add(bags);
   // 파울 폴
   const pole = new THREE.CylinderGeometry(0.12, 0.12, 16, 8);
   for (const s of [-1, 1]) {
