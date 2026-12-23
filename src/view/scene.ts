@@ -16,6 +16,7 @@ const VIEWS = {
   // 메인 화면은 관중석에서 전광판을 바라본다
   menu: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 14, -164), fov: 30, near: 0.5 },
 };
+const FIT_ASPECT = 390 / 844; // 좌우 폭을 맞춘 기준 화면
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
 const TRAIL = 22;
 
@@ -207,20 +208,30 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   let drift = 0; // 메인 화면 카메라가 천천히 도는 시간 (s)
   let drifting = true;
 
+  let fit = 1;
   const resize = () => {
     renderer.setPixelRatio(pixelRatio);
-    renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / innerHeight;
+    // 창 크기가 아니라 캔버스가 실제로 차지한 크기를 쓴다. 인앱 브라우저는 주소창 때문에 둘이 다르다
+    const { clientWidth: w, clientHeight: h } = canvas;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // 기준보다 길쭉한 폰에서도 좌우가 잘리지 않게 그만큼 물러선다
+    fit = Math.min(1, camera.aspect / FIT_ASPECT);
+    camera.zoom = fit;
+    // 가로로 눕힌 폰은 오른쪽 판(style.css의 46%, 최대 400px)이 덮는 만큼 장면을 왼쪽으로 민다
+    if (h <= 520 && w > h && view !== "batter") camera.setViewOffset(w, h, Math.min(w * 0.46, 400) / 2, 0, w, h);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   };
-  addEventListener("resize", resize);
+  new ResizeObserver(resize).observe(canvas);
   resize();
 
   return {
     renderer,
     board: stadium.board,
     /** 조준면(z = 0)에서 화면 1px이 몇 m인지 */
-    metersPerPx: () => (2 * Math.abs(VIEWS[view].pos.z) * Math.tan((VIEWS[view].fov * Math.PI) / 360)) / innerHeight,
+    metersPerPx: () => (2 * Math.abs(VIEWS[view].pos.z) * Math.tan((VIEWS[view].fov * Math.PI) / 360)) / fit / canvas.clientHeight,
     /** 1대1 대결: 피칭머신 대신 선수들을 세운다 */
     setPlayers(pitcherKit: 0 | 1, v: View) {
       machine.visible = false;
@@ -233,6 +244,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       catcher.dress({ ...field, shirt: field.cap, number: "2" });
       batter.pose(BATTER);
       view = v;
+      resize();
     },
     /** 메인 화면 또는 혼자 치는 타석: 선수들을 치우고 피칭머신을 둔다 */
     setAlone(v: "batter" | "menu") {
@@ -241,6 +253,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       pitcher.group.visible = batter.group.visible = catcher.group.visible = meter.visible = false;
       view = v;
       drift = 0;
+      resize();
     },
     drift: (on: boolean) => void (drifting = on),
     hero: stadium.hero,
@@ -379,7 +392,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       camera.lookAt(look);
       if (punch > 0) {
         punch = punch < 0.001 ? 0 : punch * Math.exp(-dt * 9);
-        camera.zoom = 1 + punch;
+        camera.zoom = fit * (1 + punch);
         camera.updateProjectionMatrix();
       }
       if (shake > 0.0005) {

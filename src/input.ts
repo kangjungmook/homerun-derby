@@ -8,6 +8,14 @@ export interface Handlers {
 /** 일부 구형 웹뷰는 timeStamp를 1970년 기준으로 준다. 그때만 현재 시각으로 대신한다. */
 const stampOf = (e: Event) => (Math.abs(e.timeStamp - performance.now()) < 5000 ? e.timeStamp : performance.now());
 
+/** 확대·축소를 막는다. 아이폰은 viewport 설정을 무시해서 몸짓 이벤트도 막아야 한다. 두 번 두드리기는 CSS touch-action이 막는다 */
+export function blockZoom(): void {
+  const stop = (e: Event) => e.preventDefault();
+  for (const t of ["gesturestart", "gesturechange"]) document.addEventListener(t, stop, { passive: false });
+  document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+}
+
 /** 터치와 마우스를 Pointer Events 하나로 처리한다. */
 export function bindInput(el: HTMLElement, h: Handlers): void {
   let id: number | null = null;

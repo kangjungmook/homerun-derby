@@ -23,6 +23,7 @@ html, body {
   background: var(--bg); color: var(--text);
   font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   font-size: var(--fs-m); line-height: 1.4; word-break: keep-all;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: pan-y;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -200,3 +201,25 @@ form button { margin-top: 12px; }
 .row input { justify-self: end; accent-color: var(--amber); }
 .row input[type="range"] { width: 100%; height: 44px; margin: 0; }
 .row input[type="checkbox"] { width: 24px; height: 24px; margin: 10px; }
+
+/* 키가 작은 폰: 큰 글자와 여백을 줄여 공과 전광판을 덜 가린다 */
+@media (max-height: 640px) and (orientation: portrait) {
+  .menu section > button, .levels button { min-height: 52px; padding-block: 4px; }
+  .pop { top: calc(var(--top) + 18%); }
+  .call { bottom: calc(var(--bottom) + 8px); padding-block: 8px; }
+}
+@media (max-height: 520px) { .menu section > button, .levels button { min-height: 48px; padding-block: 4px; } .menu .k { margin: 4px 0; } }
+@media (max-width: 340px) { .bar p { padding: 0 8px; gap: 4px; } .bar .mid { padding: 0 4px; } .pips { gap: 2px; } }
+/* 가로로 눕힌 폰: 판을 오른쪽에 세워 경기장을 비워 둔다 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .menu, .call, .end, .picker { left: auto; right: env(safe-area-inset-right, 0px); translate: none; width: min(46%, 400px); }
+  .menu { top: 0; border-radius: 0; }
+  .call, .end { bottom: calc(var(--bottom) + 8px); max-height: calc(100% - 72px); overflow-y: auto; touch-action: pan-y; }
+  .end { max-height: calc(100% - 16px); }
+  .types { grid-template-columns: 1fr 1fr; }
+  .exit { left: max(8px, env(safe-area-inset-left, 0px)); top: calc(var(--top) + 8px); }
+  .bar { margin-left: max(96px, env(safe-area-inset-left, 0px)); width: min(calc(54% - 104px), 440px); }
+  .pop { right: 46%; top: calc(var(--top) + 72px); }
+  .word { font-size: clamp(2rem, 7vw, 3.5rem); }
+  .word.huge { font-size: clamp(2.5rem, 9vw, 4.5rem); }
+}

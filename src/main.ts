@@ -6,7 +6,7 @@ import * as audio from "./audio";
 import * as api from "./api";
 import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
-import { bindInput } from "./input";
+import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { playDuel, throwDuel, type Duel, type PitchInput, type Turn } from "./sim/duel";
 import { playGame, tally } from "./sim/game";
@@ -312,6 +312,7 @@ function finish(r: SwingResult, to: "flight" | "miss", now: number) {
 /** 진동을 지원하는 폰에서만 (iOS 브라우저는 지원하지 않는다) */
 const buzz = (...ms: number[]) => void (settings.vibrate && !calm() && navigator.vibrate?.(ms));
 
+blockZoom();
 bindInput(canvas, {
   press(stamp) {
     pressed = true;
