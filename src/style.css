@@ -153,6 +153,11 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 /* 이름 칸은 뒤에 보이는 배트와 줄이 맞고, 옆으로 밀면 배트도 밀린다. 칸이 배트 위까지 뻗어 있어 배트를 눌러도 골라진다 */
 .bats { --up: 100vh; display: grid; grid-auto-flow: column; grid-auto-columns: calc(100% / 4.6); margin: calc(-1 * var(--up)) calc(-1 * var(--side)) 8px; overflow: auto hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
 .bats label { padding-top: var(--up); }
+.turn { position: absolute; z-index: 2; bottom: calc(100% + 8px); display: flex; align-items: center; gap: 4px; width: auto; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px; background: var(--text); color: var(--ink); font-size: var(--fs-s); font-weight: 700; }
+.turn .ic { width: 20px; height: 20px; margin: 0; }
+[data-id="prevBat"] { left: var(--side); }
+[data-id="nextBat"] { right: var(--side); padding-left: 14px; }
+[data-id="nextBat"] .ic { rotate: 180deg; }
 .bats small { display: flex; align-items: center; gap: 3px; font: 600 0.875rem / 1.2 var(--num); }
 /* 코인 */
 .coin { display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%; background: oklch(0.82 0.14 85); box-shadow: inset 0 0 0 0.12em oklch(0.7 0.13 75), inset 0 0 0 0.24em oklch(0.88 0.11 90); vertical-align: -0.12em; }
@@ -441,6 +446,10 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .sheet { padding-top: 12px; }
   [data-s="rank"] .sheet { max-height: 100%; }
   .bats { --up: 0px; margin-top: 0; }
+  .turn { bottom: auto; top: 0; }
+  [data-id="prevBat"] { left: 0; }
+  [data-id="nextBat"] { right: 0; padding: 0 10px; }
+  .turn span { display: none; }
   .using, .menu [data-id="buy"] { min-height: 44px; margin-top: 0; padding-block: 4px; }
   .menu [data-s="bat"] h2, .menu [data-s="earn"] h2 { font-size: 1.5rem; }
   .menu [data-s="bat"] header { margin: 0; }

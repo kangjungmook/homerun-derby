@@ -133,6 +133,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="hud"><p class="purse"><i class="coin"></i><b class="mycoins"></b></p><button type="button" class="link" data-go="earn">코인 모으기</button></div>
       <div class="sheet">
       <div class="bats" role="radiogroup" aria-label="배트"></div>
+      <button type="button" class="turn" data-id="prevBat" aria-label="앞의 배트 보기">${ICON.back}</button>
+      <button type="button" class="turn" data-id="nextBat"><span></span>${ICON.back}</button>
       ${head(`<span data-id="batName"></span>`)}
       <p class="about" data-id="batNote"></p>
       <dl class="gauges" data-id="gauges"></dl>
@@ -313,6 +315,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
       row.querySelectorAll("input")[at].checked = true;
       batCard(skin());
       row.scrollLeft = (at + 0.5) * row.firstElementChild!.clientWidth - row.clientWidth / 2;
+      turned();
+      // 한 번도 넘겨 보지 않았으면 배트를 살짝 밀었다 되돌려, 넘길 수 있다는 것을 보인다
+      if (!row.scrollLeft && !load("turned", false) && !still()) {
+        const nudge = (left: number, ms: number) => setTimeout(() => row.scrollLeft < 80 && row.scrollTo({ left, behavior: "smooth" }), ms);
+        const both = [nudge(64, 500), nudge(0, 1000)];
+        row.addEventListener("pointerdown", () => both.forEach(clearTimeout), { once: true });
+      }
     }
     if (s !== "login") closePrompt();
     if (s !== "name") pending = "";
@@ -379,6 +388,21 @@ export function createMenu(root: HTMLElement, on: Actions) {
     label.append(i, name);
     box.querySelector(".bats")!.append(label);
   }
+  const still = () => settings.calm || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 옆에 배트가 더 있다는 것을 알리고, 눌러서도 넘긴다
+  const rack = box.querySelector<HTMLElement>(".bats")!;
+  const turned = () => {
+    const w = rack.firstElementChild!.clientWidth;
+    if (w && rack.scrollLeft > w) save("turned", true);
+    const more = w ? BAT_IDS.length - Math.round((rack.scrollLeft + rack.clientWidth) / w - 0.1) : 0;
+    $("prevBat").hidden = rack.scrollLeft < w / 2;
+    $("nextBat").hidden = more < 1;
+    $("nextBat").firstElementChild!.textContent = `${more}자루 더`;
+  };
+  rack.addEventListener("scroll", turned, { passive: true });
+  const turn = (by: number) => rack.scrollBy({ left: by * rack.firstElementChild!.clientWidth, behavior: still() ? "auto" : "smooth" });
+  $("prevBat").addEventListener("click", () => turn(-4));
+  $("nextBat").addEventListener("click", () => turn(4));
   $("buy").addEventListener("click", () => {
     const i = box.querySelector<HTMLInputElement>("[name=bat]:checked")!;
     if (!inShop(i.value) || !buy(i.value)) return;
