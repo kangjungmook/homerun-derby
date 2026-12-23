@@ -1,0 +1,152 @@
+<!doctype html>
+<!-- 앱 아이콘을 그린다. 개발 서버에서 /scripts/icon.html 을 열면 1024px 그림이 나온다. ?mask 를 붙이면 안드로이드용 -->
+<meta charset="utf-8" /><title>아이콘</title>
+<style>body { margin: 0; background: #888 } canvas { width: 800px; display: block }</style>
+<canvas id="out" width="1024" height="1024"></canvas>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+const S = 1024, N = 160, v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const r = new THREE.WebGLRenderer({ antialias: false });
+r.shadowMap.enabled = true;
+r.shadowMap.type = THREE.PCFShadowMap;
+r.setClearColor(0, 0);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.28;
+
+const mat = (color, roughness = 0.5, clearcoat = 0.25) => new THREE.MeshPhysicalMaterial({ color, roughness, clearcoat, clearcoatRoughness: 0.45 });
+const white = mat("#fbf7f0", 0.6), red = mat("#e0362f"), felt = mat("#0f6b4f", 0.6, 0.15), brim = mat("#0c5a43", 0.55, 0.2), gold = mat("#ffc83d"), glove = mat("#e0362f", 0.55), wood = mat("#e3a35c", 0.4, 0.5), grip = mat("#2b2a33"), dark = new THREE.MeshStandardMaterial({ color: "#1d1310", roughness: 0.6, envMapIntensity: 0 });
+const hero = new THREE.Group();
+scene.add(hero);
+const add = (geo, m, parent = hero) => {
+  const o = new THREE.Mesh(geo, m);
+  o.castShadow = o.receiveShadow = true;
+  parent.add(o);
+  return o;
+};
+const ball = (R = 1) => new THREE.SphereGeometry(R, 96, 64);
+
+// 몸: 야구공
+add(ball(), white);
+const up = v3(0, 1, 0);
+for (const side of [1, -1]) {
+  const axis = v3(Math.cos(0.36) * side, -0.12, Math.sin(0.36)).normalize();
+  const a = axis.clone().cross(up).normalize(), b = axis.clone().cross(a);
+  const at = (t, w) => axis.clone().multiplyScalar(Math.cos(w)).addScaledVector(a, Math.sin(w) * Math.cos(t)).addScaledVector(b, Math.sin(w) * Math.sin(t));
+  const n = 17;
+  for (let i = 0; i < n; i++) for (const d of [1, -1]) {
+    const t = (i / n) * Math.PI * 2, p = at(t, 0.56).multiplyScalar(1.0), q = at(t + 0.1, 0.56 + d * 0.12).multiplyScalar(1.0);
+    const o = add(new THREE.CapsuleGeometry(0.031, p.distanceTo(q), 6, 12), red);
+    o.position.copy(p).add(q).multiplyScalar(0.5);
+    o.quaternion.setFromUnitVectors(up, q.sub(p).normalize());
+  }
+}
+// 눈
+for (const x of [-0.19, 0.19]) {
+  const n = v3(x, -0.05, Math.sqrt(1 - x * x - 0.0025)), e = new THREE.Group();
+  e.position.copy(n).multiplyScalar(0.985);
+  e.quaternion.setFromUnitVectors(v3(0, 0, 1), n);
+  hero.add(e);
+  add(ball(), mat("#ffffff", 0.3, 0.8), e).scale.set(0.185, 0.27, 0.06);
+  const p = add(ball(), dark, e);
+  p.scale.set(0.115, 0.175, 0.04);
+  p.position.set(0.035, 0.03, 0.045);
+  const h = add(ball(), new THREE.MeshBasicMaterial({ color: "#fff" }), e);
+  h.scale.set(0.036, 0.048, 0.02);
+  h.position.set(0.0, 0.105, 0.078);
+  h.castShadow = false;
+}
+// 모자
+const cap = new THREE.Group();
+cap.rotation.set(-0.16, 0.3, 0.1);
+cap.position.y = 0.05;
+hero.add(cap);
+const crown = add(new THREE.SphereGeometry(1.06, 96, 48, 0, Math.PI * 2, 0, 1.2), felt, cap);
+crown.scale.y = 1.06;
+felt.side = THREE.DoubleSide;
+add(new THREE.TorusGeometry(1.06 * Math.sin(1.2), 0.035, 16, 96).rotateX(Math.PI / 2), felt, cap).position.y = 1.06 * 1.06 * Math.cos(1.2);
+add(ball(), gold, cap).scale.set(0.12, 0.07, 0.12);
+cap.children.at(-1).position.y = 1.13;
+const bill = ball(1);
+const P = bill.attributes.position;
+for (let i = 0; i < P.count; i++) {
+  const x = P.getX(i) * 0.86, z = P.getZ(i) * 0.86;
+  P.setXYZ(i, x, P.getY(i) * 0.075 - 0.3 * x * x - 0.1 * Math.max(0, z) ** 2, z);
+}
+bill.computeVertexNormals();
+add(bill, brim, cap).position.set(0, 0.45, 0.78);
+// 배트와 손
+const bat = new THREE.Group();
+hero.add(bat);
+const from = v3(0.66, -1.0, 0.86), to = v3(1.5, 1.3, 0.2);
+bat.position.copy(from);
+bat.quaternion.setFromUnitVectors(up, to.clone().sub(from).normalize());
+const prof = [[0, 0], [0.1, 0.01], [0.135, 0.05], [0.1, 0.1], [0.075, 0.16], [0.075, 0.8], [0.1, 1.15], [0.17, 1.6], [0.205, 1.9], [0.21, 2.25], [0.19, 2.36], [0.12, 2.43], [0, 2.45]];
+const curve = new THREE.SplineCurve(prof.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(120).map((p) => p.setX(Math.max(0, p.x)));
+add(new THREE.LatheGeometry(curve, 64), wood, bat);
+add(new THREE.CylinderGeometry(0.083, 0.083, 0.66, 48), grip, bat).position.y = 0.48;
+for (const [y, s] of [[0.32, 1], [0.7, 0.96]]) {
+  // 장갑: 배트를 감싼 네 손가락과 손목 띠
+  for (let f = 0; f < 4; f++) {
+    const h = add(new THREE.CapsuleGeometry(0.066 * s, 0.17, 12, 24).rotateZ(Math.PI / 2), glove, bat);
+    h.position.set(-0.01, y - 0.125 + f * 0.085, 0.13);
+    h.scale.z = 1.25;
+  }
+  const h = add(ball(), glove, bat);
+  h.position.set(-0.08, y, -0.02);
+  h.scale.set(0.25 * s, 0.2 * s, 0.2 * s);
+}
+hero.rotation.z = 0.07;
+hero.scale.set(1.03, 0.98, 1); // 살짝 눌러 말랑하게
+
+// 빛: 하늘과 큰 조명에서 고르게 뽑아 평균 낸다. 그늘과 틈이 부드러워진다
+const light = (color, k) => {
+  const l = new THREE.DirectionalLight(color, k);
+  l.castShadow = true;
+  l.shadow.mapSize.set(1024, 1024);
+  Object.assign(l.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 1, far: 14 });
+  l.shadow.normalBias = 0.02;
+  scene.add(l);
+  return l;
+};
+const key = light("#fff4e2", 1.7), dome = light("#eef3ff", 1.75);
+scene.add(new THREE.HemisphereLight("#ffffff", "#ffcf8a", 0.55));
+const cam = new THREE.PerspectiveCamera(16.2, 1, 1, 40);
+cam.position.set(0.32, 0.35, 11.2);
+cam.lookAt(0.3, 0.12, 0);
+const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.FloatType });
+const sum = new Float32Array(S * S * 4), px = new Float32Array(S * S * 4);
+const halton = (i, b) => { let f = 1, o = 0; for (; i; i = Math.floor(i / b)) o += (f /= b) * (i % b); return o; };
+for (let i = 1; i <= N; i++) {
+  const [a, b, c, d] = [2, 3, 5, 7].map((p) => halton(i, p));
+  const z = Math.sqrt(1 - a), t = b * Math.PI * 2;
+  // 앞쪽 위로 기운 반구
+  dome.position.set(Math.sqrt(a) * Math.cos(t), z, Math.sqrt(a) * Math.sin(t)).applyAxisAngle(v3(1, 0, 0), 0.75).multiplyScalar(7);
+  key.position.set(-3.2 + (c - 0.5) * 3, 5 + (d - 0.5) * 3, 5);
+  cam.setViewOffset(S, S, c - 0.5, d - 0.5, S, S);
+  r.setRenderTarget(rt);
+  r.render(scene, cam);
+  r.readRenderTargetPixels(rt, 0, 0, S, S, px);
+  for (let j = 0; j < sum.length; j++) sum[j] += px[j];
+}
+const img = new ImageData(S, S), srgb = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+const soft = (v) => (v < 0.7 ? v : 0.7 + 0.3 * (1 - Math.exp(-(v - 0.7) / 0.3))); // 밝은 곳이 하얗게 날아가지 않게
+for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+  const f = ((S - 1 - y) * S + x) * 4, o = (y * S + x) * 4, al = sum[f + 3] / N;
+  for (let k = 0; k < 3; k++) img.data[o + k] = 255 * srgb(soft(al ? sum[f + k] / N / al : 0));
+  img.data[o + 3] = 255 * al;
+}
+const fig = new OffscreenCanvas(S, S);
+fig.getContext("2d").putImageData(img, 0, 0);
+const g = document.getElementById("out").getContext("2d");
+const bg = g.createLinearGradient(0, 0, 0, S);
+bg.addColorStop(0, "#ffd257");
+bg.addColorStop(1, "#f7a21b");
+g.fillStyle = bg;
+g.fillRect(0, 0, S, S);
+g.filter = "drop-shadow(0 26px 34px rgb(150 70 0 / 0.42))";
+const k = location.search === "?mask" ? 0.74 : 1; // 안드로이드가 동그랗게 잘라도 배트가 남는 크기
+g.drawImage(fig, (S * (1 - k)) / 2, (S * (1 - k)) / 2, S * k, S * k);
+document.title = "done";
+</script>
