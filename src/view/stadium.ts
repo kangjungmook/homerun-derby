@@ -101,11 +101,11 @@ function groundMaterial(park: Config["park"]) {
         float line = 0.0;
         float lw = 0.055;
         float far = step(1.7, d);
-        line = max(line, far * inside(abs(q.y) - lw, w) * step(0.0, q.x));
-        line = max(line, far * inside(abs(q.x) - lw, w) * step(0.0, q.y));
+        line = max(line, far * inside(abs(q.y) - lw, max(fwidth(q.y), 0.004) * 0.6) * step(0.0, q.x));
+        line = max(line, far * inside(abs(q.x) - lw, max(fwidth(q.x), 0.004) * 0.6) * step(0.0, q.y));
         for (int i = 0; i < 2; i++) {
           float b = box(vP, vec2(i == 0 ? -0.98 : 0.98, -0.22), vec2(0.61, 0.91));
-          line = max(line, inside(abs(b) - 0.04, w));
+          line = max(line, inside(abs(b) - 0.04, max(fwidth(b), 0.004) * 0.6));
         }
         // 홈플레이트
         line = max(line, inside(max(box(vP, vec2(0.0, -0.215), vec2(0.215)), abs(vP.x) + vP.y - 0.02), w));
@@ -270,7 +270,7 @@ function scoreboard(park: Config["park"], scene: THREE.Scene) {
   const back = new THREE.Mesh(new THREE.BoxGeometry(36, 17, 1), new THREE.MeshBasicMaterial({ color: oklch(0.24, 0.012, 255) }));
   back.position.set(0, 41, z - 0.7);
   scene.add(board, back);
-  return (homeRuns: number, best: number, ball: string) => {
+  return (labels: string[], values: string[]) => {
     g.fillStyle = "#23272e";
     g.fillRect(0, 0, 512, 224);
     g.fillStyle = "#c9cdd3";
@@ -278,10 +278,10 @@ function scoreboard(park: Config["park"], scene: THREE.Scene) {
     g.font = "600 34px system-ui, sans-serif";
     g.fillText("HOME RUN DERBY", 256, 48);
     g.font = "500 24px system-ui, sans-serif";
-    ["BALL", "HR", "BEST"].forEach((s, i) => g.fillText(s, 96 + i * 160, 100));
+    labels.forEach((s, i) => g.fillText(s, 96 + i * 160, 100));
     g.fillStyle = "#f0c26a";
     g.font = "700 64px system-ui, sans-serif";
-    [ball, String(homeRuns), best ? `${Math.round(best)}` : "-"].forEach((s, i) => g.fillText(s, 96 + i * 160, 172));
+    values.forEach((s, i) => g.fillText(s, 96 + i * 160, 172));
     tex.needsUpdate = true;
   };
 }

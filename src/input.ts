@@ -1,5 +1,5 @@
 export interface Handlers {
-  press(): void;
+  press(stamp: number): void;
   move(dxPx: number, dyPx: number): void;
   /** stamp: 손을 뗀 이벤트의 시각 (performance.now 기준 ms) */
   release(stamp: number, heldMs: number): void;
@@ -21,7 +21,7 @@ export function bindInput(el: HTMLElement, h: Handlers): void {
     x = e.clientX;
     y = e.clientY;
     downAt = stampOf(e);
-    h.press();
+    h.press(downAt);
   });
   el.addEventListener("pointermove", (e) => {
     if (e.pointerId !== id) return;

@@ -4,9 +4,10 @@ import { CONFIG } from "./config";
 import { createDebug } from "./debug";
 import { bindInput } from "./input";
 import { resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
+import { playDuel, throwDuel, type Duel, type PitchInput, type Turn } from "./sim/duel";
 import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
-import { createUi } from "./ui";
+import { createUi, PITCH_NAME, PLAYER, type TurnNote } from "./ui";
 import { createScene } from "./view/scene";
 import { standHeight } from "./view/stadium";
 import { fenceAt } from "./sim/flight";
@@ -25,7 +26,8 @@ const debug = params.get("debug") === "1"
   ? createDebug(cfg, () => void (dirty = true))
   : null;
 
-type Phase = "idle" | "windup" | "pitch" | "flight" | "miss" | "done";
+// pass: 폰을 넘기는 중, aim: 투수가 코스를 잡는 중 (둘 다 1대1 대결에서만)
+type Phase = "idle" | "pass" | "aim" | "windup" | "pitch" | "flight" | "miss" | "done";
 let phase: Phase = "idle";
 let t0 = 0; // 현재 단계가 시작된 시각 (ms)
 let seed = 0;
@@ -41,6 +43,13 @@ let from: [number, number, number] = [0, 0, 0]; // 실제로 맞은 위치
 let cheer = 0;
 let cheerTo = 0;
 let pressed = false;
+let pressedAt = 0;
+
+const isDuel = params.get("duel") === "1";
+let turns: Turn[] = [];
+let duel: Duel = playDuel([], cfg);
+let thrown: PitchInput | null = null;
+let current: Pitch | null = null; // 지금 던지는 공
 const aim = { x: 0, y: 0 };
 
 function setCheer(level: number) {
@@ -62,9 +71,16 @@ function at(path: number[], ms: number): [number, number, number] {
 }
 
 function showScore(n: number) {
+  if (isDuel) {
+    const side = cfg.duel.pitchesPerSide;
+    const turn = n > 2 * side ? "동점 승부" : `${n > side ? 2 : 1}회 ${((n - 1) % side) + 1}/${side}구`;
+    ui.duel(duel, turn);
+    scene.board(["A", "BALL", "B"], [String(duel.score[0]), String(n), String(duel.score[1])]);
+    return;
+  }
   const g = tally(results);
   ui.score(n, cfg.pitch.count, g.homeRuns, g.best);
-  scene.board(g.homeRuns, g.best, String(n));
+  scene.board(["BALL", "HR", "BEST"], [String(n), String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
 
 function newGame(start = true) {
@@ -75,7 +91,11 @@ function newGame(start = true) {
   inputs = [];
   results = [];
   ui.end(null, false);
-  if (start) windup(performance.now());
+  if (isDuel) {
+    turns = [];
+    duel = playDuel([], cfg);
+    toPitcher();
+  } else if (start) windup(performance.now());
   else ready();
 }
 
@@ -90,15 +110,62 @@ function ready() {
   showScore(results.length + 1);
 }
 
+/** 투수에게 폰을 넘긴다 */
+function toPitcher() {
+  const p = duel.pitcher!;
+  scene.setPlayers(p, "pitcher");
+  ready();
+  scene.setPitcher(0);
+  scene.setMeter(0, aim.y, null);
+  phase = "pass";
+  ui.hint(false);
+  ui.pass(`${PLAYER[p]} 투수`, `${PLAYER[1 - p]}에게 보이지 않게 폰을 들고 구종을 고르세요`, "마운드에 서기", () => {
+    audio.unlock();
+    phase = "aim";
+    ui.picker(true);
+  });
+}
+
+/** 타자에게 폰을 넘긴다 */
+function toBatter(input: PitchInput) {
+  const p = duel.pitcher!;
+  thrown = input;
+  current = throwDuel(input, cfg);
+  ui.picker(false);
+  scene.setPlayers(p, "batter");
+  scene.setMeter(0, 0, null);
+  ready();
+  scene.setPitcher(0);
+  phase = "pass";
+  ui.pass(`${PLAYER[1 - p]} 타자`, "누른 채 조준하고, 공이 올 때 손을 떼면 스윙합니다", "타석에 서기", () => {
+    audio.unlock();
+    windup(performance.now());
+  });
+}
+
+const turnNote = (): TurnNote | undefined => {
+  const t = isDuel ? duel.turns.at(-1) : undefined;
+  return t && { pitch: `${PITCH_NAME[t.pitch.type]} ${t.pitch.kmh.toFixed(0)}km/h`, points: t.points, strike: t.strike };
+};
+
 function windup(now: number) {
   if (dirty) pitches = makePitches(seed, cfg);
   dirty = false;
   ready();
+  if (!isDuel) current = pitches[results.length];
   phase = "windup";
   t0 = now;
 }
 
 function next(now: number) {
+  if (isDuel && duel.pitcher !== null) return toPitcher();
+  if (isDuel) {
+    phase = "done";
+    scene.follow(false);
+    scene.hideBall();
+    setCheer(0);
+    return ui.endDuel(duel);
+  }
   if (results.length < cfg.pitch.count) return windup(now);
   phase = "done";
   scene.follow(false);
@@ -112,17 +179,29 @@ function finish(r: SwingResult, to: "flight" | "miss", now: number) {
   inputs.push(swing);
   debug?.swing(r);
   results.push(r);
+  if (isDuel) {
+    turns.push({ pitch: thrown!, swing });
+    duel = playDuel(turns, cfg);
+  }
   phase = to;
   t0 = now;
 }
 
 bindInput(canvas, {
-  press() {
+  press(stamp) {
     pressed = true;
+    pressedAt = stamp;
     audio.unlock();
     if (phase === "idle") windup(performance.now());
   },
   move(dx, dy) {
+    if (phase === "aim") {
+      // 투수는 홈을 마주 보므로 화면 오른쪽이 -x다
+      const k = scene.metersPerPx() * cfg.duel.aimGain;
+      aim.x = clamp(aim.x - dx * k, cfg.duel.aimX);
+      aim.y = clamp(aim.y - dy * k, cfg.duel.aimY);
+      return;
+    }
     if (swing || (phase !== "windup" && phase !== "pitch")) return;
     const k = scene.metersPerPx() * cfg.input.aimGain;
     aim.x = clamp(aim.x + dx * k, cfg.input.aimX);
@@ -131,11 +210,15 @@ bindInput(canvas, {
   release(stamp, heldMs) {
     pressed = false;
     audio.unlock(); // 터치는 손을 뗄 때만 소리를 허용하는 브라우저가 있다
-    if (phase === "pitch" && !swing) {
+    if (phase === "aim") {
+      if (heldMs < 250) return; // 잘못 스친 탭
+      const e = Math.round(((heldMs % cfg.duel.meterMs) - cfg.duel.meterPerfectMs) * 10);
+      toBatter({ type: ui.pitchType(), x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e });
+    } else if (phase === "pitch" && !swing) {
       const t = Math.round((stamp - t0 - cfg.input.latencyMs) * 10);
       if (t < 0) return;
       swing = { t, x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000) };
-      result = resolveSwing(pitches[results.length], swing, cfg);
+      result = resolveSwing(current!, swing, cfg);
       ui.hint(false);
     } else if ((phase === "flight" || phase === "miss") && heldMs < 300 && performance.now() - t0 > 350) {
       next(performance.now());
@@ -151,18 +234,29 @@ document.addEventListener("visibilitychange", () => {
 
 function update(now: number) {
   const ms = now - t0;
-  scene.setAim(aim.x, aim.y, !swing && phase !== "flight" && phase !== "miss" && phase !== "done");
-  scene.setLamp(phase === "windup" && ms > cfg.flow.windupMs - 450);
+  scene.setAim(aim.x, aim.y, !swing && ["idle", "windup", "pitch", "aim"].includes(phase));
+  const windupMs = cfg.flow.windupMs + (isDuel ? cfg.flow.duelReadyMs : 0);
+  scene.setLamp(phase === "windup" && ms > windupMs - 450);
+  if (isDuel && phase === "windup") scene.setPitcher(1 + (ms - windupMs) / cfg.flow.windupMs);
+  if (isDuel && phase === "pitch") scene.setPitcher(1 + ms / cfg.flow.windupMs);
 
-  if (phase === "windup" || phase === "idle") {
+  if (phase === "aim" || phase === "pass" || phase === "done") {
+    scene.setBat(-1, 0, 0, 0, false);
+    if (phase === "aim") {
+      const D = cfg.duel;
+      const k = 3.4 - (2.4 * ((now - pressedAt) % D.meterMs)) / D.meterPerfectMs;
+      scene.setMeter(aim.x, aim.y, pressed ? Math.max(0, k) : null);
+      scene.setPitcher(0);
+    }
+  } else if (phase === "windup" || phase === "idle") {
     scene.setBat(-1, aim.x, aim.y, 0);
-    if (phase === "windup" && ms >= cfg.flow.windupMs) {
+    if (phase === "windup" && ms >= windupMs) {
       phase = "pitch";
       t0 = now;
       audio.thump();
     }
   } else if (phase === "pitch") {
-    const pitch = pitches[results.length];
+    const pitch = current!;
     const plate = pitch.plateSec * 1000;
     scene.setBall(...at(pitch.path, ms), -ms / 30);
     if (swing && result) {
@@ -186,12 +280,14 @@ function update(now: number) {
       }
       if (ms > Math.max(contact, plate) + 200) {
         finish(result, "miss", now);
-        ui.call(result, true);
+        ui.call(result, true, turnNote());
+        showScore(results.length);
       }
     } else if (ms > plate + cfg.swing.whiffMs) {
       const r = resolveSwing(pitch, null, cfg);
       finish(r, "miss", now);
-      ui.call(r, true);
+      ui.call(r, true, turnNote());
+      showScore(results.length);
     }
   } else if (phase === "miss") {
     scene.hideBall();
@@ -207,12 +303,12 @@ function update(now: number) {
     scene.setBall(p[0] + (from[0] - s[0]) * k, p[1] + (from[1] - s[1]) * k, p[2] + (from[2] - s[2]) * k, ms / 25);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260);
     if (ms > 180) scene.follow(true);
-    if (ms > 250 && !landed) ui.call(r, false);
+    if (ms > 250 && !landed) ui.call(r, false, turnNote());
     if (r.outcome === "homerun" && ms > 700) setCheer(1);
     else if (r.solid && ms > 500) setCheer(0.3);
     if (ms >= landMs && !landed) {
       landed = true;
-      ui.call(r, true);
+      ui.call(r, true, turnNote());
       showScore(results.length);
     }
     if (ms > Math.max(landMs, 900) + cfg.flow.resultMs) next(now);
@@ -270,8 +366,10 @@ requestAnimationFrame(function frame(now) {
   requestAnimationFrame(frame);
 });
 
+if (isDuel) ui.other("혼자 10구 치기", location.pathname);
+else ui.other("둘이 번갈아 대결", `${location.pathname}?duel=1`);
 newGame(false);
 
 // 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
 if (import.meta.env.DEV)
-  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, cfg }) });
+  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, cfg, duel, turns, current }) });

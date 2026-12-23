@@ -1,11 +1,18 @@
 import * as THREE from "three";
 import type { Config } from "../config";
 import { oklch } from "./color";
+import { BATTER, BATTER_HANDS, catcherPose, createPerson, windupPose } from "./people";
 import { buildStadium } from "./stadium";
 
 const HOME_POS = new THREE.Vector3(0, 1.58, 2.35);
 const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
 const HOME_FOV = 58;
+export type View = "batter" | "pitcher";
+// 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
+const VIEWS = {
+  batter: { pos: HOME_POS, look: HOME_LOOK, fov: HOME_FOV, near: 0.05 },
+  pitcher: { pos: new THREE.Vector3(0, 10, -110), look: new THREE.Vector3(0.12, -0.5, 0), fov: 2.95, near: 5 },
+};
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
 const TRAIL = 22;
 
@@ -78,6 +85,27 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   machine.position.z = -cfg.pitch.distance - 0.15;
   scene.add(machine);
 
+  // 1대1 대결의 선수들. 투수가 공을 놓는 손이 투구 궤적의 시작점과 겹치도록 세운다
+  const RUBBER = { x: 0.45, z: -cfg.pitch.distance - 1.56 };
+  const pitcher = createPerson([0, 0, 1], "L");
+  const batter = createPerson([1, 0, 0], "none", true);
+  const catcher = createPerson([0, 0, -1], "L", true);
+  const blobG = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
+  const blobM = new THREE.MeshBasicMaterial({ color: oklch(0.2, 0.015, 60), transparent: true, opacity: 0.4, depthWrite: false });
+  for (const [who, x, z] of [[pitcher, RUBBER.x, RUBBER.z + 0.5], [batter, -0.93, 0], [catcher, 0, 1.45]] as const) {
+    const blob = new THREE.Mesh(blobG, blobM);
+    blob.position.set(x, 0.012, z);
+    blob.scale.set(0.5, 1, 0.75);
+    who.group.add(blob);
+    who.group.visible = false;
+    scene.add(who.group);
+  }
+  // 두 선수의 유니폼: [상의, 하의, 모자]
+  const KITS = [
+    [oklch(0.88, 0.008, 90), oklch(0.86, 0.008, 90), oklch(0.34, 0.05, 28)],
+    [oklch(0.45, 0.045, 250), oklch(0.72, 0.01, 250), oklch(0.32, 0.04, 255)],
+  ] as const;
+
   // 공, 잔상, 바닥 그림자
   const R = cfg.physics.ballRadius;
   const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 14), new THREE.MeshLambertMaterial({ map: ballTexture(), emissive: oklch(0.45, 0, 0) }));
@@ -101,11 +129,15 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     new THREE.LatheGeometry(profile.map(([x, h]) => new THREE.Vector2(x, h)), 16), lambert(0.66, 0.075, 68),
   );
   scene.add(bat);
+  const heldBat = new THREE.Mesh(bat.geometry, bat.material);
+  heldBat.position.set(...BATTER_HANDS.at);
+  heldBat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...BATTER_HANDS.dir).normalize());
+  batter.group.add(heldBat);
   const UP = new THREE.Vector3(0, 1, 0);
   const dir = new THREE.Vector3();
 
   // 조준점과 스트라이크 존
-  const hud = new THREE.MeshBasicMaterial({ color: oklch(0.97, 0.01, 90), transparent: true, opacity: 0.9, depthTest: false });
+  const hud = new THREE.MeshBasicMaterial({ color: oklch(0.97, 0.01, 90), transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
   const aim = new THREE.Group();
   aim.add(new THREE.Mesh(new THREE.RingGeometry(0.062, 0.07, 40), hud), new THREE.Mesh(new THREE.CircleGeometry(0.009, 16), hud));
   const Z = cfg.zone;
@@ -118,10 +150,18 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   );
   aim.renderOrder = zone.renderOrder = 5;
   scene.add(aim, zone);
+  const meter = new THREE.Mesh(
+    new THREE.RingGeometry(0.093, 0.105, 48),
+    new THREE.MeshBasicMaterial({ color: oklch(0.83, 0.13, 82), transparent: true, depthTest: false, side: THREE.DoubleSide }),
+  );
+  meter.renderOrder = 6;
+  meter.visible = false;
+  scene.add(meter);
 
   const look = HOME_LOOK.clone();
   const want = new THREE.Vector3();
   let following = false;
+  let view: View = "batter";
   let shake = 0;
   let pixelRatio = Math.min(devicePixelRatio, 2);
   let time = 0;
@@ -139,9 +179,40 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     renderer,
     board: stadium.board,
     /** 조준면(z = 0)에서 화면 1px이 몇 m인지 */
-    metersPerPx: () => (2 * HOME_POS.z * Math.tan((HOME_FOV * Math.PI) / 360)) / innerHeight,
+    metersPerPx: () => (2 * Math.abs(VIEWS[view].pos.z) * Math.tan((VIEWS[view].fov * Math.PI) / 360)) / innerHeight,
+    /** 1대1 대결: 피칭머신 대신 선수들을 세운다 */
+    setPlayers(pitcherKit: 0 | 1, v: View) {
+      machine.visible = false;
+      pitcher.group.visible = true;
+      batter.group.visible = catcher.group.visible = v === "pitcher";
+      pitcher.dress(...(KITS[pitcherKit] as unknown as [THREE.Color, THREE.Color, THREE.Color]));
+      const kit = KITS[1 - pitcherKit] as unknown as [THREE.Color, THREE.Color, THREE.Color];
+      batter.dress(...kit);
+      catcher.dress(KITS[pitcherKit][2], KITS[pitcherKit][1], KITS[pitcherKit][2]);
+      batter.pose(BATTER);
+      view = v;
+    },
+    /** t: 0 준비, 1 공을 놓는 순간 */
+    setPitcher(t: number) {
+      const p = windupPose(t, RUBBER.x, RUBBER.z);
+      pitcher.pose(p);
+      if (t < 1) {
+        ball.visible = true;
+        ball.position.set(...p.handR);
+        ball.scale.setScalar(view === "batter" ? seen(ball.position) * 0.8 : 1);
+      }
+    },
+    /** k: 1이면 원이 조준점과 겹친다. null이면 숨긴다 */
+    setMeter(x: number, h: number, k: number | null) {
+      meter.visible = k !== null;
+      meter.position.set(x, h, 0);
+      if (k !== null) meter.scale.setScalar(k);
+      catcher.pose(catcherPose(x, h));
+    },
     setAim(x: number, h: number, visible: boolean) {
       aim.position.set(x, h, 0);
+      aim.scale.setScalar(view === "pitcher" ? 1.4 : 1);
+      zone.material.opacity = view === "pitcher" ? 0.8 : 0.35;
       aim.visible = zone.visible = visible;
     },
     setLamp(on: boolean) {
@@ -177,9 +248,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     follow(on: boolean) {
       following = on;
       if (!on) {
-        camera.position.copy(HOME_POS);
-        look.copy(HOME_LOOK);
-        camera.fov = HOME_FOV;
+        camera.position.copy(VIEWS[view].pos);
+        look.copy(VIEWS[view].look);
+        camera.fov = VIEWS[view].fov;
+        camera.near = VIEWS[view].near;
         camera.updateProjectionMatrix();
       }
     },

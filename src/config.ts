@@ -67,6 +67,9 @@ export const CONFIG = {
     aimX: [-0.45, 0.45], // m, 투수가 노릴 수 있는 범위
     aimY: [0.4, 1.25],
     // 손을 뗀 타이밍 오차에 따른 제구
+    meterMs: 1200, // 원이 한 번 줄어드는 시간. 누르고 있으면 반복된다
+    meterPerfectMs: 900, // 원이 딱 겹치는 시점
+    aimGain: 0.8, // 손가락 이동 대비 코스 이동 배율
     perfectMs: 25, // 이 안이면 노린 곳으로 간다
     worstMs: 200, // 이 이상은 똑같이 최악으로 본다
     earlyMiss: 0.28, // m, 빨리 떼면 바깥으로 빠지는 최대 거리
@@ -85,6 +88,7 @@ export const CONFIG = {
   },
   flow: {
     windupMs: 1000,
+    duelReadyMs: 900, // 타석에 들어선 뒤 투수가 움직이기까지
     hitStopMs: 70,
     resultMs: 1300, // 낙구 후 다음 공까지
     whiffMs: 900,

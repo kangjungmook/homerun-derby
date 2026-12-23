@@ -60,6 +60,26 @@ button {
 button:active { background: oklch(0.76 0.13 82); }
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
+.other {
+  display: block; min-height: 44px; line-height: 44px; margin-top: 8px;
+  color: var(--text); font-size: var(--fs-s); text-align: center; text-underline-offset: 4px;
+}
+.two { grid-template-columns: 1fr; text-align: left; }
+[data-id="passGo"] { margin-top: 16px; }
+.picker {
+  position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel);
+  padding: 8px 16px calc(var(--bottom) + 16px);
+}
+.picker .note { text-align: center; }
+.types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-width: 440px; margin: 8px auto 0; pointer-events: auto; }
+.types label { position: relative; }
+.types input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.types span {
+  display: grid; place-items: center; min-height: 48px; border: 1px solid var(--line); border-radius: 4px; font-size: var(--fs-s);
+}
+.types input:checked + span { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 700; }
+.types input:focus-visible + span { outline: 2px solid var(--amber); outline-offset: 2px; }
+
 .debug {
   position: fixed; left: 8px; top: calc(var(--top) + 56px); max-width: 240px; padding: 8px;
   background: var(--panel); border-radius: 4px; font-size: 0.75rem; pointer-events: none;
