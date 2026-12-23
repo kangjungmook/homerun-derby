@@ -15,6 +15,7 @@ const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
 const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
 const HOME_FOV = 46;
 /** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, rank 전광판, bat 배트 꽂이 */
+type Lch = [number, number, number];
 export type Backdrop = "derby" | "real" | "rank" | "bat";
 export type View = "batter" | "pitcher" | "enter" | Backdrop;
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
@@ -81,6 +82,18 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     { shirt: oklch(0.38, 0.06, 255), pants: oklch(0.8, 0.008, 255), under: oklch(0.3, 0.045, 258), cap: oklch(0.31, 0.055, 258), trim: oklch(0.92, 0.01, 90), number: "7" },
   ];
 
+  /** 도장깨기 투수들의 옷. 이기면 내가 입을 수 있다 */
+  const suit = (shirt: Lch, cap: Lch, trim: Lch, pants: Lch, number: string): Kit =>
+    ({ shirt: oklch(...shirt), cap: oklch(...cap), under: oklch(...cap), trim: oklch(...trim), pants: oklch(...pants), number });
+  const SUITS = [
+    suit([0.93, 0.02, 120], [0.42, 0.1, 150], [0.42, 0.1, 150], [0.92, 0.01, 110], "61"),
+    suit([0.3, 0.012, 262], [0.25, 0.012, 262], [0.7, 0.18, 45], [0.86, 0.006, 90], "34"),
+    suit([0.4, 0.12, 305], [0.3, 0.1, 305], [0.82, 0.13, 88], [0.9, 0.012, 305], "18"),
+    suit([0.55, 0.09, 205], [0.36, 0.07, 215], [0.95, 0.01, 200], [0.93, 0.006, 200], "27"),
+    suit([0.8, 0.13, 86], [0.26, 0.02, 262], [0.26, 0.02, 262], [0.9, 0.02, 90], "1"),
+  ];
+  const PLAIN = [...KITS];
+
   // 공, 잔상, 바닥 그림자
   const R = cfg.physics.ballRadius;
   const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 14), new THREE.MeshLambertMaterial({ map: ballTexture(), emissive: oklch(0.45, 0, 0) }));
@@ -114,6 +127,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     own.add(hand, fore, upper);
     return { hand, fore, upper };
   });
+  let worn = -1;
   own.add(bat);
   scene.add(own);
   const POLES = [new THREE.Vector3(-0.1, -1, -0.3), new THREE.Vector3(0.1, -1, 0.5)]; // 팔꿈치가 벌어지는 쪽
@@ -309,6 +323,18 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       dress(pitcherKit);
       view = v;
       resize();
+    },
+    /** 도장깨기의 몇 번째 투수가 던지고, 나는 누구에게서 얻은 옷을 입는가. -1이면 원래 옷 */
+    wear(foe: number, mine: number) {
+      KITS[0] = SUITS[foe] ?? PLAIN[0];
+      const k = KITS[1] = SUITS[mine] ?? PLAIN[1];
+      if (mine !== worn) {
+        worn = mine;
+        for (const g of new Set(arms.flatMap((a) => [a.fore.geometry, a.upper.geometry]))) g.dispose();
+        const [fore, upper] = SUITS[mine] ? [forearmGeometry(k.under), upperArmGeometry(k.under, k.shirt)] : [forearmGeometry(), upperArmGeometry()];
+        for (const a of arms) [a.fore.geometry, a.upper.geometry] = [fore, upper];
+      }
+      dress(kitOf);
     },
     /** 메인 화면 또는 혼자 치는 타석 */
     setAlone(v: "batter" | Backdrop) {

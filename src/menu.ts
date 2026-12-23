@@ -4,6 +4,7 @@ import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./co
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { ICON } from "./icons";
 import type { Mode } from "./match";
+import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { gap, timeLeft } from "./rank";
 import { bat, load, save, settings } from "./store";
@@ -40,8 +41,13 @@ export function keepNinth(level: Level, won: boolean): Ninth {
   return now;
 }
 
+/** 첫 화면에서 고르는 경기 */
+type Pick = Mode | "boss";
+
 interface Actions {
   solo(level: Level, mode: Mode): void;
+  /** 도장깨기의 n번째 투수 */
+  boss(n: number): void;
   ranked(run: string, seed: number): void;
   duel(mode: Mode): void;
   /** 설정이 바뀔 때마다 */
@@ -49,7 +55,7 @@ interface Actions {
   /** 순위표를 새로 받을 때마다 */
   board(b: api.Board): void;
   /** 화면 뒤로 보일 장면이 바뀔 때마다 */
-  look(v: Backdrop): void;
+  look(v: Backdrop, foe: number): void;
 }
 
 type Screen = "login" | "home" | "bat" | "rank" | "soon" | "name" | "settings" | "leave";
@@ -59,7 +65,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   box.className = "menu";
   box.hidden = true;
   const head = (title: string, back = "") => `<header>${back && `<button type="button" class="back" ${back} aria-label="뒤로">${ICON.back}</button>`}<h2>${title}</h2></header>`;
-  const tile = (k: Mode, name: string, sub: string) =>
+  const tile = (k: Pick, name: string, sub: string) =>
     `<label><input type="radio" name="mode" value="${k}" /><span>${ICON[k]}<b>${name}</b><small>${sub}</small><i>${ICON.check}</i></span></label>`;
   box.innerHTML = `
     <section data-s="login" hidden><div class="sheet hello">
@@ -76,11 +82,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
       </div>
       <div class="sheet">
-        <div class="modes" role="radiogroup" aria-label="경기 방식">
-          ${tile("derby", "홈런 더비", "공 10개, 멀리 치기")}${tile("real", "실전 야구", "주자 보내 점수 내기")}
+        <div class="foe" data-id="foe">
+          <h2 data-id="foeName"></h2><p data-id="foeNote"></p>
+          <button type="button" class="link" data-id="wear"></button>
         </div>
-        <div class="levels" role="radiogroup" aria-label="난이도">
+        <div class="modes" role="radiogroup" aria-label="경기 방식">
+          ${tile("derby", "홈런 더비", "10구 멀리 치기")}${tile("real", "실전 야구", "9회말 역전")}${tile("boss", "도장깨기", "투수 5명 이기기")}
+        </div>
+        <div class="levels" data-id="levels" role="radiogroup" aria-label="난이도">
           ${Object.entries(LEVEL).map(([k, name]) => `<label><input type="radio" name="level" value="${k}" /><span>${name}</span></label>`).join("")}
+        </div>
+        <div class="levels foes" data-id="foes" role="radiogroup" aria-label="투수">
+          ${BOSSES.map((b, i) => `<label><input type="radio" name="foe" value="${i}" aria-label="${b.name}" /><span></span></label>`).join("")}
         </div>
         <button class="go" data-id="start"></button>
       </div>
@@ -146,7 +159,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
   const nick = box.querySelector<HTMLInputElement>("#nick")!;
   let latest: api.Board | null = null;
-  let mode: Mode = load<Mode>("mode", "derby") === "real" ? "real" : "derby";
+  const saved = load<Pick>("mode", "derby");
+  let mode: Pick = saved === "real" || saved === "boss" ? saved : "derby";
+  let foe = 0; // 고른 투수
+  let beaten = -1; // 지금까지 이긴 수
   let level: Level = load<string>("level", "normal") in LEVEL ? load<Level>("level", "normal") : "normal";
   let back: Screen = "home"; // 닉네임 화면에서 돌아갈 곳
   let guest = false; // 이번에는 로그인 없이 하기로 했는가
@@ -221,8 +237,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const tab = s === "soon" ? "rank" : s;
     box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "bat"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
-    on.look(s === "rank" || s === "bat" ? s : mode);
     if (s === "home" || s === "settings") home();
+    if (s === "rank" || s === "bat") on.look(s, -1);
+    else look();
     if (s !== "login") closePrompt();
     if (s !== "name") pending = "";
     account(s);
@@ -275,16 +292,29 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
   batCard(bat());
 
-  const choose = (m: Mode) => {
+  /** 도장깨기면 고른 투수가 그 옷을 입고 나온다 */
+  const look = () => on.look(mode === "boss" ? "real" : mode, mode === "boss" ? foe : -1);
+  const choose = (m: Pick) => {
     mode = m;
     save("mode", m);
     home();
   };
   for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode]"))
     i.addEventListener("change", () => {
-      choose(i.value as Mode);
-      on.look(mode);
+      choose(i.value as Pick);
+      look();
     });
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=foe]"))
+    i.addEventListener("change", () => {
+      foe = Number(i.value);
+      home();
+      look();
+    });
+  $("wear").addEventListener("click", () => {
+    save("uniform", load("uniform", -1) === foe ? -1 : foe);
+    home();
+    look();
+  });
   for (const i of box.querySelectorAll<HTMLInputElement>("[name=level]"))
     i.addEventListener("change", () => {
       level = i.value as Level;
@@ -295,7 +325,23 @@ export function createMenu(root: HTMLElement, on: Actions) {
   function home() {
     const real = mode === "real";
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode], [name=level]")) i.checked = i.value === mode || i.value === level;
-    $("start").textContent = real ? "실전 야구 시작" : "홈런 더비 시작";
+    const now = Math.min(BOSSES.length, load("beaten", 0));
+    if (now !== beaten) foe = Math.min(beaten = now, BOSSES.length - 1); // 한 명을 이기면 다음 투수를 고른 채로 둔다
+    const boss = mode === "boss";
+    $("levels").hidden = boss;
+    $("foes").hidden = $("foe").hidden = !boss;
+    box.querySelectorAll<HTMLInputElement>("[name=foe]").forEach((i, n) => {
+      i.checked = n === foe;
+      i.disabled = n > beaten;
+      i.nextElementSibling!.innerHTML = n > beaten ? ICON.lock : n < beaten ? ICON.check : String(n + 1);
+    });
+    const b = BOSSES[foe];
+    $("foeName").textContent = b.name;
+    $("foeNote").textContent = b.note;
+    $("wear").hidden = foe >= beaten;
+    $("wear").textContent = load("uniform", -1) === foe ? "내 옷 입기" : "이 유니폼 입기";
+    $("start").textContent = boss ? "도전하기" : real ? "실전 야구 시작" : "홈런 더비 시작";
+    if (boss) $("start").append(Object.assign(document.createElement("small"), { textContent: `3아웃 안에 ${b.task}` }));
     $("who").textContent = load("name", "") || "정하기";
     $<HTMLButtonElement>("who").disabled = !!load("name", "");
     $("quit").hidden = !load("token", "");
@@ -303,11 +349,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("tag").textContent = real ? "준비 중" : latest?.me ? `${latest.me.rank}위` : "";
     $("rank").classList.toggle("off", real);
     const n = ninth(level);
-    const b = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
+    const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
-    $("mine").textContent = real
+    $("mine").textContent = boss ? `투수 ${beaten}/${BOSSES.length}명 이김` : real
       ? n.streak ? `${n.streak}연승 중` : n.best ? `최고 ${n.best}연승` : "아직 기록 없음"
-      : b ? `최고 ${b.best.toFixed(1)}m, 홈런 ${b.hr}개` : "아직 기록 없음";
+      : top ? `최고 ${top.best.toFixed(1)}m, 홈런 ${top.hr}개` : "아직 기록 없음";
   }
 
   const cells = (el: HTMLElement, texts: string[]) => {
@@ -427,11 +473,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
   });
   $("start").addEventListener("click", () => {
     box.hidden = true;
-    on.solo(level, mode);
+    if (mode === "boss") on.boss(foe);
+    else on.solo(level, mode);
   });
   $("duel").addEventListener("click", () => {
     box.hidden = true;
-    on.duel(mode);
+    on.duel(mode === "boss" ? "real" : mode);
   });
   box.querySelector("form")!.addEventListener("submit", async (e) => {
     e.preventDefault();

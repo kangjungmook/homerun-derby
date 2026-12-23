@@ -57,7 +57,7 @@ export const realSwing = (s: Config["swing"], c: Config, bat: BatKind = "standar
   ({ ...swingWith(s, bat), baseLaunchDeg: c.real.launchDeg });
 
 /** 공 하나를 더해 다음 상황을 만든다. 공격이 끝나는 것은 부르는 쪽이 정한다 */
-function next(s: Real, pitch: Pitch, input: SwingInput | null, swing: Config["swing"], c: Config): Real {
+export function next(s: Real, pitch: Pitch, input: SwingInput | null, swing: Config["swing"], c: Config): Real {
   const F = c.real;
   const r = resolveSwing(pitch, input, { ...c, swing });
   const strike = isStrike(pitch, c);
@@ -130,17 +130,21 @@ export function stepNinth(was: Real, seed: number, input: SwingInput | null, swi
 }
 
 /** 컴퓨터 투수의 다음 공. 볼카운트를 보고 존에 넣거나 빼며, 빠르기는 난이도의 직구 범위를 쓴다 */
-export function comPitch(seed: number, s: Real, c: Config): Pitch {
+export function comPitch(seed: number, s: Real, c: Config, own?: { bag: PitchType[]; corner?: boolean }): Pitch {
   const r = rng(seed + Math.imul(s.turns.length + 1, 0x9e3779b1));
   const P = c.pitch;
   const Z = c.zone;
-  const bag = ["fastball", "fastball", "fastball", "sinker", "slider", "sweeper", "curve", "changeup"] as PitchType[];
-  const type = s.balls === c.real.balls - 1 ? "fastball" : bag[Math.floor(r() * bag.length)];
+  const bag = own?.bag ?? (["fastball", "fastball", "fastball", "sinker", "slider", "sweeper", "curve", "changeup"] as PitchType[]);
+  const type = s.balls === c.real.balls - 1 ? bag[0] : bag[Math.floor(r() * bag.length)];
   const kmh = (P.startKmh + (P.endKmh - P.startKmh) * r()) * P.types[type].speed;
   const F = c.real;
   const share = s.balls === F.balls - 1 ? F.behindShare : s.strikes === F.strikes - 1 ? F.aheadShare : F.zoneShare;
   const midY = (Z.low + Z.high) / 2;
-  if (r() < share) return throwPitch(type, kmh, (r() * 2 - 1) * P.targetHalfWidth, midY + (r() - 0.5) * (Z.high - Z.low) * 0.9, c);
+  const side = () => {
+    const x = r() * 2 - 1;
+    return own?.corner ? (x < 0 ? -1 : 1) : x;
+  };
+  if (r() < share) return throwPitch(type, kmh, side() * P.targetHalfWidth, midY + (r() - 0.5) * (Z.high - Z.low) * 0.9, c);
   // 존 바깥으로 공 한두 개쯤. 낮은 쪽과 바깥쪽이 많다
   const off = 0.07 + r() * 0.14;
   const where = r();

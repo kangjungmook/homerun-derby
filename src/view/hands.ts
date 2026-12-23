@@ -89,14 +89,14 @@ function limb(rings: number[][], flat: number, fold: number, color: (y: number) 
   return paint(g, (v) => color(v.y).clone().multiplyScalar(shade[i++]));
 }
 /** 팔꿈치(y = 0)에서 손목(y = 1)까지. 팔꿈치 쪽 1/3에서 가장 굵고 손목은 납작하다 */
-export const forearmGeometry = () => limb(
+export const forearmGeometry = (under = NAVY) => limb(
   [[0.044, -0.06], [0.047, 0], [0.052, 0.18], [0.052, 0.32], [0.045, 0.55], [0.036, 0.78], [0.031, 0.93], [0.03, 1.02]], 0.88, 0.018,
-  (y) => (y > 0.86 && y < 0.9 ? WHITE : NAVY),
+  (y) => (y > 0.86 && y < 0.9 ? WHITE : under),
 );
 /** 어깨(y = 0)에서 팔꿈치(y = 1)까지. 잘린 끝이 보이지 않게 어깨 뒤로 더 길다. 유니폼 소매가 팔꿈치 위에서 끝난다 */
-export const upperArmGeometry = () => limb(
+export const upperArmGeometry = (under = NAVY, shirt = JERSEY) => limb(
   [[0.1, -2], [0.09, -0.6], [0.085, 0], [0.083, 0.3], [0.08, 0.6], [0.079, 0.7], [0.076, 0.715], [0.052, 0.72], [0.05, 0.85], [0.047, 1], [0.042, 1.06]], 0.95, 0.022,
-  (y) => (y > 0.716 ? NAVY : y > 0.65 ? WHITE : JERSEY),
+  (y) => (y > 0.716 ? under : y > 0.65 ? WHITE : shirt),
 );
 
 const [x, y, z, wrist, elbow, mid] = [new V(), new V(), new V(), new V(), new V(), new V()];

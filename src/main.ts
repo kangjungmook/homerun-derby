@@ -23,6 +23,7 @@ import { createScene } from "./view/scene";
 import { standHeight } from "./view/stadium";
 import { fenceAt } from "./sim/flight";
 import { chase, type Play } from "./sim/field";
+import { BOSSES, GOAL, progress, stepBoss } from "./sim/boss";
 import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type RealTurn } from "./sim/inning";
 
 const params = new URLSearchParams(location.search);
@@ -73,8 +74,14 @@ let cheer = 0;
 let cheerTo = 0;
 let pressed = false;
 let pressedAt = 0;
+let gauge = { x: 0, y: 0, h: 0 }; // 당기기 게이지의 자리 (px)
+let full = false; // 이번에 끝까지 당겼는가
+/** 이보다 더 당겨도 달라지지 않는 거리 (m) */
+const DEEPEST = CONFIG.input.levelPull + CONFIG.input.liftMax / CONFIG.input.liftPerM;
 
 let isDuel = false;
+let foeAt = -1; // 도장깨기의 몇 번째 투수인가. 아니면 -1
+const foe = () => BOSSES[foeAt];
 let real = false; // 스트라이크, 볼, 아웃과 주자가 있는 실전 야구인가
 let level: Level = "normal";
 let held: BatKind = "standard"; // 이번 판에 쥔 배트
@@ -133,6 +140,12 @@ const inningName = (s: Real) => (!isDuel ? "9회말" : `${s.extra ? "연장 " : 
 function showScore(n: number) {
   if (real) {
     const s = inning();
+    const b = foe();
+    if (b) {
+      const got = progress(s, b);
+      ui.real(s, `${s.outs}아웃`, `${got}/${b.need}`);
+      return scene.board(["NOW", "OUT", "GOAL"], [got, s.outs, b.need].map(String));
+    }
     ui.real(s, inningName(s));
     const mine = isDuel ? match!.side() : 1;
     scene.board([mine ? "RIVAL" : "ME", "OUT", mine ? "ME" : "RIVAL"], [s.score[0], s.outs, s.score[1]].map(String));
@@ -158,6 +171,7 @@ const menu = createMenu(root, {
     setLevel(l);
     newGame();
   },
+  boss: challengeBoss,
   ranked(id, s) {
     real = false;
     setLevel("normal");
@@ -167,7 +181,8 @@ const menu = createMenu(root, {
     enter(newRoom(), 0, m);
   },
   changed: applySettings,
-  look(v) {
+  look(v, foe) {
+    scene.wear(foe, load("uniform", -1));
     scene.setAlone(v);
     scene.follow(false);
   },
@@ -181,6 +196,7 @@ function setLevel(l: Level, b = held) {
   for (const [k, v] of Object.entries(structuredClone(CONFIG))) Object.assign(cfg[k as keyof typeof cfg], v);
   Object.assign(cfg.pitch, LEVELS[l].pitch);
   Object.assign(cfg.swing, LEVELS[l].swing);
+  for (const k of ["pitch", "swing", "real"] as const) Object.assign(cfg[k], foe()?.[k]);
   Object.assign(cfg.swing, real ? realSwing(cfg.swing, cfg, b) : swingWith(cfg.swing, b));
   base = JSON.stringify(cfg);
 }
@@ -214,6 +230,7 @@ function toMenu(screen: "home" | "rank" = "home") {
   game++;
   phase = "menu";
   isDuel = real = false;
+  foeAt = -1;
   setLevel(level, bat());
   scene.useBat(held);
   scene.setRunners([false, false, false]);
@@ -243,6 +260,32 @@ async function report(id: string, sent: (SwingInput | null)[]) {
   }
 }
 
+/** 도장깨기: n번째 투수와 붙는다 */
+function challengeBoss(n: number) {
+  foeAt = n;
+  real = true;
+  setLevel("normal", bat());
+  scene.useBat(held);
+  scene.wear(n, load("uniform", -1));
+  newGame();
+}
+function endBoss() {
+  const [s, b, n] = [inning(), foe(), foeAt];
+  const won = s.winner === 1;
+  const first = won && !adjusted() && load("beaten", 0) === n;
+  if (first) {
+    save("beaten", n + 1);
+    save("uniform", n);
+  }
+  const got = progress(s, b);
+  ui.endBoss(s, won ? `${b.name}를 이겼습니다` : "아쉽게 졌습니다", GOAL[b.goal], `${got}/${b.need}`);
+  const more = won && n + 1 < BOSSES.length;
+  ui.after(
+    [first ? "이 투수의 유니폼을 얻어 입었습니다" : won ? "" : `목표는 3아웃 안에 ${b.task}입니다`, more ? `다음은 ${BOSSES[n + 1].name}입니다` : first ? "다섯 투수를 모두 이겼습니다" : ""].filter(Boolean).join(". "),
+    [more ? "다음 투수와 붙기" : "다시 붙기", () => challengeBoss(more ? n + 1 : n)], ["메뉴로", () => toMenu()],
+  );
+}
+
 function newGame(id: string | null = null, given?: number) {
   game++;
   isDuel = false;
@@ -253,7 +296,7 @@ function newGame(id: string | null = null, given?: number) {
   seed = given ?? (fixed && /^\d+$/.test(fixed) ? Number(fixed) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
   pitches = real ? [] : makePitches(seed, cfg);
   entered = -1;
-  duel = realStart([ninth(level).streak, 0]); // 이길 때마다 한 점 더 뒤진 채 시작한다
+  duel = foe() ? realStart() : realStart([ninth(level).streak, 0]); // 이길 때마다 한 점 더 뒤진 채 시작한다
   debug?.seed(seed);
   inputs = [];
   results = [];
@@ -261,7 +304,7 @@ function newGame(id: string | null = null, given?: number) {
   drill = id || real || load("drilled", false) ? 0 : PRACTICE.length;
   ui.mode(real ? "real" : "alone");
   ui.hint(true);
-  if (real) ui.names("상대", "나");
+  if (real) ui.names(foe()?.name ?? "상대", foe() ? GOAL[foe().goal] : "나");
   scene.setAlone("batter");
   windup(performance.now() + (real ? 0 : 700)); // 타석에 들어설 틈
 }
@@ -291,6 +334,7 @@ setInterval(tell, 3000);
 function enter(code: string, role: Player, mode: Mode, ask = false) {
   menu.hide();
   real = mode === "real";
+  scene.wear(-1, -1); // 대결에서는 두 팀의 옷을 헷갈리지 않게 원래대로 입는다
   setLevel("normal");
   isDuel = true;
   watched = false;
@@ -594,7 +638,7 @@ function windup(now: number) {
   dirty = false;
   ready();
   if (!isDuel && stepIn(now)) return;
-  if (!isDuel) current = real ? comPitch(seed, inning(), cfg) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
+  if (!isDuel) current = real ? comPitch(seed, inning(), cfg, foe()) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
   if (!isDuel && drill) {
     ui.hint(true);
     ui.say(`연습 공 ${PRACTICE.length + 1 - drill}/${PRACTICE.length}`);
@@ -613,7 +657,7 @@ function next(now: number) {
   setCheer(0);
   if (real) {
     scene.setRunners([false, false, false]);
-    return endNinth();
+    return foe() ? endBoss() : endNinth();
   }
   // 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 도중에 수치를 바꾼 판은 재계산할 수 없다.
   showScore(results.length); // 마지막 공을 탭으로 넘겨도 점수판은 맞춘다
@@ -654,7 +698,7 @@ function finish(r: SwingResult, to: "flight" | "miss", now: number) {
     }
     turns.push(match!.log[turns.length]);
     duel = match!.play(turns);
-  } else if (real) duel = stepNinth(inning(), seed, swing, cfg.swing, cfg);
+  } else if (real) duel = foe() ? stepBoss(inning(), seed, swing, cfg.swing, cfg, foe()) : stepNinth(inning(), seed, swing, cfg.swing, cfg);
   phase = to;
   t0 = now;
   // 대결에서 타자가 바뀌면 연속 홈런도 새로 센다
@@ -677,6 +721,12 @@ bindInput(canvas, {
     pressedAt = stamp;
     path = [];
     touch(x, y, stamp);
+    // 게이지는 눈이 가 있는 스트라이크존 바로 왼쪽에 세운다
+    const [x0, y0] = scene.toPlate(0, 0);
+    const k = 100 / (scene.toPlate(100, 0)[0] - x0);
+    const Z = cfg.zone;
+    gauge = { x: Math.max(12, (-Z.halfWidth - x0) * k - 36), y: (y0 - Z.high) * k, h: (Z.high - Z.low) * k };
+    full = false;
     if (phase === "aim") {
       match!.hold(true); // 타자 화면의 투수가 글러브를 올린다
       tell();
@@ -796,6 +846,10 @@ function update(now: number, gap: number) {
   scene.setAim(aim.x, aim.y, !swing && !watched && ["idle", "stand", "windup", "pitch", "aim"].includes(phase) || (phase === "miss" && minor()));
   const loading = batting() && pressed && !swing && path.length > 0;
   scene.setSwipe(batting() && (loading || swing) ? path.filter((p) => p.t > path.at(-1)!.t - 160) : null);
+  const drawn = loading && !(air && now - air < cfg.input.recoverMs) ? Math.min(1, (Math.max(...path.map((p) => p.y)) - path.at(-1)!.y) / DEEPEST) : 0;
+  ui.pull(drawn > 0.04 ? drawn : null, gauge);
+  if (drawn === 1 && !full) buzz(10);
+  full ||= drawn === 1;
   const windupMs = cfg.flow.windupMs + (isDuel ? cfg.flow.duelReadyMs : 0);
   if (!isDuel && phase === "windup") scene.setPitcher(Math.min(ms / windupMs, 0.999));
   if (isDuel) {

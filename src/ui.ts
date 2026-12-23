@@ -49,6 +49,9 @@ function advice(r: SwingResult): string {
   return `타이밍이 ${Math.abs(t) > 40 ? "많이" : "조금"} ${t < 0 ? "빨랐습니다" : "늦었습니다"}`;
 }
 
+/** 게이지의 눈금. 여기를 넘기면 공이 뜨기 시작한다 */
+const PULL_MARK = CONFIG.input.levelPull / (CONFIG.input.levelPull + CONFIG.input.liftMax / CONFIG.input.liftPerM);
+
 /** 끝난 화면의 버튼: 글자와 누르면 할 일 */
 export type Act = [string, () => void];
 
@@ -108,7 +111,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <button type="button" class="exit" data-id="exit" aria-label="나가기" hidden>${ICON.close}<span data-id="ask"></span></button>
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
     <p class="net" data-id="net" role="status"></p>
-    <p class="hint" data-id="hint" hidden>아래로 당겼다가 <br />공이 올 때 위로 휘두르세요</p>
+    <i class="pull" data-id="pull" hidden><b></b></i>
+    <p class="hint" data-id="hint" hidden>아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요</p>
     <section class="hitter" data-id="hitter" hidden><h2 data-id="hitName"></h2><p data-id="hitNote"></p></section>
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <figure class="pip" hidden><figcaption></figcaption></figure>
@@ -335,6 +339,14 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("hitName").textContent = name;
       $("hitNote").textContent = note;
     },
+    /** 배트를 당긴 정도(0~1). at은 스트라이크존 왼쪽 옆의 자리 (px). null이면 치운다 */
+    pull(v: number | null, at = { x: 0, y: 0, h: 0 }) {
+      const el = $("pull");
+      el.hidden = v === null;
+      if (v === null) return;
+      el.style.cssText = `left:${at.x}px;top:${at.y}px;height:${at.h}px;--v:${v.toFixed(3)}`;
+      el.classList.toggle("deep", v >= PULL_MARK);
+    },
     hint: (on: boolean) => void ($("hint").hidden = !on),
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
       pips("pips2", total, done);
@@ -343,9 +355,9 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("turn").textContent = turn;
     },
     /** 실전의 점수, 이닝, 주자, 볼카운트 */
-    real(s: Real, turn: string) {
-      $("a").textContent = String(s.score[0]);
-      $("b").textContent = String(s.score[1]);
+    real(s: Real, turn: string, goal = "") {
+      $("a").textContent = goal ? "" : String(s.score[0]);
+      $("b").textContent = goal || String(s.score[1]);
       $("turn").textContent = turn;
       const R = CONFIG.real;
       const dots = (k: string, n: number, of: number) =>
@@ -403,6 +415,15 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       }));
       $("end").hidden = false;
       $("exit").hidden = true;
+    },
+    /** 도장깨기의 결과. goal은 채운 만큼 */
+    endBoss(s: Real, title: string, label: string, goal: string) {
+      this.endReal(s, 1, true);
+      $("endHr").textContent = title;
+      $("endBig").textContent = goal;
+      $("endBest").textContent = label;
+      const li = $("list").firstElementChild;
+      if (li) li.textContent = li.textContent!.slice(names[1].length + 2);
     },
     /** 대결 전후의 안내판. title이 없으면 치운다 */
     pass(title: string, note = "", button = "", go = () => {}) {

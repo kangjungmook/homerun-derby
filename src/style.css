@@ -90,14 +90,14 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .hud p { flex: 1; min-width: 0; font-size: var(--fs-s); line-height: 1.3; text-shadow: 0 1px 2px var(--ink), 0 0 8px var(--ink); }
 .hud b { display: block; font-size: var(--fs-m); }
 .hud button { display: grid; place-items: center; width: 44px; min-height: 44px; background: var(--shade); }
-.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .modes label, .levels label, .bats label, .types label { position: relative; min-width: 0; }
 .modes input, .levels input, .bats input, .types input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.modes span { position: relative; display: block; height: 100%; padding: 12px 12px 16px; border-radius: 16px; background: var(--tile); }
-.modes b { display: block; margin-top: 8px; font: 400 clamp(1.25rem, 5.8vw, 1.5rem) / 1.1 var(--head); letter-spacing: -0.045em; }
-.modes small { display: block; margin-top: 4px; font-size: var(--fs-s); font-weight: 500; line-height: 1.3; }
-.art { width: 60px; height: 60px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.modes i { position: absolute; right: 12px; top: 12px; display: none; width: 24px; height: 24px; border-radius: 50%; background: var(--clay); }
+.modes span { position: relative; display: block; height: 100%; padding: 12px 10px; border-radius: 16px; background: var(--tile); }
+.modes b { display: block; margin-top: 8px; font: 400 clamp(1rem, 4.8vw, 1.25rem) / 1.1 var(--head); letter-spacing: -0.05em; white-space: nowrap; }
+.modes small { display: block; margin-top: 4px; font-size: 0.8125rem; font-weight: 500; line-height: 1.3; }
+.art { width: 48px; height: 48px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.modes i { position: absolute; right: 8px; top: 8px; display: none; width: 24px; height: 24px; border-radius: 50%; background: var(--clay); }
 .modes i .ic { width: 16px; height: 16px; stroke-width: 4; }
 .modes input:checked + span { background: var(--text); color: var(--ink); }
 .modes input:checked + span i { display: grid; place-items: center; }
@@ -105,6 +105,19 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; padding: 4px; border-radius: 16px; background: var(--tile); }
 .levels span { display: grid; place-items: center; min-height: 44px; border-radius: 12px; color: var(--muted); font-weight: 700; }
 .levels input:checked + span, .bats input:checked + span { background: var(--text); color: var(--ink); }
+/* 도장깨기: 이긴 투수는 체크, 아직 못 만나는 투수는 자물쇠 */
+.foes { grid-template-columns: repeat(5, 1fr); }
+.foes .ic { width: 20px; height: 20px; }
+.foes input:disabled { cursor: default; }
+.foes input:disabled + span { opacity: 0.6; }
+.foe { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; margin-bottom: 12px; }
+.foe p { grid-column: 1; }
+.foe .link { grid-area: 1 / 2 / 3; }
+/* 배트를 당긴 만큼 아래에서 차오른다 */
+.pull { position: absolute; width: 14px; border: 2px solid var(--ink); border-radius: 7px; background: oklch(0.18 0.022 262 / 0.6); overflow: hidden; }
+.pull b { position: absolute; inset: 0; background: var(--text); transform: scaleY(var(--v)); transform-origin: bottom; }
+.pull.deep b { background: var(--clay); }
+.pull::after { content: ""; position: absolute; left: 0; right: 0; bottom: 65%; height: 2px; background: var(--ink); }
 /* 아래 탭. 지금 있는 곳은 하얗고 위에 주황 줄이 선다 */
 .tabs { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 var(--side) var(--bottom); background: var(--ink); box-shadow: 0 -1px var(--tile); }
 .tabs button { position: relative; min-height: 60px; border-radius: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
@@ -181,7 +194,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .bar p { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 48px; }
 .team.b { justify-content: flex-end; }
 /* 이름은 길면 줄인다. 밑줄은 그 팀 유니폼의 색 */
-.team span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; border-bottom: 4px solid var(--team-a); }
+.team span { min-width: 2.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; border-bottom: 4px solid var(--team-a); }
 .team.b span { border-color: var(--team-b); }
 .team b { font: 800 clamp(2.5rem, 11vw, 3.25rem) / 1 var(--num); }
 .bar .mid { flex-direction: column; justify-content: center; gap: 4px; padding: 0 4px; }
@@ -343,7 +356,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
 /* 키가 작은 폰: 큰 글자와 여백을 줄여 선수와 공을 덜 가린다 */
 @media (max-height: 700px) and (orientation: portrait) {
   .art { width: 44px; height: 44px; }
-  .modes span { padding: 8px 12px 12px; }
+  .modes span { padding: 8px 8px 10px; }
   .modes b { margin-top: 4px; }
   .go { min-height: 60px; margin-top: 12px; }
   .hello img { width: 44px; height: 44px; margin-bottom: 4px; border-radius: 12px; }
@@ -366,9 +379,12 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .menu .sheet { margin-top: 0; }
   .hud { position: static; padding: 8px 16px 0; }
   .hud img { width: 32px; height: 32px; }
-  .modes small, .modes input:checked + span i { display: none; }
-  .modes span { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
-  .modes b { margin: 0; font-size: 1.1875rem; white-space: nowrap; }
+  .modes small, .modes i, .modes .art, .modes input:checked + span i, .foe p { display: none; }
+  .modes span { display: grid; place-items: center; min-height: 48px; padding: 8px; }
+  .modes b { margin: 0; font-size: 1.125rem; }
+  .foe { margin-bottom: 4px; }
+  .menu:has(.tabs:not([hidden])) [data-s="home"] .sheet { padding-block: 4px 8px; }
+  .foe h2 { font-size: 1.375rem; }
   .menu [data-s="home"] .go { min-height: 52px; margin-top: 8px; }
   .tabs { padding: 0 8px var(--bottom); }
   .tabs button { min-height: 50px; }
