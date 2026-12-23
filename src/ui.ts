@@ -1,3 +1,5 @@
+import derbyArt from "./assets/mode-derby.webp";
+import realArt from "./assets/mode-real.webp";
 import { barrel, type Outcome, type SwingResult } from "./sim/contact";
 import { isStrike, type Duel, type Player } from "./sim/duel";
 import type { GameResult } from "./sim/game";
@@ -147,9 +149,9 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     </section>
     <section class="end" data-id="pass" hidden>
       <div class="vs" data-id="passVs"><p><span></span></p><strong></strong><p><span></span></p></div>
-      <div class="levels two" data-id="rule" role="radiogroup" aria-label="대결 방식" hidden>
-        <label><input type="radio" name="rule" value="derby" /><span>홈런 더비</span></label>
-        <label><input type="radio" name="rule" value="real" /><span>실전 야구</span></label>
+      <div class="modes pair" data-id="rule" role="radiogroup" aria-label="대결 방식" hidden>
+        <label><input type="radio" name="rule" value="derby" /><span><img src="${derbyArt}" alt="" /><b>홈런 더비</b></span></label>
+        <label><input type="radio" name="rule" value="real" /><span><img src="${realArt}" alt="" /><b>실전 야구</b></span></label>
       </div>
       <h2 data-id="passName"></h2>
       <p class="note" data-id="passNote"></p>
@@ -473,6 +475,13 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("endBest").textContent = label;
       const li = $("list").firstElementChild;
       if (li) li.textContent = li.textContent!.slice(names[1].length + 2);
+    },
+    /** 투수 모드의 결과. 0번이 던진 사람 */
+    endSave(s: Real) {
+      this.endReal(s, 0, true);
+      const n = (call: RealTurn["call"]) => s.turns.filter((t) => t.call === call).length;
+      $("endHr").textContent = s.winner === 0 ? "세이브 성공" : "세이브 실패";
+      $("list").firstElementChild!.textContent = `공 ${s.turns.length}개, 삼진 ${n("strikeout")}, 맞은 안타 ${n("hit")}, 볼넷 ${n("walk")}`;
     },
     /** 대결 전후의 안내판. title이 없으면 치운다 */
     pass(title: string, note = "", button = "", go = () => {}) {

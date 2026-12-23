@@ -6,6 +6,7 @@ import { ICON } from "./icons";
 import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
+import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
 import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
@@ -35,13 +36,13 @@ export function keepBest(level: Level, hr: number, best: number): boolean {
 }
 
 type Ninth = { streak: number; best: number };
-/** 혼자 하는 실전의 난이도별 연승 */
-export const ninth = (level: Level): Ninth => load<Partial<Record<Level, Ninth>>>("ninth", {})[level] ?? { streak: 0, best: 0 };
-export function keepNinth(level: Level, won: boolean): Ninth {
-  const old = ninth(level);
+/** 혼자 하는 실전(ninth)과 투수 모드(saves)의 난이도별 연승 */
+export const ninth = (level: Level, key: "ninth" | "saves" = "ninth"): Ninth => load<Partial<Record<Level, Ninth>>>(key, {})[level] ?? { streak: 0, best: 0 };
+export function keepNinth(level: Level, won: boolean, key: "ninth" | "saves" = "ninth"): Ninth {
+  const old = ninth(level, key);
   const streak = won ? old.streak + 1 : 0;
   const now = { streak, best: Math.max(old.best, streak) };
-  save("ninth", { ...load("ninth", {}), [level]: now });
+  save(key, { ...load(key, {}), [level]: now });
   return now;
 }
 
@@ -59,10 +60,11 @@ const DEVICE: Device = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(na
 const installed = matchMedia("(display-mode: standalone)").matches;
 
 /** 첫 화면에서 고르는 경기 */
-type Pick = Mode | "boss";
+type Pick = Mode | "save" | "boss";
 const MODE: Record<Pick, [string, string]> = {
   derby: ["홈런 더비", "공 10개를 담장 너머로 날립니다"],
   real: ["실전 야구", "9회말 공격에서 역전합니다"],
+  save: ["투수 등판", "앞선 9회말, 3아웃까지 막습니다"],
   boss: ["도장깨기", ""],
 };
 
@@ -70,6 +72,8 @@ interface Actions {
   solo(level: Level, mode: Mode): void;
   /** 도장깨기의 n번째 투수 */
   boss(n: number): void;
+  /** 컴퓨터 타자를 상대로 던진다 */
+  save(level: Level): void;
   ranked(run: string, seed: number): void;
   duel(mode: Mode): void;
   /** 설정이 바뀔 때마다 */
@@ -117,7 +121,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
           <button type="button" class="link" data-id="wear"></button>
         </div>
         <div class="modes" role="radiogroup" aria-label="경기 방식">
-          ${tile("derby", derbyArt)}${tile("real", realArt)}${tile("boss", bossArt)}
+          ${tile("derby", derbyArt)}${tile("real", realArt)}${tile("save", saveArt)}${tile("boss", bossArt)}
         </div>
         <div class="levels" data-id="levels" role="radiogroup" aria-label="난이도">
           ${Object.entries(LEVEL).map(([k, name]) => `<label><input type="radio" name="level" value="${k}" /><span>${name}</span></label>`).join("")}
@@ -147,7 +151,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         ${[
           ["하루 첫 경기", PAY.daily], ["한 판 끝까지 치기", PAY.play],
           ["홈런 더비 홈런 하나", `${PAY.homer.easy}~${PAY.homer.hard}`], ["랭킹전 한 판", PAY.ranked],
-          ["실전 야구 승리", `${PAY.win.easy}~${PAY.win.hard}`], ["도장깨기 투수 첫 승", PAY.boss], ["친구와 겨뤄 승리", PAY.duel],
+          ["실전 야구 승리나 세이브", `${PAY.win.easy}~${PAY.win.hard}`], ["도장깨기 투수 첫 승", PAY.boss], ["친구와 겨뤄 승리", PAY.duel],
         ].map(([t, n]) => `<li>${t}<b><i class="coin"></i>${n}</b></li>`).join("")}
       </ul>
       <p class="note">어려울수록 더 많이 받습니다. 코인과 배트는 이 폰에만 저장됩니다</p>
@@ -228,7 +232,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const nick = box.querySelector<HTMLInputElement>("#nick")!;
   let latest: api.Board | null = null;
   const saved = load<Pick>("mode", "derby");
-  let mode: Pick = saved === "real" || saved === "boss" ? saved : "derby";
+  let mode: Pick = saved && Object.hasOwn(MODE, saved) ? saved : "derby";
   let foe = 0; // 고른 투수
   let beaten = -1; // 지금까지 이긴 수
   let level: Level = load<string>("level", "normal") in LEVEL ? load<Level>("level", "normal") : "normal";
@@ -412,7 +416,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   });
 
   /** 도장깨기면 고른 투수가 그 옷을 입고 나온다 */
-  const look = () => on.look(mode === "boss" ? "real" : mode, mode === "boss" ? foe : -1);
+  const look = () => on.look(mode === "boss" ? "real" : mode, mode === "boss" ? foe : mode === "save" ? load("uniform", -1) : -1);
   const choose = (m: Pick) => {
     mode = m;
     save("mode", m);
@@ -467,12 +471,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
     // 메뉴는 어느 방식이든 같은 자리에 둔다. 실전 랭킹전이 열리면 이 표시만 뗀다
     $("tag").textContent = real ? "준비 중" : "";
     $("rank").classList.toggle("off", real);
-    const n = ninth(level);
+    const n = ninth(level, mode === "save" ? "saves" : "ninth");
+    const won = mode === "save" ? "연속 세이브" : "연승";
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
     $("mine").textContent = latest?.me ? `이번 주 랭킹 ${latest.me.rank}위` : load("google", false) ? "이번 주 기록 없음" : "로그인 안 함";
-    const [big, small] = boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real
-      ? n.streak ? [`${n.streak}연승`, "이어 가는 중"] : n.best ? [`${n.best}연승`, "내 최고"] : ["", ""]
+    const [big, small] = boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
+      ? n.streak ? [`${n.streak}${won}`, "이어 가는 중"] : n.best ? [`${n.best}${won}`, "내 최고"] : ["", ""]
       : top ? [`${top.best.toFixed(1)}m`, `홈런 ${top.hr}개`] : ["", ""];
     $("top").hidden = !big || !$("wear").hidden;
     $("top").firstElementChild!.textContent = big;
@@ -603,11 +608,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
   $("start").addEventListener("click", () => {
     box.hidden = true;
     if (mode === "boss") on.boss(foe);
+    else if (mode === "save") on.save(level);
     else on.solo(level, mode);
   });
   $("duel").addEventListener("click", () => {
     box.hidden = true;
-    on.duel(mode === "boss" ? "real" : mode);
+    on.duel(mode === "derby" ? "derby" : "real");
   });
   box.querySelector("form")!.addEventListener("submit", async (e) => {
     e.preventDefault();

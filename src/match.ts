@@ -1,10 +1,11 @@
-import { CONFIG, isBat, type BatKind, type Config } from "./config";
+import { CONFIG, isBat, type BatKind, type Config, type Level } from "./config";
 import { nameProblem } from "./name";
 import type { SwingInput } from "./sim/contact";
 import { playDuel, throwDuel, type Duel, type PitchInput, type Player, type Turn } from "./sim/duel";
 import { SPOTS } from "./sim/field";
 import { rulesOf } from "./sim/game";
 import { realStart, stepReal, type Real } from "./sim/inning";
+import { botSwing, saveStart, stepSave } from "./sim/save";
 
 /** 서로 주고받는 말. 늘 아는 것을 통째로 보내므로, 몇 개를 놓치거나 새로고침해도 다음 말 하나로 이어진다 */
 export interface Say {
@@ -138,3 +139,21 @@ export function createMatch(me: { id: string; role: Player; name: string; bat: B
   };
 }
 export type Match = ReturnType<typeof createMatch>;
+
+/** 투수 모드의 상대. 던지면 곧바로 답하는 컴퓨터 타자라서, 화면은 친구가 칠 때와 똑같이 움직인다 */
+export function createBot(seed: number, level: Level): Match {
+  let s = saveStart(level);
+  let log: Turn[] = [];
+  let mine = 0;
+  return {
+    ...createMatch({ id: "me", role: 0, name: "나", bat: "standard", mode: "real" }),
+    peer: { name: "상대", bat: "standard" },
+    side: () => 0,
+    get log(): readonly Turn[] { return log; },
+    play: (turns) => (s = turns.length ? stepSave(s, turns.at(-1)!, CONFIG) : s),
+    throw: (pitch) => void (log = [...log, { pitch, swing: botSwing(seed, s, throwDuel(pitch, CONFIG), level, CONFIG, seed % 9) }]),
+    seen: (n) => log.length > n,
+    pass: (n) => void (mine = n),
+    passed: (n) => [mine >= n, true] as const,
+  };
+}

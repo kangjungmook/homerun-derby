@@ -15,9 +15,9 @@ import { mixSwing, newSwing, swingAt } from "./swing";
 const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
 const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
 const HOME_FOV = 46;
-/** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, rank 전광판, bat 배트 꽂이 */
+/** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, save 마운드에서 본 타자, rank 전광판, bat 배트 꽂이 */
 type Lch = [number, number, number];
-export type Backdrop = "derby" | "real" | "rank" | "bat";
+export type Backdrop = "derby" | "real" | "save" | "rank" | "bat";
 export type View = "batter" | "pitcher" | "enter" | "versus" | Backdrop;
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
@@ -29,6 +29,7 @@ const VIEWS = {
   versus: { pos: new THREE.Vector3(0, 0.8, 7.2), look: new THREE.Vector3(0, 0.36, 0), fov: 30, near: 0.05 },
   derby: { pos: new THREE.Vector3(1.75, 0.55, 2.3), look: new THREE.Vector3(-0.95, 0.55, -0.2), fov: 46, near: 0.05 },
   real: { pos: new THREE.Vector3(1.6, 1, -15.2), look: new THREE.Vector3(0.5, 0.74, -19.6), fov: 27, near: 0.05 },
+  save: { pos: new THREE.Vector3(1.75, 1.55, -23.4), look: new THREE.Vector3(-0.35, 0.72, -17), fov: 32, near: 0.05 },
   rank: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 7, -164), fov: 30, near: 0.5 },
   bat: { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, near: 0.05 },
 };
@@ -240,7 +241,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       heldBat.quaternion.setFromUnitVectors(UP, dir.set(...f.dir).normalize());
       return;
     }
-    catcher.group.visible = view === "pitcher" || view === "enter" || (following && camera.position.y > 2.4);
+    catcher.group.visible = view === "pitcher" || view === "save" || view === "enter" || (following && camera.position.y > 2.4);
     batter.group.visible = catcher.group.visible || view === "derby";
     if (!batter.group.visible) return;
     heldBat.visible = !ran; // 달릴 때는 배트를 놓는다
@@ -313,7 +314,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       }`,
   }));
   lens.frustumCulled = false;
-  const KEY = { derby: [5, 5, 0.6], real: [4, 4.5, 4.5], versus: [2.5, 4.5, 6] } as const; // 선수를 옆에서 비추는 조명탑
+  const KEY = { derby: [5, 5, 0.6], real: [4, 4.5, 4.5], versus: [2.5, 4.5, 6], save: [4, 4.5, -5] } as const; // 선수를 옆에서 비추는 조명탑
   const drawPortrait = (who: THREE.Object3D[], key: readonly [number, number, number]) => {
     const { width: w, height: h } = renderer.domElement;
     const [sw, sh] = [Math.ceil(w / 4), Math.ceil(h / 4)];
@@ -740,6 +741,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       fx.tick(time, camera, renderer.domElement.height);
       if (view === "derby") drawPortrait([batter.group], KEY.derby);
       else if (view === "real") drawPortrait([pitcher.group], KEY.real);
+      else if (view === "save") drawPortrait([pitcher.group], KEY.save);
       else if (view === "versus") drawPortrait([pitcher.group, batter.group], KEY.versus);
       else renderer.render(scene, camera);
       drawPips(dt);

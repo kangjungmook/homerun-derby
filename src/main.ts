@@ -13,7 +13,7 @@ import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/c
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
 import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
-import { duelBat, createMatch, type Match, type Mode } from "./match";
+import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
 import { REVIVE_MS, createMenu, keepBest, keepNinth, ninth, record } from "./menu";
 import { invite, isRoom, newRoom, openRoom, type Room } from "./net";
 import { load, save, settings } from "./store";
@@ -26,6 +26,7 @@ import { fenceAt } from "./sim/flight";
 import { chase, type Play } from "./sim/field";
 import { BOSSES, GOAL, progress, stepBoss } from "./sim/boss";
 import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type RealTurn } from "./sim/inning";
+import { slugger } from "./sim/save";
 
 const params = new URLSearchParams(location.search);
 const cfg = structuredClone(CONFIG);
@@ -93,6 +94,7 @@ let game = 0; // 늦게 온 서버 응답이 다음 판의 화면을 바꾸지 �
 let turns: Turn[] = [];
 let duel: Duel | Real = playDuel([], cfg); // 혼자 하는 실전도 여기에 담는다
 let match: Match | null = null;
+let saving: Level | null = null; // 컴퓨터 타자를 막는 투수 모드면 그 난이도. match에 친구 대신 컴퓨터가 있다
 let room: Room | null = null;
 let heard = 0; // 상대의 말을 마지막으로 들은 시각 (ms)
 let wired = false;
@@ -136,7 +138,7 @@ const lastPlay = () => (real ? (duel.turns.at(-1) as RealTurn | undefined) : und
 const minor = () => real && !lastPlay()?.play && duel.pitcher !== null;
 
 /** 1회초, 1회말, 연장. 혼자 하면 9회말 */
-const inningName = (s: Real) => (!isDuel ? "9회말" : `${s.extra ? "연장 " : ""}${(s.half >> 1) + 1}회${s.half % 2 ? "말" : "초"}`);
+const inningName = (s: Real) => (!isDuel || saving ? "9회말" : `${s.extra ? "연장 " : ""}${(s.half >> 1) + 1}회${s.half % 2 ? "말" : "초"}`);
 
 function showScore(n: number) {
   if (real) {
@@ -173,6 +175,7 @@ const menu = createMenu(root, {
     newGame();
   },
   boss: challengeBoss,
+  save: startSave,
   ranked(id, s) {
     real = false;
     setLevel("normal", duelBat(bat())); // 금속 배트는 랭킹전에서 못 쓴다. 고른 배트는 그대로 둔다
@@ -265,6 +268,46 @@ async function report(id: string, sent: (SwingInput | null)[]) {
   }
 }
 
+/** 투수 모드: 앞선 9회말을 막는다 */
+function startSave(l: Level) {
+  game++;
+  setLevel("normal", "standard");
+  saving = l;
+  isDuel = real = true;
+  watched = false;
+  run = null;
+  audio.unlock();
+  seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  match = createBot(seed, l);
+  playing = 0;
+  entered = -1;
+  cancels = 0;
+  turns = [];
+  results = [];
+  inputs = [];
+  duel = match.play([]);
+  scene.wear(load("uniform", -1), -1); // 도장깨기에서 얻은 옷을 입고 던진다
+  ui.mode("real");
+  ui.names("나", "상대");
+  nextTurn();
+}
+function endSave() {
+  const l = saving!;
+  phase = "done";
+  scene.setRunners([false, false, false]);
+  scene.follow(false);
+  scene.hideBall();
+  const won = duel.winner === 0;
+  setCheer(won ? 0.6 : 0);
+  const { streak, best } = adjusted() ? ninth(l, "saves") : keepNinth(l, won, "saves");
+  ui.endSave(inning());
+  if (!adjusted()) pay([won ? ["세이브", PAY.win[l]] : ["끝까지 던지기", PAY.play]]);
+  ui.after(
+    won ? (streak > 1 ? `${streak}경기 연속 세이브` : "") : best ? `이 난이도 최고 ${best}경기 연속 세이브` : "같은 공만 던지면 맞습니다. 구종과 코스를 섞어 보세요",
+    [won ? "다음 경기" : "다시 하기", () => startSave(l)], ["메뉴로", () => toMenu()],
+  );
+}
+
 /** 도장깨기: n번째 투수와 붙는다 */
 function challengeBoss(n: number) {
   foeAt = n;
@@ -355,6 +398,7 @@ function enter(code: string, role: Player, mode: Mode, ask = false) {
   // 새로고침해도 같은 사람으로 돌아온다
   const id = history.state?.id ?? newRoom();
   history.replaceState({ id, role }, "", url);
+  saving = null;
   match = createMatch({ id, role, name: load("name", "") || "친구", bat: bat(), mode });
   phase = "pass";
   ui.mode(real ? "real" : "duel");
@@ -435,8 +479,8 @@ function leave() {
     room.send(match.say(true));
     room.close();
   }
-  if (match) history.replaceState(null, "", location.pathname);
-  match = room = null;
+  if (match && !saving) history.replaceState(null, "", location.pathname);
+  match = room = saving = null;
   wired = false;
 }
 
@@ -524,7 +568,7 @@ function cancel() {
 /** 결과를 다 봤다는 버튼 */
 function goOn() {
   if (!offered) return;
-  if (!isDuel) {
+  if (!isDuel || saving) {
     offered = false; // 같은 판이 두 번 끝나지 않게 한다
     return next(performance.now());
   }
@@ -535,7 +579,7 @@ function goOn() {
 /** 손으로 눌러야 다음으로 넘어간다. 대결은 둘 다 눌러야 한다 */
 function offer(now: number) {
   if (minor()) {
-    if (!isDuel) return next(now);
+    if (!isDuel || saving) return next(now);
     if (!offered) {
       offered = true;
       goOn();
@@ -547,7 +591,7 @@ function offer(now: number) {
   ui.hint(false);
   const last = isDuel || real ? duel.pitcher === null : results.length >= cfg.pitch.count;
   const text = last ? "결과 보기" : real ? "다음 타자" : "다음 공";
-  if (!isDuel) return ui.next(text);
+  if (!isDuel || saving) return ui.next(text);
   const [mine, theirs] = match!.passed(turns.length);
   if (mine && theirs) return next(now);
   ui.next(mine ? "친구를 기다리는 중" : text, mine ? "친구도 눌러야 넘어갑니다" : theirs ? "친구가 기다리고 있습니다" : "", mine);
@@ -577,7 +621,7 @@ function meet(now: number): boolean {
 
 /** 대결 중 한 줄 안내 */
 function netLine(now: number) {
-  const away = phase !== "pass" && (!wired || now - heard > 10_000);
+  const away = !saving && phase !== "pass" && (!wired || now - heard > 10_000);
   ui.net(
     phase === "done" || phase === "pass" ? "" :
     away ? "연결이 끊겼습니다. 다시 잇는 중입니다" :
@@ -633,7 +677,7 @@ function shoot(p = current!) {
 }
 
 /** 혼자 하는 9회말은 아무 타순에서나 시작한다 */
-const order = () => lineup(inning(), isDuel ? 0 : seed % 9);
+const order = () => lineup(inning(), isDuel && !saving ? 0 : seed % 9);
 
 /** 이 사람이 처음 타석에 들어설 때만 조작을 알려 준다 */
 const guide = () => ui.hint(duel.turns.every((t) => t.pitcher === (isDuel ? match!.side() : 1)));
@@ -647,6 +691,7 @@ function stepIn(now: number): boolean {
   const s = inning();
   const { batter } = order();
   scene.enter(batter, !watched);
+  if (saving) notice = { text: `${batter + 1}번 타자${slugger(batter) ? ". 큰 것을 조심하세요" : ""}`, until: now + 3500 };
   if (watched) return false;
   phase = "enter";
   t0 = now;
@@ -684,6 +729,7 @@ function windup(now: number) {
 function next(now: number) {
   if (isDuel) {
     if (duel.pitcher !== null) return nextTurn();
+    if (saving) return endSave();
     endDuel();
     return pay([duel.winner === match!.side() ? ["승리", PAY.duel] : ["끝까지 치기", PAY.play]]);
   }
