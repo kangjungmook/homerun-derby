@@ -1,0 +1,85 @@
+import type { Config } from "../config";
+import { step, type Ball } from "./flight";
+import { RPM, rng, type Vec } from "./math";
+
+export type PitchType = keyof Config["pitch"]["types"];
+
+export interface Pitch {
+  type: PitchType;
+  kmh: number;
+  /** 매 스텝의 위치 (x, y, z 연속) */
+  path: number[];
+  /** 공이 홈플레이트 면(z = 0)을 지나는 시각과 위치 */
+  plateSec: number;
+  plateX: number;
+  plateY: number;
+  plateSpeed: number; // m/s
+}
+
+function fly(v: Vec, w: Vec, c: Config, extraSteps: number) {
+  const b: Ball = { p: [0, c.pitch.releaseHeight, -c.pitch.distance], v: [...v], w };
+  const path: number[] = [...b.p];
+  const dt = c.physics.dt;
+  let plate: Omit<Pitch, "type" | "kmh" | "path"> | null = null;
+  let after = 0;
+  for (let i = 0; i < 1200 && after <= extraSteps; i++) {
+    const [x0, y0, z0] = b.p;
+    step(b, c.physics);
+    path.push(...b.p);
+    if (plate) after++;
+    else if (b.p[2] >= 0) {
+      const f = -z0 / (b.p[2] - z0);
+      plate = {
+        plateSec: (i + f) * dt,
+        plateX: x0 + (b.p[0] - x0) * f,
+        plateY: y0 + (b.p[1] - y0) * f,
+        plateSpeed: Math.sqrt(b.v[0] * b.v[0] + b.v[1] * b.v[1] + b.v[2] * b.v[2]),
+      };
+    }
+  }
+  if (!plate) throw new Error("투구가 홈플레이트에 도달하지 못함: config.pitch 확인");
+  return { path, ...plate };
+}
+
+export function throwPitch(type: PitchType, kmh: number, tx: number, ty: number, c: Config): Pitch {
+  const t = c.pitch.types[type];
+  const w = t.axis.map((a) => a * t.rpm * RPM) as Vec;
+  const speed = kmh / 3.6;
+  // 휘는 양까지 감안해 목표점에 꽂히도록 조준을 반복 보정한다.
+  let ax = tx;
+  let ay = ty;
+  let v: Vec = [0, 0, speed];
+  for (let i = 0; i < 8; i++) {
+    const dy = ay - c.pitch.releaseHeight;
+    const d = Math.sqrt(ax * ax + dy * dy + c.pitch.distance * c.pitch.distance);
+    v = [(speed * ax) / d, (speed * dy) / d, (speed * c.pitch.distance) / d];
+    const r = fly(v, w, c, 0);
+    ax += tx - r.plateX;
+    ay += ty - r.plateY;
+  }
+  return { type, kmh, ...fly(v, w, c, 60) };
+}
+
+export function makePitches(seed: number, c: Config): Pitch[] {
+  const rand = rng(seed);
+  const P = c.pitch;
+  const warm = P.warmupKmh.length;
+  // 네 구종이 반드시 섞이도록 주머니에서 뽑는다.
+  const bag: PitchType[] = ["fastball", "fastball", "curve", "slider", "changeup", "curve", "slider"];
+  for (let i = bag.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [bag[i], bag[j]] = [bag[j], bag[i]];
+  }
+  return Array.from({ length: P.count }, (_, i) => {
+    const warmup = i < warm;
+    const type = warmup ? "fastball" : bag[(i - warm) % bag.length];
+    const ramp = (i - warm) / Math.max(1, P.count - warm - 1);
+    const base = warmup ? P.warmupKmh[i] : P.startKmh + (P.endKmh - P.startKmh) * ramp;
+    const kmh = base * P.types[type].speed + (rand() - 0.5) * 3;
+    const spread = warmup ? 0.5 : 1;
+    const mid = (P.targetLow + P.targetHigh) / 2;
+    const tx = (rand() * 2 - 1) * P.targetHalfWidth * spread;
+    const ty = mid + (rand() - 0.5) * (P.targetHigh - P.targetLow) * spread;
+    return throwPitch(type, kmh, tx, ty, c);
+  });
+}

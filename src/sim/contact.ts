@@ -1,0 +1,82 @@
+import type { Config } from "../config";
+import { flyHit, type Ball, type HitFlight } from "./flight";
+import { cos, DEG, RPM, sin } from "./math";
+import type { Pitch } from "./pitch";
+
+/** 서버로 보낼 입력. 전부 정수라 직렬화해도 값이 변하지 않는다. */
+export interface SwingInput {
+  t: number; // 투구 시작부터 손을 뗀 순간까지, 0.1ms 단위
+  x: number; // 조준점, mm
+  y: number;
+}
+
+export type Outcome = "take" | "whiff" | "foul" | "grounder" | "liner" | "fly" | "homerun";
+
+export interface SwingResult {
+  outcome: Outcome;
+  timingMs: number | null; // 음수면 빠름
+  missX: number | null; // m, 공 - 배트 중심
+  missY: number | null;
+  solid: boolean;
+  exitKmh: number;
+  launchDeg: number;
+  sprayDeg: number; // 음수면 좌측(당겨침)
+  backspin: number; // rpm
+  distance: number; // m
+  flight: HitFlight | null;
+}
+
+export function launch(
+  kmh: number, launchDeg: number, sprayDeg: number, backspin: number, sidespin: number,
+  p: Ball["p"],
+): Ball {
+  const s = kmh / 3.6;
+  const cl = cos(launchDeg * DEG);
+  const sx = sin(sprayDeg * DEG);
+  const cx = cos(sprayDeg * DEG);
+  return {
+    p: [...p],
+    v: [s * cl * sx, s * sin(launchDeg * DEG), -s * cl * cx],
+    w: [backspin * RPM * cx, sidespin * RPM, backspin * RPM * sx],
+  };
+}
+
+export function resolveSwing(pitch: Pitch, input: SwingInput | null, c: Config): SwingResult {
+  const none: SwingResult = {
+    outcome: "take", timingMs: null, missX: null, missY: null, solid: false,
+    exitKmh: 0, launchDeg: 0, sprayDeg: 0, backspin: 0, distance: 0, flight: null,
+  };
+  if (!input) return none;
+  const S = c.swing;
+  const timingMs = input.t / 10 + S.delayMs - pitch.plateSec * 1000;
+  const missX = pitch.plateX - input.x / 1000;
+  const missY = pitch.plateY - input.y / 1000;
+  const nt = timingMs / S.whiffMs;
+  const nx = missX / S.whiffWidth;
+  const ny = missY / S.whiffHeight;
+  const seen = { ...none, timingMs, missX, missY };
+  if (nt * nt > 1 || nx * nx + ny * ny > 1) return { ...seen, outcome: "whiff" };
+
+  const quality =
+    (1 - S.lossHeight * ny * ny) * (1 - S.lossWidth * nx * nx) * (1 - S.lossTiming * nt * nt);
+  const exitKmh =
+    quality * (S.restitution * pitch.plateSpeed * 3.6 + (1 + S.restitution) * S.batKmh);
+  const launchDeg = S.baseLaunchDeg + S.launchDegPerMiss * ny;
+  const sprayDeg = timingMs * S.sprayDegPerMs;
+  const spin = S.baseBackspin + S.backspinPerMiss * ny;
+  const backspin = Math.max(-S.maxBackspin, Math.min(S.maxBackspin, spin));
+  const sidespin = (-sprayDeg / 45) * S.sideSpin;
+
+  const flight = flyHit(
+    launch(exitKmh, launchDeg, sprayDeg, backspin, sidespin, [pitch.plateX, pitch.plateY, 0]), c,
+  );
+  const outcome: Outcome = flight.homeRun ? "homerun"
+    : !flight.fair ? "foul"
+    : launchDeg < 8 ? "grounder"
+    : launchDeg < 21 ? "liner"
+    : "fly";
+  return {
+    ...seen, outcome, solid: quality >= S.solid && outcome !== "foul",
+    exitKmh, launchDeg, sprayDeg, backspin, distance: flight.distance, flight,
+  };
+}

@@ -1,0 +1,77 @@
+// 물리·조작 수치는 전부 여기. 단위는 이름이나 주석에 적는다.
+// 좌표계: 홈플레이트가 원점, +x 1루 쪽, +y 위, -z 외야.
+export const CONFIG = {
+  physics: {
+    dt: 1 / 240, // s, 고정
+    gravity: 9.80665,
+    airDensity: 1.2, // kg/m^3
+    ballMass: 0.145, // kg
+    ballRadius: 0.0366, // m
+    dragCd: 0.35,
+    // 양력계수 Cl = S / (liftA + liftB * S), S = 회전 표면속도 / 공 속도
+    liftA: 0.4,
+    liftB: 2.32,
+    bounce: 0.42,
+    bounceFriction: 0.72,
+    rollDecel: 4.5, // m/s^2
+    maxFlightSec: 14,
+  },
+  pitch: {
+    count: 10,
+    distance: 18.44, // m
+    releaseHeight: 1.7, // m
+    warmupKmh: [85, 90, 95], // 처음 3구
+    startKmh: 104, // 4구째 직구 기준
+    endKmh: 128, // 마지막 구 직구 기준
+    targetHalfWidth: 0.2, // m
+    targetLow: 0.64,
+    targetHigh: 0.98,
+    // rpm: 총 회전수. axis: 타자 쪽(+z)으로 오는 공의 회전축
+    types: {
+      fastball: { speed: 1, rpm: 2100, axis: [-1, 0, 0] },
+      curve: { speed: 0.82, rpm: 2500, axis: [0.9, 0.44, 0] },
+      slider: { speed: 0.91, rpm: 2300, axis: [0.1, 0.99, 0] },
+      changeup: { speed: 0.85, rpm: 1500, axis: [-0.6, -0.8, 0] },
+    },
+  },
+  swing: {
+    delayMs: 80, // 손을 뗀 뒤 배트가 공에 닿기까지
+    whiffMs: 75, // 이보다 어긋나면 헛스윙
+    whiffHeight: 0.11, // m, 상하 허용 (실제 약 0.07 + 폰 조작 보정)
+    whiffWidth: 0.28, // m, 좌우 허용
+    batKmh: 134,
+    restitution: 0.2, // 타구속도 = e*투구속도 + (1+e)*배트속도
+    sprayDegPerMs: 1.0, // 45도를 넘으면 파울 방향
+    baseLaunchDeg: 18, // 정중앙에 맞았을 때
+    launchDegPerMiss: 62, // 상하 허용치만큼 빗맞았을 때 더해지는 각
+    baseBackspin: 1500, // rpm
+    backspinPerMiss: 5000,
+    maxBackspin: 4200,
+    sideSpin: 800, // rpm, 45도 방향에서의 휘는 회전
+    // 정확도 손실(0~1), 각 허용치 끝에서의 값
+    lossHeight: 0.62,
+    lossWidth: 0.4,
+    lossTiming: 0.45,
+    solid: 0.93, // 이 이상이면 정타
+  },
+  park: {
+    fenceLine: 100, // m, 좌우 폴
+    fenceCenter: 122,
+    fenceHeight: 3,
+  },
+  input: {
+    aimGain: 1.25, // 손가락 이동 대비 조준점 이동 배율
+    aimStart: [0, 0.8], // m
+    aimX: [-0.45, 0.45],
+    aimY: [0.35, 1.35],
+    latencyMs: 0, // 화면·터치 지연 보정. 늦게 판정되면 올린다
+  },
+  flow: {
+    windupMs: 1000,
+    hitStopMs: 70,
+    resultMs: 1300, // 낙구 후 다음 공까지
+    whiffMs: 900,
+    maxFollowMs: 7000,
+  },
+};
+export type Config = typeof CONFIG;
