@@ -1,6 +1,6 @@
 import * as api from "./api";
 import { BATS, CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
-import { googleButton, inApp } from "./google";
+import { closePrompt, googleButton, inApp } from "./google";
 import { ICON } from "./icons";
 import type { Mode } from "./match";
 import { nameProblem } from "./name";
@@ -163,7 +163,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
     const slot = document.createElement("div");
     el.replaceChildren(slot, note("다른 폰에서도 내 닉네임과 랭킹 기록을 이어 씁니다. 이메일과 이름은 저장하지 않습니다"), say);
-    googleButton(slot, (c) => void login(c, s, say)).catch(() => (say.textContent = "구글 로그인을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요"));
+    googleButton(slot, (c) => void login(c, s, say), () => s === "login" && slot.isConnected && slot.offsetParent !== null).catch(() => (say.textContent = "구글 로그인을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요"));
   }
   async function login(credential: string, s: Screen, say: HTMLElement) {
     say.textContent = "로그인하는 중";
@@ -195,6 +195,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.scrollTop = 0;
     on.look(s === "rank" ? "rank" : mode);
     if (s === "home" || s === "settings") home();
+    if (s !== "login") closePrompt();
     if (s !== "name") pending = "";
     account(s);
     if (s === "rank") {
