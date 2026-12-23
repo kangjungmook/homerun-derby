@@ -101,8 +101,8 @@ export const CONFIG = {
     resultMs: 500, // 낙구 후 다음으로 넘어가는 버튼이 나올 때까지
     whiffMs: 450,
     maxFollowMs: 7000,
-    // 공이 올 곳을 타자에게 알리는 때. 투수 손에서 홈까지를 0~1로 본 값이고, 음수면 던지기 전부터 보인다
-    cueAt: { easy: -1, normal: 0.1, hard: 0.35, duel: 0.35 },
+    // 타자를 돕는 표시. spot: 공이 올 곳과 손을 뗄 때, when: 손을 뗄 때만, none: 공만 보고 친다
+    cue: { easy: "spot", normal: "when", hard: "none", duel: "none" },
   },
 };
 export type Config = typeof CONFIG;

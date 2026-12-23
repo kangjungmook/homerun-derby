@@ -217,6 +217,7 @@ function newGame(id: string | null = null, given?: number) {
   results = [];
   streak = 0;
   ui.mode("alone");
+  ui.howTo(cfg.flow.cue[level]);
   scene.setAlone("batter");
   windup(performance.now() + 700); // 타석에 들어설 틈
 }
@@ -360,6 +361,7 @@ function nextTurn() {
   route = "";
   if (!watched) {
     phase = "stand";
+    ui.howTo(cfg.flow.cue.duel);
     ui.hint(duel.turns.every((t) => t.pitcher === m.side())); // 처음 타석에 들어설 때만
   }
   else if (m.thrown || m.log.length > turns.length) waitSeen();
@@ -606,12 +608,11 @@ function update(now: number, gap: number) {
   pace = 1;
   const ms = now - t0;
   scene.setAim(aim.x, aim.y, !swing && !watched && ["idle", "stand", "windup", "pitch", "aim"].includes(phase));
-  // 치는 사람에게 공이 올 곳과 손을 뗄 때를 알린다
-  const cueAt = cfg.flow.cueAt[isDuel ? "duel" : level];
+  const cue = cfg.flow.cue[isDuel ? "duel" : level];
   const plateMs = (current?.plateSec ?? 0) * 1000;
-  const cued = !watched && !swing && current !== null &&
-    ((phase === "windup" && cueAt < 0) || (phase === "pitch" && ms >= plateMs * cueAt && ms < plateMs));
-  scene.setCue(cued ? [current!.plateX, current!.plateY] : null, phase === "pitch" ? plateMs - cfg.swing.delayMs - ms : null);
+  const cued = !watched && !swing && current !== null && (phase === "windup" || (phase === "pitch" && ms < plateMs));
+  scene.setCue(cued && cue === "spot" ? [current!.plateX, current!.plateY] : null,
+    cued && cue !== "none" && phase === "pitch" ? plateMs - cfg.swing.delayMs - ms : null);
   const windupMs = cfg.flow.windupMs + (isDuel ? cfg.flow.duelReadyMs : 0);
   scene.setLamp(phase === "windup" && ms > windupMs - 450);
   if (isDuel) {

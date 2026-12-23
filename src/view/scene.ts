@@ -330,15 +330,14 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       route.visible = path !== null;
       if (path) routePts = Array.from({ length: Math.min(DOTS, Math.floor(end / 4) + 1) }, (_, i) => path.slice(i * 12, i * 12 + 3)).flat();
     },
-    /** 공이 올 자리. left: 손을 뗄 때까지 남은 ms, null이면 자리만 보인다. at이 null이면 모두 숨긴다 */
+    /** at: 공이 올 자리, left: 손을 뗄 때까지 남은 ms. null이면 그 표시를 숨긴다. 자리를 안 보이면 원은 조준점을 따라간다 */
     setCue(at: [number, number] | null, left: number | null = null) {
       spot.visible = at !== null;
-      closing.visible = at !== null && left !== null;
+      closing.visible = left !== null;
       const on = at !== null && Math.hypot(aim.position.x - at[0], aim.position.y - at[1]) < 0.04;
       hud.color.copy(on ? hudOn : hudIdle); // 겹치면 초록
-      if (!at) return;
-      spot.position.set(at[0], at[1], 0);
-      closing.position.copy(spot.position);
+      if (at) spot.position.set(at[0], at[1], 0);
+      closing.position.copy(at ? spot.position : aim.position);
       if (left !== null) closing.scale.setScalar(Math.max(0.03, AIM_R + left / 2600));
     },
     setAim(x: number, h: number, visible: boolean) {
