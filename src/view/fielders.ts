@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { BASES, REACT, SPOTS, type Grab, type Play } from "../sim/field";
+import { BASES, ran, REACT, SPOTS, type Grab, type Play } from "../sim/field";
 import { createPerson, fielderPose, mixPose, place, windupPose, type Kit } from "./people";
 
 const NUMBERS = ["3", "4", "6", "5", "7", "8", "9"];
@@ -72,8 +72,9 @@ export function createFielders(scene: THREE.Scene, pitcher: Person, catcher: Per
         // 가만히 있는 동안에는 세 프레임에 한 번만 자세를 새로 잡는다
         if (!m.group.visible || (ms < 0 && (frame + i) % 3)) return;
         const total = r ? Math.hypot(r.x - m.x, r.z - m.z) : 0;
-        const v = r?.ball ? Math.max(m.v, total / Math.max(0.3, r.at - REACT)) : m.v; // 공보다 늦지 않게
-        const s = r ? Math.min(total, Math.max(0, t - REACT) * v) : 0;
+        // 멈춘 데서 점점 빨라진다. 잡을 사람은 공이 올 때 닿을 만큼만 뛴다
+        const pace = r?.ball ? total / ran(m.v, Math.max(0.3, r.at - REACT)) : 1;
+        const s = r ? Math.min(total, ran(m.v, t - REACT) * pace) : 0;
         const k = total ? s / total : 0;
         const [x, z] = r ? [m.x + (r.x - m.x) * k, m.z + (r.z - m.z) * k] : [m.x, m.z];
         const moving = r ? Math.min(1, s / 0.8, (total - s) / 0.8) : 0;

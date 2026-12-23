@@ -57,14 +57,15 @@ button {
 }
 button:focus-visible, input:focus-visible, summary:focus-visible, .modes input:focus-visible + span, .levels input:focus-visible + span,
 .bats input:focus-visible + span, .types input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
+button:active:not(:disabled) { scale: 0.97; }
 button:disabled { opacity: 0.55; cursor: default; }
 button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-spacing: 0; }
-.go { min-height: 68px; margin-top: 16px; padding: 8px 16px; background: var(--clay); color: var(--ink); font: 400 var(--fs-l) / 1.15 var(--head); letter-spacing: -0.03em; }
-.go:active { background: oklch(0.63 0.18 42); }
-.link { width: auto; min-width: 44px; min-height: 44px; padding: 0 4px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 4px; }
-.link:active { color: var(--clay); }
-.link:disabled { opacity: 1; text-decoration: none; }
-.quit { display: block; margin: 8px auto 0; color: var(--muted); font-size: var(--fs-s); }
+/* 눌러야 할 것은 두께가 있고, 누르면 그만큼 들어간다 */
+.go { min-height: 68px; margin-top: 16px; padding: 8px 16px 12px; background: var(--clay); box-shadow: inset 0 -5px oklch(0.56 0.16 40); color: var(--ink); font: 400 var(--fs-l) / 1.15 var(--head); letter-spacing: -0.03em; }
+.go:active:not(:disabled) { padding-block: 11px 9px; box-shadow: inset 0 -2px oklch(0.56 0.16 40); }
+.link { width: auto; min-width: 64px; min-height: 44px; padding: 0 16px; border-radius: 12px; background: var(--tile); font-size: var(--fs-s); }
+.link:disabled { padding: 0; opacity: 1; background: none; font-size: inherit; }
+.quit { display: block; margin: 8px auto 0; background: none; color: var(--muted); font-size: var(--fs-s); }
 
 /* 아래에서 올라오는 어둠. 메뉴, 타구 결과, 끝난 화면이 모두 이 위에 놓인다 */
 .sheet, .call, .end, .picker { padding: 0 var(--side) calc(var(--bottom) + 16px); background: var(--shade); }
@@ -77,11 +78,18 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 }
 
 /* 메인 화면 */
-.menu { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; pointer-events: auto; touch-action: pan-y; }
-.menu section { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
-.menu header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
-.mine { position: absolute; top: calc(var(--top) + 16px); left: var(--side); display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-s); font-weight: 600; text-shadow: 0 1px 6px var(--ink); }
-.mine b { font: 800 1.75rem / 1 var(--num); }
+.menu { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: auto; }
+.menu section { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: none; touch-action: pan-y; scrollbar-width: none; }
+.menu .sheet { margin-top: auto; animation: rise 0.2s ease-out; }
+.menu:has(.tabs:not([hidden])) .sheet { padding-bottom: 16px; }
+.menu header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.back { display: grid; place-items: center; width: 44px; min-height: 44px; margin-left: -8px; }
+/* 위: 나와 내 기록, 설정 */
+.hud { position: absolute; z-index: 1; left: var(--side); right: var(--side); top: calc(var(--top) + 12px); display: flex; align-items: center; gap: 8px; }
+.hud img { border-radius: 12px; }
+.hud p { flex: 1; min-width: 0; font-size: var(--fs-s); line-height: 1.3; text-shadow: 0 1px 2px var(--ink), 0 0 8px var(--ink); }
+.hud b { display: block; font-size: var(--fs-m); }
+.hud button { display: grid; place-items: center; width: 44px; min-height: 44px; background: var(--shade); }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .modes label, .levels label, .bats label, .types label { position: relative; min-width: 0; }
 .modes input, .levels input, .bats input, .types input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -89,27 +97,27 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .modes b { display: block; margin-top: 8px; font: 400 clamp(1.25rem, 5.8vw, 1.5rem) / 1.1 var(--head); letter-spacing: -0.045em; }
 .modes small { display: block; margin-top: 4px; font-size: var(--fs-s); font-weight: 500; line-height: 1.3; }
 .art { width: 60px; height: 60px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.modes i { position: absolute; right: 12px; top: 12px; width: 24px; height: 24px; border: 2px solid var(--muted); border-radius: 50%; }
-.modes i .ic { display: none; width: 16px; height: 16px; stroke-width: 4; }
+.modes i { position: absolute; right: 12px; top: 12px; display: none; width: 24px; height: 24px; border-radius: 50%; background: var(--clay); }
+.modes i .ic { width: 16px; height: 16px; stroke-width: 4; }
 .modes input:checked + span { background: var(--text); color: var(--ink); }
-.modes input:checked + span i { display: grid; place-items: center; border: 0; background: var(--clay); }
-.modes input:checked + span i .ic { display: block; }
-.levels { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
-.levels span { display: grid; place-items: center; min-height: 48px; color: var(--muted); font-weight: 700; background: linear-gradient(var(--clay), var(--clay)) bottom / 0 4px no-repeat; transition: background-size 0.18s ease-out; }
-.levels input:checked + span { color: var(--text); background-size: 100% 4px; }
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 20px; }
-.tabs button { position: relative; min-height: 60px; font-size: var(--fs-s); line-height: 1.5; }
-.tabs button:active { color: var(--clay); }
-.tabs .off { color: var(--muted); }
-.tabs small { position: absolute; left: 50%; top: -14px; translate: -50% 0; padding: 0 8px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 0.75rem; font-weight: 700; line-height: 1.6; white-space: nowrap; }
+.modes input:checked + span i { display: grid; place-items: center; }
+.modes label:active span, .levels label:active span, .types label:active span { scale: 0.97; }
+.levels { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; padding: 4px; border-radius: 16px; background: var(--tile); }
+.levels span { display: grid; place-items: center; min-height: 44px; border-radius: 12px; color: var(--muted); font-weight: 700; }
+.levels input:checked + span, .bats input:checked + span { background: var(--text); color: var(--ink); }
+/* 아래 탭. 지금 있는 곳은 하얗고 위에 주황 줄이 선다 */
+.tabs { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 var(--side) var(--bottom); background: var(--ink); box-shadow: 0 -1px var(--tile); }
+.tabs button { position: relative; min-height: 60px; border-radius: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
+.tabs [aria-current] { color: var(--text); }
+.tabs [aria-current]::before { content: ""; position: absolute; inset: 0 12px auto; height: 3px; background: var(--clay); }
+.tabs small { position: absolute; left: calc(50% + 13px); top: 5px; padding: 0 5px; border-radius: 12px; background: var(--text); color: var(--ink); font-size: 0.6875rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .tabs small:empty { display: none; }
 .soon { font-weight: 700; }
 
 /* 이름 칸은 뒤에 보이는 배트 다섯 자루와 줄이 맞고, 배트를 눌러도 골라진다 */
 .bats { display: grid; grid-template-columns: repeat(5, 1fr); margin-bottom: 16px; }
 .bats input { top: auto; height: calc(100% + 46vh); }
-.bats span { display: grid; place-items: center; min-height: 44px; color: var(--muted); font-size: var(--fs-s); font-weight: 700; white-space: nowrap; background: linear-gradient(var(--clay), var(--clay)) bottom / 0 4px no-repeat; transition: background-size 0.18s ease-out; }
-.bats input:checked + span { color: var(--text); background-size: 100% 4px; }
+.bats span { display: grid; place-items: center; min-height: 44px; color: var(--muted); border-radius: 12px; font-size: var(--fs-s); font-weight: 700; white-space: nowrap; }
 .about { min-height: 2.8em; }
 .gauges { display: block; margin-top: 4px; }
 .gauges div { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 12px; min-height: 28px; font-size: var(--fs-s); }
@@ -118,8 +126,7 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .gauges i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(var(--clay), var(--clay)) left / calc(var(--v) * 100%) 100% no-repeat var(--line); transition: background-size 0.25s ease-out; }
 ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; margin: 16px 0 0; font: 600 var(--fs-m) / 1.4 "Barlow Condensed", var(--body); }
 /* 순위표는 전광판 아래를 다 쓰고, 내 순위와 도전 버튼은 늘 보인다 */
-.menu [data-s="rank"] { height: 100%; }
-[data-s="rank"] .sheet { display: flex; flex-direction: column; max-height: 70%; }
+[data-s="rank"] .sheet { display: flex; flex-direction: column; max-height: 74%; }
 [data-s="rank"] .sheet::before { height: 40px; }
 [data-s="rank"] .sheet > * { flex: none; }
 [data-s="rank"] h2 small { margin-left: 8px; font: 600 var(--fs-s) / 1 var(--body); letter-spacing: 0; color: var(--muted); }
@@ -152,14 +159,19 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .row:last-child { border: 0; }
 .hello { text-align: center; }
 .hello img { display: block; margin: 0 auto 12px; border-radius: 20px; }
-.hello .link { min-width: 160px; margin-top: 8px; }
+.hello .link { width: 100%; max-width: 320px; min-height: 52px; margin-top: 12px; border-radius: 16px; font-size: var(--fs-m); }
 .google { padding-top: 16px; text-align: center; }
 .google .row { text-align: left; }
 .google .go { width: 100%; margin: 0 0 12px; }
 .google > div:first-child:not(.row) { display: grid; justify-items: center; min-height: 44px; color-scheme: light; }
 .row input, .row button { justify-self: end; accent-color: var(--clay); }
 .row input[type="range"] { width: 100%; height: 44px; margin: 0; }
-.row input[type="checkbox"] { width: 24px; height: 24px; margin: 10px; }
+/* 켜고 끄는 스위치 */
+.row input[type="checkbox"] { appearance: none; width: 52px; height: 32px; margin: 0; padding: 4px; border-radius: 16px; background: var(--line); cursor: pointer; transition: background 0.15s; }
+.row input[type="checkbox"]::before { content: ""; display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--text); transition: translate 0.15s; }
+.row input[type="checkbox"]:checked { background: var(--clay); }
+.row input[type="checkbox"]:checked::before { translate: 20px 0; }
+[data-id="install"] { grid-template-columns: 1fr auto; }
 
 /* 대결과 실전의 점수. 혼자 치는 더비는 구장 전광판이 대신한다 */
 .bar {
@@ -228,7 +240,8 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
   100% { opacity: 0; scale: 1; translate: 0 -12px; }
 }
 .calm .word { animation-name: show; }
-@media (prefers-reduced-motion: reduce) { .word { animation-name: show; } .hitter { animation: none; } .levels span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .word { animation-name: show; } .hitter, .menu .sheet { animation: none; } .row input::before { transition: none; } }
+@keyframes rise { from { opacity: 0; } }
 @keyframes show { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .hint { position: absolute; left: 16px; right: 16px; top: 56%; text-align: center; font-weight: 600; text-shadow: 0 1px 2px var(--ink), 0 0 10px var(--ink); }
 
@@ -265,7 +278,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .call.live .far b { font-size: clamp(4.5rem, 24vw, 6.5rem); }
 .call.live > * { text-shadow: 0 1px 3px var(--ink), 0 0 14px var(--ink); }
 .call.live::before { bottom: 0; height: 100%; background: linear-gradient(transparent, oklch(0.18 0.022 262 / 0.7)); z-index: -1; }
-.fold { display: block; margin: 4px auto -8px; font-size: var(--fs-s); }
+.fold { display: block; width: 100%; margin: 8px auto 0; }
 .more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 8px; }
 .more > svg, .more .timing, .more .fine { grid-column: 1 / -1; }
 .miss .more { grid-template-columns: 1fr; }
@@ -298,7 +311,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
 .end .note { margin-top: 8px; font-size: var(--fs-m); }
 .end li.hr { color: var(--clay); font-weight: 700; }
 .end .two { grid-template-columns: 1fr; font-family: var(--body); font-size: var(--fs-s); }
-.end .other { display: block; margin: 8px auto 0; }
+.end .other { display: block; width: 100%; min-height: 52px; margin: 8px auto 0; border-radius: 16px; font-size: var(--fs-m); }
 .end [data-id="endMsg"] { margin-top: 16px; color: var(--text); font-weight: 600; }
 [data-id="passNote"] { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
 
@@ -332,9 +345,9 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .art { width: 44px; height: 44px; }
   .modes span { padding: 8px 12px 12px; }
   .modes b { margin-top: 4px; }
-  .go { min-height: 56px; margin-top: 12px; }
+  .go { min-height: 60px; margin-top: 12px; }
   .hello img { width: 44px; height: 44px; margin-bottom: 4px; border-radius: 12px; }
-  .tabs { margin-top: 16px; }
+  .tabs button { min-height: 54px; }
   .sheet, .call, .end { padding-bottom: calc(var(--bottom) + 8px); }
   .call.hr .far b { font-size: clamp(5rem, 30vw, 8rem); }
   .call.full .more > svg { max-height: 56px; }
@@ -350,12 +363,19 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .menu { padding: 0 env(safe-area-inset-right, 0px) 0 0; background: var(--shade); }
   .sheet, .call.live { background: none; }
   .sheet::before, .end::before, .picker::before, .call::before { display: none; }
-  .menu section { justify-content: flex-start; }
-  .mine { position: static; padding: 12px 16px 0; }
+  .menu .sheet { margin-top: 0; }
+  .hud { position: static; padding: 8px 16px 0; }
+  .hud img { width: 32px; height: 32px; }
+  .modes small, .modes input:checked + span i { display: none; }
+  .modes span { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+  .modes b { margin: 0; font-size: 1.1875rem; white-space: nowrap; }
+  .menu [data-s="home"] .go { min-height: 52px; margin-top: 8px; }
+  .tabs { padding: 0 8px var(--bottom); }
+  .tabs button { min-height: 50px; }
   .sheet { padding-top: 12px; }
   [data-s="rank"] .sheet { max-height: 100%; }
   .bats input { height: 100%; }
-  .art { width: 40px; height: 40px; }
+  .art { width: 32px; height: 32px; }
   .call, .end { max-height: 100%; padding-top: 12px; padding-bottom: calc(var(--bottom) + 8px); overflow-y: auto; touch-action: pan-y; scrollbar-width: none; }
   .end, .picker { top: 0; padding-top: 12px; overflow-y: auto; }
   .picker { pointer-events: auto; }

@@ -3,13 +3,17 @@ import type { SwingResult } from "./contact";
 import { fenceAt } from "./flight";
 import { len } from "./math";
 
-/** 1루수, 2루수, 유격수, 3루수, 좌익수, 중견수, 우익수, 투수, 포수가 서는 자리와 뛰는 빠르기(m/s) */
+/** 1루수, 2루수, 유격수, 3루수, 좌익수, 중견수, 우익수, 투수, 포수가 서는 자리와 다 달렸을 때의 빠르기(m/s) */
 export const SPOTS = [
-  [20, -27, 5.2], [9.5, -41, 5.2], [-10, -41, 5.2], [-20, -27, 5.2], [-31, -76, 6.3], [8, -91, 6.3], [31, -76, 6.3], [0.4, -18.7, 4.3], [0, 1.6, 3.9],
+  [20, -27, 6], [9.5, -41, 6], [-10, -41, 6], [-20, -27, 6], [-31, -76, 7], [8, -91, 7], [31, -76, 7], [0.4, -18.7, 4.6], [0, 1.6, 4.2],
 ] as const;
 /** 1루, 2루, 3루, 홈 */
 export const BASES = [[19.4, -19.4], [0, -38.8], [-19.4, -19.4], [0, 0]] as const;
 export const REACT = 0.42; // s, 타구를 보고 뛰기 시작할 때까지
+const GAIN = 0.4; // s, 속도가 붙는 더딘 정도. 이만큼 뛰면 최고 빠르기의 4분의 3이 된다
+/** 최고 빠르기가 v인 사람이 뛰기 시작한 지 t초 동안 간 거리와, d를 가는 데 걸리는 시간. 멈춘 데서 점점 빨라진다 */
+export const ran = (v: number, t: number) => (t > 0 ? (v * t * t) / (t + GAIN) : 0);
+const takes = (v: number, d: number) => (d + Math.sqrt(d * d + 4 * v * d * GAIN)) / (2 * v);
 const REACH = 0.9; // m, 몸을 던지지 않고 글러브가 닿는 거리
 const STEP = 240;
 
@@ -24,7 +28,7 @@ export function chase(path: number[], men: number, from = 0): Grab | null {
     let who = -1;
     let most = 0;
     for (let k = 0; k < men; k++) {
-      const spare = SPOTS[k][2] * (i / STEP - REACT) + REACH - len(SPOTS[k][0] - x, 0, SPOTS[k][1] - z);
+      const spare = ran(SPOTS[k][2], i / STEP - REACT) + REACH - len(SPOTS[k][0] - x, 0, SPOTS[k][1] - z);
       if (spare >= most) [who, most] = [k, spare];
     }
     if (who >= 0) return { who, sec: i / STEP, x, y, z };
@@ -76,7 +80,7 @@ export function defend(r: SwingResult, on: Bases, outs: number, c: Config): Play
   let grab = chase(f.path, SPOTS.length);
   if (!grab) { // 멈춘 공을 주우러 간다
     const [x, y, z] = f.path.slice(last * 3);
-    const far = SPOTS.map(([sx, sz, v]) => REACT + Math.max(0, len(sx - x, 0, sz - z) - REACH) / v);
+    const far = SPOTS.map(([sx, sz, v]) => REACT + takes(v, Math.max(0, len(sx - x, 0, sz - z) - REACH)));
     const sec = Math.min(...far);
     grab = { who: far.indexOf(sec), sec: Math.max(sec, last / STEP), x, y, z };
   }

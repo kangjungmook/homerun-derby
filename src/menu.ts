@@ -58,7 +58,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
   box.className = "menu";
   box.hidden = true;
-  const head = (title: string, back = `<button class="link" data-go="home">메뉴로</button>`) => `<header><h2>${title}</h2>${back}</header>`;
+  const head = (title: string, back = "") => `<header>${back && `<button type="button" class="back" ${back} aria-label="뒤로">${ICON.back}</button>`}<h2>${title}</h2></header>`;
   const tile = (k: Mode, name: string, sub: string) =>
     `<label><input type="radio" name="mode" value="${k}" /><span>${ICON[k]}<b>${name}</b><small>${sub}</small><i>${ICON.check}</i></span></label>`;
   box.innerHTML = `
@@ -70,7 +70,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
-      <p class="mine" data-id="mine"></p>
+      <div class="hud">
+        <img src="/icon-192.png" alt="" width="40" height="40" />
+        <p><b data-id="whoami"></b><span data-id="mine"></span></p>
+        <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
+      </div>
       <div class="sheet">
         <div class="modes" role="radiogroup" aria-label="경기 방식">
           ${tile("derby", "홈런 더비", "공 10개, 멀리 치기")}${tile("real", "실전 야구", "주자 보내 점수 내기")}
@@ -79,12 +83,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
           ${Object.entries(LEVEL).map(([k, name]) => `<label><input type="radio" name="level" value="${k}" /><span>${name}</span></label>`).join("")}
         </div>
         <button class="go" data-id="start"></button>
-        <nav class="tabs">
-          <button data-go="rank" data-id="rank">${ICON.rank}랭킹전<small data-id="tag"></small></button>
-          <button data-id="duel">${ICON.duel}친구랑</button>
-          <button data-go="bat">${ICON.bat}배트</button>
-          <button data-go="settings">${ICON.settings}설정</button>
-        </nav>
       </div>
     </section>
     <section data-s="bat" hidden><div class="sheet">
@@ -92,7 +90,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
       ${head(`<span data-id="batName"></span>`)}
       <p class="about" data-id="batNote"></p>
       <dl class="gauges" data-id="gauges"></dl>
-      <button class="go" data-go="home">이 배트 쓰기</button>
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
       ${head(`랭킹전 <small data-id="left"></small>`)}
@@ -111,7 +108,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button class="go" data-id="toDerby">홈런 더비 랭킹전 하기</button>
     </div></section>
     <section data-s="name" hidden><div class="sheet">
-      ${head("닉네임", `<button class="link" data-id="nameBack">뒤로</button>`)}
+      ${head("닉네임", `data-id="nameBack"`)}
       <form>
         <label class="note" for="nick">한글, 영문, 숫자 2~8자. 순위표와 전광판에 보이고, 한 번 정하면 바꿀 수 없습니다</label>
         <input id="nick" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
@@ -121,22 +118,30 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="google" hidden></div>
     </div></section>
     <section data-s="settings" hidden><div class="sheet">
-      ${head("설정")}
+      ${head("설정", `data-go="home"`)}
       <label class="row">소리 크기<input type="range" min="0" max="1" step="0.05" data-k="volume" /></label>
       <label class="row">던질 때 조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
+      <div class="row" data-id="install" hidden>주소창 없이 앱으로 열기<button type="button" class="link">설치</button></div>
+      <p class="note" data-id="installNote" role="status"></p>
       <div class="google" hidden></div>
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
     </div></section>
     <section data-s="leave" hidden><div class="sheet">
-      ${head("계정 탈퇴", `<button class="link" data-go="settings">뒤로</button>`)}
+      ${head("계정 탈퇴", `data-go="settings"`)}
       <p class="soon"><span data-id="leaver"></span> 닉네임과 랭킹전 기록을 모두 지웁니다</p>
       <p class="note">지우면 되돌릴 수 없습니다. 이 닉네임은 다른 사람이 쓸 수 있게 됩니다. 혼자 하기 기록은 이 폰에 그대로 남습니다</p>
       <p class="note bad" data-id="leaveMsg" role="alert"></p>
       <button class="go" data-id="leave">탈퇴하고 모두 지우기</button>
-    </div></section>`;
+    </div></section>
+    <nav class="tabs" aria-label="메뉴">
+      <button type="button" data-go="home">${ICON.home}홈</button>
+      <button type="button" data-go="rank" data-id="rank">${ICON.rank}랭킹전<small data-id="tag"></small></button>
+      <button type="button" data-go="bat">${ICON.bat}배트</button>
+      <button type="button" data-id="duel">${ICON.duel}친구랑</button>
+    </nav>`;
   root.append(box);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
   const nick = box.querySelector<HTMLInputElement>("#nick")!;
@@ -212,7 +217,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (s === "home" && (guest || load("google", false))) trackEntry(load("google", false) && !guest ? "google" : "guest");
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
-    box.scrollTop = 0;
+    // 탭은 오가는 화면에서만 보인다. 설정처럼 들어갔다 나오는 화면은 뒤로 버튼을 쓴다
+    const tab = s === "soon" ? "rank" : s;
+    box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "bat"].includes(tab);
+    for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     on.look(s === "rank" || s === "bat" ? s : mode);
     if (s === "home" || s === "settings") home();
     if (s !== "login") closePrompt();
@@ -296,10 +304,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("rank").classList.toggle("off", real);
     const n = ninth(level);
     const b = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
-    const [k = "", v = "", more = ""] = real
-      ? n.streak ? ["지금", `${n.streak}`, "연승 중"] : n.best ? ["내 최고 기록", `${n.best}`, "연승"] : []
-      : b ? ["내 최고 기록", `${b.best.toFixed(1)}m`, `홈런 ${b.hr}개`] : [];
-    $("mine").replaceChildren(...(v ? [k, Object.assign(document.createElement("b"), { textContent: v }), more] : []));
+    $("whoami").textContent = load("name", "") || "게스트";
+    $("mine").textContent = real
+      ? n.streak ? `${n.streak}연승 중` : n.best ? `최고 ${n.best}연승` : "아직 기록 없음"
+      : b ? `최고 ${b.best.toFixed(1)}m, 홈런 ${b.hr}개` : "아직 기록 없음";
   }
 
   const cells = (el: HTMLElement, texts: string[]) => {
@@ -398,6 +406,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
     } finally {
       b.disabled = false;
     }
+  });
+  // 브라우저의 주소창과 띠는 페이지가 없앨 수 없다. 홈 화면에 추가하면 앱처럼 전체 화면으로 열린다
+  let install: (Event & { prompt(): void }) | null = null;
+  $("install").hidden = inApp || !/iPhone|iPad/.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches;
+  addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    install = e as typeof install;
+    $("install").hidden = false;
+  });
+  $("install").querySelector("button")!.addEventListener("click", () => {
+    if (install) return install.prompt();
+    $("installNote").textContent = "주소창 옆 점 세 개나 공유 버튼을 누르고 '홈 화면에 추가'를 고르세요";
   });
   $("nameBack").addEventListener("click", () => show(back));
   $("try").addEventListener("click", () => void challenge());
