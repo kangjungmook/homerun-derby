@@ -6,6 +6,7 @@ import { playGame, rulesOf } from "../../../src/sim/game";
 import type { SwingInput } from "../../../src/sim/contact";
 import { googleSub } from "./google";
 import { parseEntry } from "../../../src/entry-event";
+import { isId, parsePlay } from "../../../src/play-event";
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(f: (r: Request) => Promise<Response>): void };
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -24,7 +25,7 @@ async function db(path: string, method: string, body?: unknown) {
     method, headers: { apikey: KEY, "Content-Type": "application/json", Prefer: "return=representation" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await r.json();
+  const data = r.status === 204 ? null : await r.json();
   if (!r.ok) throw Object.assign(new Error(data.message), { code: data.code });
   return data;
 }
@@ -45,14 +46,21 @@ async function accountToken(account: string) {
 }
 
 async function handle(q: Record<string, unknown>) {
+  const token = typeof q.token === "string" && /^[0-9a-f-]{36}$/.test(q.token) ? q.token : null;
+  const hash = token ? await sha(token) : "";
+  const visitor = isId(q.visitor) ? q.visitor : null;
   if (q.do === "entry") {
     const event = parseEntry(q.event);
     if (!event) throw new Refuse("잘못된 입장 통계입니다");
-    await db("entry_events", "POST", event);
+    await db("rpc/derby_entry", "POST", { p_token: hash, p_visitor: visitor, p_event: event });
     return { recorded: true };
   }
-  const token = typeof q.token === "string" && /^[0-9a-f-]{36}$/.test(q.token) ? q.token : null;
-  const hash = token ? await sha(token) : "";
+  if (q.do === "play") {
+    const play = parsePlay(q.play);
+    if (!play) throw new Refuse("잘못된 경기 통계입니다");
+    await db("rpc/derby_play", "POST", { p_token: hash, p_visitor: visitor, p_play: play });
+    return { recorded: true };
+  }
   if (q.do === "board") return board(hash);
 
   // ponytail: 닉네임을 대량으로 만드는 것은 막지 않는다. 악용이 보이면 로그인을 붙이거나 횟수를 제한한다

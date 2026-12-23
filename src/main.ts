@@ -28,6 +28,7 @@ import { BOSSES, GOAL, progress, stepBoss } from "./sim/boss";
 import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type RealTurn } from "./sim/inning";
 import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
 import { hotCells, slugger } from "./sim/save";
+import { playEnd, playStart } from "./play-log";
 import { cost, FLICK_PX, flickOff, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
@@ -294,6 +295,7 @@ function startSave(l: Level) {
   watched = false;
   run = null;
   audio.unlock();
+  playStart("save", l);
   seed = crypto.getRandomValues(new Uint32Array(1))[0];
   match = createBot(seed, l);
   playing = 0;
@@ -358,6 +360,7 @@ function newGame(id: string | null = null, given?: number) {
   isDuel = false;
   watched = false;
   run = id;
+  playStart(id ? "ranked" : foe() ? "boss" : real ? "real" : rush ? "rush" : "derby", level);
   audio.unlock();
   const fixed = params.get("seed");
   seed = given ?? (fixed && /^\d+$/.test(fixed) ? Number(fixed) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -522,6 +525,7 @@ function startDuel() {
   if (m.side() === 0) ui.names("나", them);
   else ui.names(them, "나");
   if (duel.pitcher === null) return endDuel();
+  if (!m.log.length && !m.thrown) playStart(real ? "duel-real" : "duel", level); // 새로고침해 이어 하는 판은 다시 세지 않는다
   if (m.g || m.log.length || m.thrown) return nextTurn();
   // 처음 만났으면 상대의 얼굴이 드러나는 순간을 잠깐 보여 준다
   phase = "pass";
@@ -780,12 +784,15 @@ function windup(now: number) {
 function next(now: number) {
   if (isDuel) {
     if (duel.pitcher !== null) return nextTurn();
+    playEnd({ won: duel.winner === (saving ? 0 : match!.side()) });
     if (saving) return endSave();
     endDuel();
     return pay([duel.winner === match!.side() ? ["승리", PAY.duel] : ["끝까지 치기", PAY.play]]);
   }
   if (real ? duel.pitcher !== null : rush ? clock > 0 : results.length < cfg.pitch.count) return windup(now);
   phase = "done";
+  const sum = tally(results);
+  playEnd({ homers: sum.homeRuns, best: Math.min(300, sum.best), won: real ? duel.winner === 1 : null });
   scene.follow(false);
   scene.hideBall();
   setCheer(0);

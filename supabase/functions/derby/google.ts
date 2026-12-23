@@ -6,8 +6,9 @@ let keys: (JsonWebKey & { kid: string })[] = [];
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const json = (s: string) => JSON.parse(new TextDecoder().decode(bytes(s)));
 
-/** 확인되면 구글 계정의 고유 번호를, 아니면 null을 준다 */
-export async function googleSub(jwt: string, client: string, now = Date.now()): Promise<string | null> {
+export interface Claims { sub: string; email?: string; email_verified?: boolean; nonce?: string }
+/** 확인되면 증표에 담긴 내용을, 아니면 null을 준다 */
+export async function googleClaims(jwt: string, client: string, now = Date.now()): Promise<Claims | null> {
   try {
     const [h, p, s, extra] = jwt.split(".");
     const { alg, kid } = json(h);
@@ -22,6 +23,8 @@ export async function googleSub(jwt: string, client: string, now = Date.now()): 
     if (!(await crypto.subtle.verify(rsa, key, bytes(s), new TextEncoder().encode(`${h}.${p}`)))) return null;
     const c = json(p);
     const ok = ["https://accounts.google.com", "accounts.google.com"].includes(c.iss) && c.aud === client && c.exp * 1000 > now;
-    return ok && typeof c.sub === "string" && c.sub ? c.sub : null;
+    return ok && typeof c.sub === "string" && c.sub ? c : null;
   } catch { return null; }
 }
+/** 확인되면 구글 계정의 고유 번호를, 아니면 null을 준다 */
+export const googleSub = async (jwt: string, client: string, now = Date.now()) => (await googleClaims(jwt, client, now))?.sub ?? null;

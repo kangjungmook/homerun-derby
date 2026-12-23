@@ -48,6 +48,7 @@ export async function google(credential: string) {
 /** 계정 탈퇴. 서버의 닉네임과 기록을 지운다 */
 export async function leave() {
   await call({ do: "leave" });
+  save("visitor", null); // 다음부터는 다른 사람으로 센다
   logout();
 }
 export function logout() {

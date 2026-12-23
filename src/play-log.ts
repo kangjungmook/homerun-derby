@@ -1,0 +1,34 @@
+import { KEY, PROJECT } from "./api";
+import type { Level } from "./config";
+import { isId, newId, type PlayEvent, type PlayMode } from "./play-event";
+import { load, save } from "./store";
+
+/** 로그인하지 않아도 한 명으로 세기 위한 무작위 번호. 탈퇴하면 새로 만든다 */
+export function visitor(): string {
+  const old = load<unknown>("visitor", null);
+  if (isId(old)) return old;
+  const id = newId();
+  save("visitor", id);
+  return id;
+}
+
+let now: { id: string; mode: PlayMode; level: Level } | null = null;
+
+function send(e: Partial<PlayEvent>) {
+  if (import.meta.env.DEV || !now) return; // 만드는 중에 한 판은 세지 않는다
+  void fetch(`https://${PROJECT}.supabase.co/functions/v1/derby`, {
+    method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, keepalive: true,
+    body: JSON.stringify({ do: "play", token: load("token", ""), visitor: visitor(), play: { ...now, done: false, homers: null, best: null, won: null, ...e } }),
+  }).catch(() => {}); // 통계를 못 보내도 경기는 그대로 간다
+}
+
+/** 경기가 시작됐다 */
+export function playStart(mode: PlayMode, level: Level) {
+  now = { id: newId(), mode, level };
+  send({});
+}
+/** 경기를 끝까지 했다. 도중에 나가면 부르지 않으므로 끝나지 않은 판으로 남는다 */
+export function playEnd(e: Partial<Pick<PlayEvent, "homers" | "best" | "won">> = {}) {
+  send({ ...e, done: true });
+  now = null;
+}
