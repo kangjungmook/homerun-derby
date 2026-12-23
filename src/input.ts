@@ -2,7 +2,7 @@ export interface Handlers {
   press(stamp: number): void;
   move(dxPx: number, dyPx: number): void;
   /** stamp: 손을 뗀 이벤트의 시각 (performance.now 기준 ms) */
-  release(stamp: number, heldMs: number): void;
+  release(stamp: number, heldMs: number, x: number, y: number): void;
 }
 
 /** 일부 구형 웹뷰는 timeStamp를 1970년 기준으로 준다. 그때만 현재 시각으로 대신한다. */
@@ -42,7 +42,7 @@ export function bindInput(el: HTMLElement, h: Handlers): void {
     id = null;
     h.move(e.clientX - x, e.clientY - y);
     const t = stampOf(e);
-    h.release(t, t - downAt);
+    h.release(t, t - downAt, x, y);
   });
   // 시스템 제스처로 끊기면 스윙하지 않는다
   el.addEventListener("pointercancel", (e) => {

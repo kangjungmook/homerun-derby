@@ -9,7 +9,7 @@ const BAT: Record<BatKind, [string, string]> = {
   light: ["가벼운 배트", "타이밍이 조금 어긋나도 맞힌다. 비거리는 짧다"],
   heavy: ["무거운 배트", "맞으면 가장 멀리 간다. 타이밍이 까다롭다"],
   torpedo: ["어뢰 배트", "몸쪽 공에 강하다. 배트 끝은 약하다"],
-  metal: ["금속 배트", "나무보다 훨씬 멀리 간다. 랭킹전에서는 못 쓴다"],
+  metal: ["금속 배트", "나무보다 훨씬 멀리 간다. 랭킹전과 대결에서는 못 쓴다"],
 };
 export const record = (r: { hr: number; best: number }) => `홈런 ${r.hr}개, ${r.best.toFixed(1)}m`;
 
@@ -45,7 +45,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <h2 class="k" id="soloK">혼자 하기</h2>
       <div class="levels" role="group" aria-labelledby="soloK"></div>
       <button data-go="rank">랭킹전<small data-id="rankNote">이번 주 기록으로 겨루기</small></button>
-      <button class="plain" data-id="duel">친구랑 하기<small>폰 하나로 번갈아 던지고 치기</small></button>
+      <button class="plain" data-id="duel">친구랑 하기<small>링크로 불러 각자 폰으로 대결</small></button>
       <div class="levels two">
         <button class="plain" data-go="bat">배트<small data-id="batNow"></small></button>
         <button class="plain" data-go="settings">설정<small>소리, 조준</small></button>

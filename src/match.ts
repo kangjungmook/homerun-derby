@@ -1,0 +1,123 @@
+import { CONFIG, isBat, type BatKind, type Config } from "./config";
+import { nameProblem } from "./name";
+import type { SwingInput } from "./sim/contact";
+import { playDuel, throwDuel, type PitchInput, type Player, type Turn } from "./sim/duel";
+import { rulesOf } from "./sim/game";
+
+/** 서로 주고받는 말. 늘 아는 것을 통째로 보내므로, 몇 개를 놓치거나 새로고침해도 다음 말 하나로 이어진다 */
+export interface Say {
+  v: string; // 규칙이 같은 버전인지
+  id: string;
+  to: string | null; // 상대로 정한 사람
+  role: Player; // 0 방을 연 사람, 1 초대받은 사람
+  name: string;
+  bat: BatKind;
+  g: number; // 몇 번째 판
+  want: number; // 하고 싶은 판. 둘 다 g보다 크면 새 판을 연다
+  log: Turn[]; // 끝난 공
+  thrown: PitchInput | null; // 던졌지만 아직 치지 않은 공
+  go: number; // 타자가 이 번호의 공을 보기 시작했다
+  hold: boolean; // 투수가 코스를 잡고 있다
+  cut: number; // 이번 판에서 던지기 전에 무른 횟수 (양쪽 합)
+  next: number; // 여기까지의 결과를 다 봤다
+  bye?: boolean;
+}
+export type Trouble = "full" | "version" | "bye" | null;
+
+const version = `${rulesOf(CONFIG)}/${JSON.stringify([CONFIG.duel, CONFIG.zone, CONFIG.flow])}`;
+/** 대결에서는 금속 배트를 쓰지 않는다 */
+export const duelBat = (b: BatKind): BatKind => (b === "metal" ? "standard" : b);
+
+export function createMatch(me: { id: string; role: Player; name: string; bat: BatKind }, c: Config = CONFIG) {
+  const my: Say = { v: version, id: me.id, to: null, role: me.role, name: me.name, bat: duelBat(me.bat), g: 0, want: 0, log: [], thrown: null, go: -1, hold: false, cut: 0, next: 0 };
+  let peer: { name: string; bat: BatKind } | null = null;
+  let trouble: Trouble = null;
+  let asked = false;
+  let their = { next: 0, hold: false };
+
+  /** 이번 판에서 내 자리. 판마다 먼저 던지는 사람을 바꾼다 */
+  const side = () => (my.role ^ (my.g & 1)) as Player;
+  const bats = (): [BatKind, BatKind] => {
+    const both: [BatKind, BatKind] = [my.bat, peer?.bat ?? "standard"];
+    return side() === 0 ? both : [both[1], both[0]];
+  };
+  const play = (turns: Turn[]) => playDuel(turns, c, bats());
+  const begin = (g: number) => {
+    Object.assign(my, { g, want: g, log: [], thrown: null, go: -1, hold: false, cut: 0, next: 0 });
+    their = { next: 0, hold: false };
+  };
+
+  /** 상대의 말을 듣는다. 규칙에 맞지 않는 말은 버린다 */
+  function hear(raw: unknown): void {
+    const m = raw as Say;
+    if (!m || typeof m !== "object" || typeof m.id !== "string" || m.id === my.id || m.role !== 1 - my.role) return;
+    if (my.to && m.id !== my.to) return;
+    if (m.to !== null && m.to !== my.id) {
+      if (my.role === 1) trouble = "full"; // 방 주인이 다른 사람과 겨루고 있다
+      return;
+    }
+    if (m.v !== version) return void (trouble = "version");
+    if (m.bye) {
+      if (my.to) trouble = "bye";
+      return;
+    }
+    if (![m.g, m.want, m.go, m.cut, m.next].every(Number.isInteger) || !Array.isArray(m.log) || !isBat(m.bat)) return;
+    trouble = null;
+    my.to = m.id;
+    peer ??= { name: typeof m.name === "string" && m.name && !nameProblem(m.name) ? m.name : "친구", bat: duelBat(m.bat) };
+    if (m.g > my.g) begin(m.g); // 상대가 이미 새 판을 열었거나, 내가 새로고침했다
+    else if (m.want > my.g && my.want > my.g) begin(my.g + 1);
+    asked = m.want > my.g;
+    if (m.g !== my.g) return;
+    their = { next: Math.max(their.next, m.next), hold: m.hold === true };
+    try {
+      if (m.log.length > my.log.length) {
+        if (JSON.stringify(m.log.slice(0, my.log.length)) !== JSON.stringify(my.log)) return;
+        // 내가 던진 공을 바꿔 적은 기록도 받지 않는다
+        if (my.thrown && JSON.stringify(m.log[my.log.length].pitch) !== JSON.stringify(my.thrown)) return;
+        play(m.log);
+        Object.assign(my, { log: m.log, thrown: null });
+      }
+      if (m.log.length !== my.log.length) return;
+      if (m.cut > my.cut) Object.assign(my, { cut: m.cut, thrown: null, go: -1 });
+      if (m.cut < my.cut) return; // 무르기 전에 보낸 말이 늦게 왔다
+      if (m.thrown && !my.thrown && play(my.log).pitcher !== null) {
+        throwDuel(m.thrown, c);
+        my.thrown = m.thrown;
+      }
+      if (m.go === my.log.length) my.go = m.go;
+    } catch { /* 규칙에 맞지 않는 공이나 스윙 */ }
+  }
+
+  return {
+    say: (bye = false): Say => (bye ? { ...my, bye } : my),
+    hear, side, bats, play,
+    get peer() { return peer; },
+    get trouble() { return trouble; },
+    /** 상대가 한 판 더 하자고 했는가 */
+    get asked() { return asked; },
+    get g() { return my.g; },
+    get log(): readonly Turn[] { return my.log; },
+    get thrown() { return my.thrown; },
+    /** n번째 공을 타자가 보기 시작했는가 */
+    seen: (n: number) => my.go >= n || my.log.length > n,
+    throw: (p: PitchInput) => void Object.assign(my, { thrown: p, hold: false }),
+    hold: (on: boolean) => void (my.hold = on),
+    get theyHold() { return their.hold; },
+    /** 던진 공을 무른다. 투수는 다시 고르고, 타자는 다시 기다린다 */
+    cancel: () => void Object.assign(my, { cut: my.cut + 1, thrown: null, go: -1 }),
+    /** n번째 공까지의 결과를 다 봤다. 둘 다 봐야 다음 공으로 간다 */
+    pass: (n: number) => void (my.next = n),
+    passed: (n: number) => [my.next >= n, their.next >= n] as const,
+    watch: () => void (my.go = my.log.length),
+    /** 타자의 답: 스윙 또는 지켜봄 */
+    answer(swing: SwingInput | null) {
+      if (!my.thrown) return;
+      my.log = [...my.log, { pitch: my.thrown, swing }];
+      my.thrown = null;
+    },
+    again: () => void (my.want = my.g + 1),
+    get waiting() { return my.want > my.g; },
+  };
+}
+export type Match = ReturnType<typeof createMatch>;

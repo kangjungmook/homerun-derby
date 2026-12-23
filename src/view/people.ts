@@ -437,3 +437,35 @@ export function catcherIdle(x: number, y: number, t: number): Pose {
   p.handR = plus(p.handR, -0.12 * sign, (-0.14 + 0.03 * Math.sin(t * 14)) * sign, -0.05 * sign);
   return p;
 }
+
+/** 타자의 스윙. [시점, 골반·가슴·머리 방향, 손, 배트 방향]. 시점 0에 배트 중심이 공 앞에 온다 */
+const SWING: [number, [number, number, number], P3, P3, P3, P3][] = [
+  [-0.55, [118, 108, 160], [-0.74, 1.3, 0.24], [-0.1, 0.75, 0.65], [-0.97, 0.85, 0.0], [-0.93, 1.38, 0.06]],
+  [0, [165, 150, 125], [-0.6, 0, -0.08], [0.98, -0.12, -0.1], [-0.97, 0.84, -0.08], [-0.95, 1.36, 0.04]],
+  [0.7, [182, 190, 130], [-0.7, 1.12, -0.5], [0.05, 0.12, -1], [-0.97, 0.85, -0.1], [-0.98, 1.37, 0.06]],
+  [1.6, [190, 215, 150], [-1.12, 1.4, -0.3], [-0.8, 0.35, 0.45], [-0.97, 0.87, -0.1], [-1.0, 1.4, 0.06]],
+];
+export function batterSwing(u: number, height: number, t: number): { pose: Pose; at: P3; dir: P3 } {
+  const idle = batterIdle(t);
+  const y = idle.pose.yaw;
+  const keys: typeof SWING = [[-1, [y[0], y[1], y[2]], idle.pose.handR, idle.dir, idle.pose.hip, idle.pose.neck], ...SWING];
+  const c = Math.min(Math.max(u, -1), 1.6);
+  let i = 0;
+  while (i < keys.length - 2 && c > keys[i + 1][0]) i++;
+  const [a, b] = [keys[i], keys[i + 1]];
+  const k = (c - a[0]) / (b[0] - a[0]);
+  const mix = (p: P3, q: P3) => p.map((v, n) => v + (q[n] - v) * k) as P3;
+  const hands = (p: P3): P3 => (p[1] ? p : [p[0], height + 0.08, p[2]]); // 맞는 순간의 손 높이는 공에 맞춘다
+  const [yaw, hand, dir] = [mix(a[1], b[1]), mix(hands(a[2]), hands(b[2])), mix(a[3], b[3])];
+  const turn = Math.min(1, Math.max(0, c + 1)); // 뒷발은 끌리며 돌아간다
+  return {
+    at: plus(hand, -dir[0] * 0.13, -dir[1] * 0.13, -dir[2] * 0.13), dir,
+    pose: {
+      ...BATTER, hip: mix(a[4], b[4]), neck: mix(a[5], b[5]),
+      handR: hand, handL: plus(hand, -dir[0] * 0.08, -dir[1] * 0.08, -dir[2] * 0.08),
+      elbowR: [-0.8 - 0.2 * turn, 1.0, 0.7 - 0.8 * turn], elbowL: [-0.5, 1.0, -0.1 - 0.5 * turn],
+      yaw: [yaw[0], yaw[1], yaw[2], 88 + 60 * turn, 112 + 30 * turn], heel: [50 * turn, 6],
+      footR: [-1.0, 0.085 + 0.1 * turn, 0.36], kneeR: [-0.5, 0.5, 0.3 - 0.5 * turn],
+    },
+  };
+}

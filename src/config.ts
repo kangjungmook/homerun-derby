@@ -98,8 +98,8 @@ export const CONFIG = {
     windupMs: 1000,
     duelReadyMs: 900, // 타석에 들어선 뒤 투수가 움직이기까지
     hitStopMs: 70,
-    resultMs: 1300, // 낙구 후 다음 공까지
-    whiffMs: 900,
+    resultMs: 500, // 낙구 후 다음으로 넘어가는 버튼이 나올 때까지
+    whiffMs: 450,
     maxFollowMs: 7000,
   },
 };

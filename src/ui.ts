@@ -1,10 +1,20 @@
 import { barrel, type Outcome, type SwingResult } from "./sim/contact";
-import type { Duel, Player } from "./sim/duel";
+import { isStrike, type Duel, type Player } from "./sim/duel";
 import type { GameResult } from "./sim/game";
-import type { PitchType } from "./sim/pitch";
+import { throwPitch, type Pitch, type PitchType } from "./sim/pitch";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
 
+/** 지나간 공이 존의 어디였는지 */
+function where(p: Pitch): string {
+  if (isStrike(p, CONFIG)) return "스트라이크 존을 지나간 공입니다";
+  const Z = CONFIG.zone;
+  const up = Math.max(p.plateY - Z.high, Z.low - p.plateY);
+  const side = Math.abs(p.plateX) - Z.halfWidth;
+  // 우타자가 -x 쪽에 선다
+  const to = up > side ? (p.plateY > Z.high ? "높게" : "낮게") : p.plateX < 0 ? "몸쪽으로" : "바깥쪽으로";
+  return `존에서 ${(Math.max(up, side) * 100).toFixed(0)}cm ${to} 빠졌습니다`;
+}
 const NAME: Record<Outcome, string> = {
   take: "스윙 없음", whiff: "헛스윙", foul: "파울", grounder: "땅볼",
   liner: "라인드라이브", fly: "뜬공", homerun: "홈런",
@@ -13,13 +23,13 @@ const NAME: Record<Outcome, string> = {
 export const PITCH_NAME: Record<PitchType, string> = {
   fastball: "직구", sinker: "투심", slider: "슬라이더", sweeper: "스위퍼", curve: "커브", changeup: "체인지업",
 };
-export const PLAYER = ["A", "B"] as const;
 
 /** 1대1 대결에서 결과에 덧붙이는 정보 */
 export interface TurnNote {
-  pitch: string;
   points: number;
   strike: boolean;
+  /** 내가 친 공인가, 던지고 지켜본 공인가 */
+  mine: boolean;
 }
 
 /** 타이밍 오차 12ms 이내에 잘 뜬 정타 */
@@ -40,7 +50,46 @@ function advice(r: SwingResult): string {
 /** 끝난 화면의 버튼: 글자와 누르면 할 일 */
 export type Act = [string, () => void];
 
-export function createUi(root: HTMLElement, onExit: () => void) {
+const PITCH_WAY: Record<PitchType, string> = {
+  fastball: "가장 빠르고 곧게 들어갑니다",
+  sinker: "직구처럼 오다 타자 몸쪽으로 가라앉습니다",
+  slider: "빠르게 오다 끝에서 살짝 꺾입니다",
+  sweeper: "타자 바깥쪽으로 크게 휘어 나갑니다",
+  curve: "느리게 떠올랐다 크게 떨어집니다",
+  changeup: "직구처럼 보이지만 느리게 가라앉습니다",
+};
+
+/** 같은 곳으로 출발시켰을 때 홈에서 직구와 얼마나 벌어지는지. 투수가 보는 쪽 기준 [오른쪽, 아래] m */
+function bend(type: PitchType): [number, number] {
+  const off = (t: PitchType) => {
+    const { path, plateSec } = throwPitch(t, CONFIG.duel.fastballKmh * CONFIG.pitch.types[t].speed, 0, 0.75, CONFIG);
+    const i = Math.round(plateSec / CONFIG.physics.dt);
+    return [0, 1].map((a) => path[i * 3 + a] - path[a] - (path[3 + a] - path[a]) * i);
+  };
+  const [a, b] = [off(type), off("fastball")];
+  return [b[0] - a[0], b[1] - a[1]];
+}
+/** 야구공과 휘는 방향의 화살표. 길수록 크게 휜다. 직구는 속도선 */
+function ballIcon(type: PitchType): string {
+  const [x, y] = bend(type);
+  const d = Math.hypot(x, y);
+  const len = 8 + Math.min(1, d / 0.9) * 10;
+  const [ux, uy] = d ? [x / d, y / d] : [0, 0];
+  const c = [24 - ux * 9, 22 - uy * 9]; // 화살표까지 합쳐 가운데에 오게
+  const at = (r: number, side = 0) => `${(c[0] + ux * r - uy * side).toFixed(1)} ${(c[1] + uy * r + ux * side).toFixed(1)}`;
+  const arrow = type === "fastball"
+    ? `<path class="way" d="M17 35V41M24 37V43M31 35V41" />`
+    : `<path class="way" d="M${at(12)}L${at(10 + len)}" /><path class="tip" d="M${at(16 + len)}L${at(8 + len, 5)}L${at(8 + len, -5)}Z" />`;
+  return `<svg viewBox="0 0 48 44" aria-hidden="true"><circle cx="${c[0]}" cy="${c[1]}" r="9.5" />
+    <path class="seam" d="M${c[0] - 6} ${c[1] - 7}q5 7 0 14M${c[0] + 6} ${c[1] - 7}q-5 7 0 14" />${arrow}</svg>`;
+}
+
+/** 좌익수 쪽부터 우익수 쪽까지 */
+const way = (deg: number) =>
+  Math.abs(deg) > 45 ? "파울 지역" : ["왼쪽", "좌중간", "가운데", "우중간", "오른쪽"][Math.min(4, Math.floor((deg + 45) / 18))];
+const cm = (v: number, plus: string, minus: string) => (Math.abs(v) < 0.01 ? "정확" : `${Math.abs(v * 100).toFixed(0)}cm ${v > 0 ? plus : minus}`);
+
+export function createUi(root: HTMLElement, onExit: () => void, onNext: () => void, onCancel: () => void) {
   root.innerHTML = `
     <header class="bar" data-id="solo" hidden>
       <p class="big"><span class="k">홈런</span> <b data-id="hr"></b></p>
@@ -48,18 +97,20 @@ export function createUi(root: HTMLElement, onExit: () => void) {
       <p class="big"><span class="k">최고</span> <b data-id="best"></b></p>
     </header>
     <header class="bar" data-id="duel" hidden>
-      <p class="team a"><span>A</span> <b data-id="a"></b></p>
+      <p class="team a"><span data-id="aName"></span> <b data-id="a"></b></p>
       <p class="mid"><span class="k" data-id="turn"></span><span class="pips" data-id="pips2"></span></p>
-      <p class="team b"><b data-id="b"></b> <span>B</span></p>
+      <p class="team b"><b data-id="b"></b> <span data-id="bName"></span></p>
     </header>
     <button type="button" class="exit" data-id="exit" hidden>나가기</button>
+    <button type="button" class="exit cancel" data-id="cancel" hidden></button>
+    <p class="net" data-id="net" role="status"></p>
     <p class="hint" data-id="hint" hidden>화면을 누른 채 움직여 조준하고<br />공이 올 때 손을 떼면 스윙합니다</p>
     <div class="pop" data-id="pop" aria-live="polite"></div>
     <section class="call" data-id="call" hidden>
-      <p class="note" data-id="note"></p>
+      <header><h3 data-id="what"></h3><p data-id="note"></p></header>
       <div class="timing" data-id="timing"><span>빠름</span><i><b></b></i><span>늦음</span></div>
       <svg data-id="arc" viewBox="0 0 320 84" aria-hidden="true">
-        <path class="ground" d="M4 80H316" /><path class="fence" data-id="fence" /><text data-id="fenceM"></text>
+        <g data-id="grid"></g><path class="ground" d="M4 80H316" /><path class="fence" data-id="fence" /><text data-id="fenceM"></text>
         <polyline data-id="line" /><circle data-id="dot" r="4" />
       </svg>
       <dl data-id="stats">
@@ -67,6 +118,12 @@ export function createUi(root: HTMLElement, onExit: () => void) {
         <div><dt>발사각</dt><dd><b data-id="la"></b>°</dd></div>
         <div><dt>비거리</dt><dd><b data-id="dist"></b> m</dd></div>
       </dl>
+      <div class="more" data-id="more" hidden>
+        <figure data-id="fieldBox"><svg data-id="field" viewBox="0 0 140 108" aria-hidden="true"></svg><figcaption data-id="way"></figcaption></figure>
+        <figure><canvas data-id="shot" aria-hidden="true"></canvas><figcaption data-id="shotNote"></figcaption></figure>
+        <dl class="fine" data-id="fine"></dl>
+      </div>
+      <button type="button" data-id="next" hidden></button>
     </section>
     <section class="end" data-id="end" hidden>
       <h2 data-id="endHr"></h2>
@@ -82,6 +139,8 @@ export function createUi(root: HTMLElement, onExit: () => void) {
       <button type="button" data-id="passGo"></button>
     </section>
     <section class="picker" data-id="picker" hidden>
+      <h3 data-id="kindName"></h3>
+      <p data-id="kind"></p>
       <p class="note">누른 채 코스를 잡고, 두 원이 겹칠 때 떼세요</p>
       <div class="types" role="radiogroup" aria-label="구종"></div>
     </section>`;
@@ -104,23 +163,29 @@ export function createUi(root: HTMLElement, onExit: () => void) {
     $("exit").textContent = "한 번 더 누르면 나갑니다";
     asked = window.setTimeout(calmExit, 2500);
   });
+  $("next").addEventListener("click", () => onNext());
+  $("cancel").addEventListener("click", () => onCancel());
   let type: PitchType = "fastball";
+  const pick = (t: PitchType) => {
+    type = t;
+    $("kindName").textContent = `${PITCH_NAME[t]} ${Math.round(CONFIG.duel.fastballKmh * CONFIG.pitch.types[t].speed)}km/h`;
+    $("kind").textContent = PITCH_WAY[t];
+  };
+  pick(type);
   const types = root.querySelector(".types")!;
   for (const [key, name] of Object.entries(PITCH_NAME) as [PitchType, string][]) {
     const label = document.createElement("label");
     const input = document.createElement("input");
     Object.assign(input, { type: "radio", name: "pitch", value: key, checked: key === type });
-    input.addEventListener("change", () => (type = key));
+    input.addEventListener("change", () => pick(key));
     const text = document.createElement("span");
-    text.textContent = name;
+    text.innerHTML = `${ballIcon(key)}${name}`;
     label.append(input, text);
     types.append(label);
   }
   let onPass = () => {};
-  $("passGo").addEventListener("click", () => {
-    $("pass").hidden = true;
-    onPass();
-  });
+  let names = ["", ""];
+  $("passGo").addEventListener("click", () => onPass());
   /** 판정 문구를 크게 한 번 띄운다. 같은 자리를 다시 쓰므로 앞 문구는 바로 바뀐다 */
   const pop = (word: string, sub = "", tone = "") => {
     const el = document.createElement("p");
@@ -148,6 +213,36 @@ export function createUi(root: HTMLElement, onExit: () => void) {
     if (on) root.querySelector<HTMLElement>(".timing b")!.style.left = `${50 + (Math.max(-80, Math.min(80, r.timingMs!)) / 80) * 48}%`;
   };
   let track: [number, number][] = [];
+  const cell = (k: string, v: string) => {
+    const d = document.createElement("div");
+    d.append(Object.assign(document.createElement("dt"), { textContent: k }), Object.assign(document.createElement("dd"), { textContent: v }));
+    return d;
+  };
+  /** 위에서 본 경기장과 타구가 간 길 */
+  const field = (r: SwingResult, end: number) => {
+    const p = r.flight!.path;
+    const P = CONFIG.park;
+    const k = 92 / Math.max(P.fenceCenter + 14, Math.hypot(p[end * 3], p[end * 3 + 2]) + 4);
+    const xy = (x: number, z: number) => `${(70 + x * k).toFixed(1)} ${(102 + z * k).toFixed(1)}`;
+    const rim = Array.from({ length: 19 }, (_, i) => {
+      const a = ((i * 5 - 45) * Math.PI) / 180;
+      const d = fenceAt(Math.sin(a), -Math.cos(a), P);
+      return xy(Math.sin(a) * d, -Math.cos(a) * d);
+    });
+    const go = Array.from({ length: 21 }, (_, i) => Math.round((end * i) / 20) * 3).map((i) => xy(p[i], p[i + 2]));
+    const [x, y] = go[20].split(" ");
+    const b = 19.4; // 홈에서 1루까지의 가로세로 거리
+    $("field").innerHTML = `<path class="grass" d="M${xy(0, 0)}L${rim.join("L")}Z" /><path d="M${xy(0, 0)}L${xy(b, -b)}L${xy(0, -2 * b)}L${xy(-b, -b)}Z" />
+      <polyline points="${go.join(" ")}" /><circle cx="${x}" cy="${y}" r="4.5" />`;
+  };
+  const facts = (r: SwingResult) => r.timingMs === null ? [] : [
+    cell("타이밍", Math.abs(r.timingMs) < 1 ? "정확" : `${Math.abs(r.timingMs).toFixed(0)}ms ${r.timingMs < 0 ? "빠름" : "늦음"}`),
+    cell("배트 높이", cm(r.missY!, "낮음", "높음")),
+    cell("배트 좌우", cm(r.missX!, "왼쪽", "오른쪽")),
+  ];
+  const named = (pitch: Pitch) => `${PITCH_NAME[pitch.type]} ${pitch.kmh.toFixed(0)}km/h`;
+  let airSec = 0;
+  let endStep = 0;
   const m = (v: number) => (v > 0 ? `${Math.round(v)}m` : "-");
 
   return {
@@ -164,7 +259,39 @@ export function createUi(root: HTMLElement, onExit: () => void) {
       $("exit").hidden = m === null;
       $("hint").hidden = m !== "alone";
       $("end").hidden = $("pass").hidden = $("picker").hidden = true;
+      $("net").textContent = "";
+      this.cancel("");
       calmExit();
+    },
+    /** 대결 중 한 줄 안내 */
+    net(text: string) {
+      if ($("net").textContent !== text) $("net").textContent = text;
+    },
+    /** 취소 버튼. 글자가 없으면 숨긴다 */
+    cancel(text: string) {
+      if ($("cancel").textContent === text) return;
+      $("cancel").textContent = text;
+      $("cancel").hidden = !text;
+    },
+    /** 누른 채 끌어와 취소 버튼 위에서 뗐는가 */
+    onCancel(x: number, y: number) {
+      const b = $("cancel").getBoundingClientRect();
+      return !$("cancel").hidden && x >= b.left - 8 && x <= b.right + 8 && y >= b.top - 8 && y <= b.bottom + 8;
+    },
+    /** 다음으로 넘어가는 버튼. small은 친구의 상태 */
+    next(text: string, small = "", busy = false) {
+      const b = $("next") as HTMLButtonElement;
+      if (!b.hidden && b.dataset.now === text + small) return;
+      b.dataset.now = text + small;
+      b.textContent = text;
+      if (small) b.append(Object.assign(document.createElement("small"), { textContent: small }));
+      b.disabled = busy;
+      b.hidden = false;
+    },
+    names(a: string, b: string) {
+      names = [a, b];
+      $("aName").textContent = a;
+      $("bName").textContent = b;
     },
     /** 끝난 화면의 안내와 버튼. busy면 첫 버튼을 잠근다 */
     after(msg: string, again: Act, other: Act, busy = false) {
@@ -172,6 +299,7 @@ export function createUi(root: HTMLElement, onExit: () => void) {
       $("endMsg").textContent = msg;
       $("again").textContent = again[0];
       $("other").textContent = other[0];
+      $("other").hidden = !other[0];
       ($("again") as HTMLButtonElement).disabled = busy;
     },
     hint: (on: boolean) => void ($("hint").hidden = !on),
@@ -181,16 +309,18 @@ export function createUi(root: HTMLElement, onExit: () => void) {
       $("b").textContent = String(d.score[1]);
       $("turn").textContent = turn;
     },
-    /** 폰을 넘기는 화면 */
-    pass(title: string, note: string, button: string, go: () => void) {
+    /** 대결 전후의 안내판. title이 없으면 치운다 */
+    pass(title: string, note = "", button = "", go = () => {}) {
       $("passName").textContent = title;
       $("passNote").textContent = note;
       $("passGo").textContent = button;
+      $("passGo").hidden = !button;
       onPass = go;
-      $("pass").hidden = false;
+      $("pass").hidden = !title;
     },
     picker: (on: boolean) => void ($("picker").hidden = !on),
     pitchType: () => type,
+    shot: $("shot") as HTMLCanvasElement,
     /** 맞는 순간: 결과는 아직 숨기고 얼마나 잘 맞았는지만 알린다 */
     contact(r: SwingResult) {
       const t = r.timingMs ?? 0;
@@ -204,23 +334,29 @@ export function createUi(root: HTMLElement, onExit: () => void) {
     /** 큰 타구가 떨어지기 전의 중계 멘트. 결과는 말하지 않는다 */
     say: (text: string) => pop(text, "", "cast"),
     /** 타구 분석 창. path는 떨어질 때까지의 궤적 */
-    flight(r: SwingResult, landSec: number, turn?: TurnNote) {
+    flight(r: SwingResult, landSec: number, pitch: Pitch) {
       const f = r.flight!;
       const end = Math.min(f.path.length / 3 - 1, Math.round(landSec / CONFIG.physics.dt));
+      [airSec, endStep] = [landSec, end];
       const [ex, ez] = [f.path[end * 3], f.path[end * 3 + 2]];
       const fence = fenceAt(ex, ez, CONFIG.park);
       const k = 312 / Math.max(fence + 18, Math.hypot(ex, ez) + 6);
       track = [];
+      let top = 1;
+      for (let i = 0; i <= end; i++) top = Math.max(top, f.path[i * 3 + 1]);
       for (let n = 0; n <= 60; n++) {
         const i = Math.round((end * n) / 60) * 3;
-        track.push([4 + Math.max(0, Math.hypot(f.path[i], f.path[i + 2])) * k, Math.max(5, 80 - f.path[i + 1] * Math.min(k, 1.9))]);
+        track.push([4 + Math.max(0, Math.hypot(f.path[i], f.path[i + 2])) * k, 80 - f.path[i + 1] * Math.min(k, 1.9, 72 / top)]);
       }
       const fx = 4 + fence * k;
       $("fence").setAttribute("d", `M${fx} 80V${80 - 10}`);
       $("fenceM").setAttribute("x", String(fx - 8));
       $("fenceM").setAttribute("y", "75");
-      $("fenceM").textContent = `${fence.toFixed(0)}m`;
-      $("note").textContent = turn ? turn.pitch : "";
+      $("fenceM").textContent = `담장 ${fence.toFixed(0)}m`;
+      $("grid").innerHTML = [50, 100].map((d) => `<path d="M${4 + d * k} 80V8" /><text x="${4 + d * k + 4}" y="16">${d}m</text>`).join("");
+      $("what").textContent = "타구 추적 중";
+      $("note").textContent = named(pitch);
+      $("more").hidden = $("next").hidden = true;
       timing(r);
       $("ev").textContent = r.exitKmh.toFixed(0);
       $("la").textContent = r.launchDeg.toFixed(0);
@@ -241,8 +377,25 @@ export function createUi(root: HTMLElement, onExit: () => void) {
       $("dot").setAttribute("cy", String(tip[1]));
     },
     /** 판정. streak: 이번까지 이어진 홈런 수 */
-    verdict(r: SwingResult, streak: number, turn?: TurnNote) {
-      const gain = turn?.points ? `+${turn.points}점` : "";
+    verdict(r: SwingResult, streak: number, pitch: Pitch, turn?: TurnNote) {
+      $("what").textContent = turn && r.outcome === "take" ? (turn.strike ? "스트라이크" : "볼") : NAME[r.outcome];
+      $("note").textContent = named(pitch);
+      $("more").hidden = $("call").hidden = false;
+      $("more").classList.toggle("miss", !r.flight);
+      $("fieldBox").hidden = !r.flight;
+      $("shotNote").textContent = r.flight ? "맞는 순간" : r.outcome === "whiff" ? advice(r) : where(pitch);
+      $("fine").hidden = r.timingMs === null;
+      if (!r.flight) $("fine").replaceChildren(...facts(r));
+      else {
+        field(r, endStep);
+        const p = r.flight.path;
+        let top = 0;
+        for (let i = 0; i <= endStep; i++) top = Math.max(top, p[i * 3 + 1]);
+        $("way").textContent = way((Math.atan2(p[endStep * 3], -p[endStep * 3 + 2]) * 180) / Math.PI);
+        $("fine").replaceChildren(cell("최고 높이", `${top.toFixed(0)}m`), cell("날아간 시간", `${airSec.toFixed(1)}초`), ...facts(r).slice(0, 1));
+      }
+      const gain = turn?.points ? `${turn.mine ? "" : "상대 "}+${turn.points}점` : "";
+      const watched = turn && !turn.mine;
       const line = (...s: string[]) => s.filter(Boolean).join("  ");
       const d = `${r.distance.toFixed(0)}m`;
       if (r.flight) {
@@ -255,29 +408,31 @@ export function createUi(root: HTMLElement, onExit: () => void) {
       $("arc").setAttribute("hidden", "");
       $("stats").hidden = true;
       timing(r);
-      $("note").textContent = turn ? turn.pitch : "";
-      $("call").hidden = !turn && r.timingMs === null;
-      if (r.outcome === "whiff") return pop("헛스윙", line(advice(r), gain), "dim");
+      $("next").hidden = true;
+      $("call").classList.remove("hr");
+      if (r.outcome === "whiff") return watched ? pop("헛스윙", "상대를 속였습니다", "gold") : pop("헛스윙", line(advice(r), gain), "dim");
       if (!turn) return pop("지켜봄", advice(r), "dim");
-      pop(turn.strike ? "스트라이크" : "볼", line(turn.strike ? "존에 들어온 공이었습니다" : "잘 참았습니다", gain), turn.strike ? "dim" : "");
+      pop(turn.strike ? "스트라이크" : "볼", line(turn.strike ? "존에 들어온 공이었습니다" : watched ? "상대가 참았습니다" : "잘 참았습니다", gain), turn.strike ? "dim" : "");
     },
     clear() {
+      $("next").hidden = true;
       $("call").hidden = true;
       $("pop").replaceChildren();
     },
-    endDuel(d: Duel) {
+    /** me: 이 판에서 내 자리 */
+    endDuel(d: Duel, me: Player) {
       const w = d.winner;
       $("call").hidden = true;
       $("pop").replaceChildren();
-      $("endHr").textContent = w === "draw" || w === null ? "무승부" : `${PLAYER[w]} 승리`;
-      $("endBest").textContent = `A ${d.score[0]} : ${d.score[1]} B`;
+      $("endHr").textContent = w === "draw" || w === null ? "무승부" : w === me ? "승리" : "패배";
+      $("endBest").textContent = `${names[0]} ${d.score[0]} : ${d.score[1]} ${names[1]}`;
       $("list").classList.add("two");
       $("list").replaceChildren(...([0, 1] as Player[]).map((p) => {
         const li = document.createElement("li");
         const own = d.turns.filter((t) => t.pitcher !== p);
         const hr = own.filter((t) => t.swing.outcome === "homerun").length;
         const best = Math.max(0, ...own.filter((t) => t.swing.outcome !== "foul").map((t) => t.swing.distance));
-        li.textContent = `${PLAYER[p]} 타석: 홈런 ${hr}개, 최고 ${m(best)}`;
+        li.textContent = `${names[p]}: 홈런 ${hr}개, 최고 ${m(best)}`;
         return li;
       }));
       $("end").hidden = false;

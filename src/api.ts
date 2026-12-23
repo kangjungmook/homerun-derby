@@ -4,8 +4,9 @@ import type { SwingInput } from "./sim/contact";
 import { rulesOf } from "./sim/game";
 import { load, save } from "./store";
 
-const ENDPOINT = "https://taglvsjsbbxydyguidbs.supabase.co/functions/v1/derby";
-const KEY = "sb_publishable_0e33I6iouoQRvWZ_07RKBw_0bAVhPvg"; // 공개용 키. 표에는 닿지 못한다
+export const PROJECT = "taglvsjsbbxydyguidbs";
+const ENDPOINT = `https://${PROJECT}.supabase.co/functions/v1/derby`;
+export const KEY = "sb_publishable_0e33I6iouoQRvWZ_07RKBw_0bAVhPvg"; // 공개용 키. 표에는 닿지 못한다
 
 export interface Rank { rank: number; name: string; hr: number; best: number }
 export interface Board { week: string; name: string | null; top: Rank[]; me: Rank | null; champion: Rank | null }

@@ -1,4 +1,4 @@
-import type { Config } from "../config";
+import { swingWith, type BatKind, type Config } from "../config";
 import { resolveSwing, type SwingInput, type SwingResult } from "./contact";
 import { checkSwing, inMm } from "./game";
 import { throwPitch, type Pitch, type PitchType } from "./pitch";
@@ -84,8 +84,8 @@ function pitcherAt(n: number, c: Config): Player {
   return (n < 2 * side ? (n < side ? 0 : 1) : (n - 2 * side) % 2) as Player;
 }
 
-/** 주고받은 입력만으로 대결을 처음부터 계산한다. 양쪽 폰과 서버가 모두 이 함수를 쓴다. */
-export function playDuel(turns: Turn[], c: Config): Duel {
+/** 주고받은 입력만으로 대결을 처음부터 계산한다. 양쪽 폰이 이 함수를 쓴다. bats: 0번과 1번이 쥔 배트 */
+export function playDuel(turns: Turn[], c: Config, bats?: [BatKind, BatKind]): Duel {
   const regular = 2 * c.duel.pitchesPerSide;
   const limit = regular + 2 * c.duel.maxExtraRounds;
   const duel: Duel = { turns: [], score: [0, 0], pitcher: 0, extra: false, winner: null };
@@ -95,7 +95,7 @@ export function playDuel(turns: Turn[], c: Config): Duel {
     const pitcher = duel.pitcher;
     const pitch = throwDuel(t.pitch, c);
     const strike = isStrike(pitch, c);
-    const swing = resolveSwing(pitch, t.swing, c);
+    const swing = resolveSwing(pitch, t.swing, bats ? { ...c, swing: swingWith(c.swing, bats[1 - pitcher]) } : c);
     const points = pointsFor(swing, strike, c);
     duel.turns.push({ pitcher, pitch, strike, swing, points });
     duel.score[1 - pitcher] += points;

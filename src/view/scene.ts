@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { BatKind, Config } from "../config";
 import { oklch } from "./color";
-import { batterIdle, catcherIdle, createPerson, pitcherPose, type Kit } from "./people";
+import { batterIdle, batterSwing, catcherIdle, createPerson, pitcherPose, type Kit } from "./people";
 import { createFx } from "./fx";
 import { buildStadium } from "./stadium";
 
@@ -140,7 +140,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   scene.add(ball, trail, shadow);
   const trailPts: THREE.Vector3[] = [];
   /** 멀리서도 보이도록 화면상 최소 크기를 보장한다 */
-  const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * 0.0052) / R);
+  const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * 0.0052 * Math.min(1, camera.fov / HOME_FOV)) / R);
 
   const bat = new THREE.Mesh(
     batGeometry("standard"), new THREE.MeshPhongMaterial({ vertexColors: true, specular: oklch(0.5, 0.02, 80), shininess: 60 }),
@@ -187,6 +187,17 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   meter.renderOrder = 6;
   meter.visible = false;
   scene.add(meter);
+  // 던질 공이 지나갈 길. 점 사이는 1/60초라, 느린 공일수록 촘촘하다
+  const DOTS = 48;
+  const route = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 8, 6),
+    new THREE.MeshBasicMaterial({ color: oklch(0.83, 0.13, 82), transparent: true, opacity: 0.95, depthTest: false }), DOTS,
+  );
+  route.frustumCulled = false;
+  route.renderOrder = 4;
+  route.visible = false;
+  scene.add(route);
+  let routePts: number[] = [];
 
   const fx = createFx(scene);
   const trailMat = trail.material as THREE.MeshBasicMaterial;
@@ -208,6 +219,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
 
   let wind = 0; // 투구 동작의 진행 (0 준비, 1 공을 놓는 순간)
   let held = false; // 투수가 공을 쥐고 있는가
+  let rival: number | null = null; // 상대 타자의 스윙 (-1 준비, 0 맞는 순간). null이면 기다린다
+  let rivalY = 0.8;
   const mitt = new THREE.Vector2(0, 0.8);
   const mittAt = mitt.clone();
   /** 선수들은 매 프레임 살아 움직인다 */
@@ -221,7 +234,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       ball.scale.setScalar(view === "batter" ? seen(ball.position) * 0.8 : 1);
     }
     if (!batter.group.visible) return;
-    const b = batterIdle(time);
+    const b = rival === null ? batterIdle(time) : batterSwing(rival, rivalY, time);
     batter.pose(b.pose);
     heldBat.position.set(...b.at);
     heldBat.quaternion.setFromUnitVectors(UP, dir.set(...b.dir).normalize());
@@ -255,6 +268,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     metersPerPx: () => (2 * Math.abs(VIEWS[view].pos.z) * Math.tan((VIEWS[view].fov * Math.PI) / 360)) / fit / canvas.clientHeight,
     /** 1대1 대결: 피칭머신 대신 선수들을 세운다 */
     setPlayers(pitcherKit: 0 | 1, v: View) {
+      route.visible = false;
+      rival = null;
       machine.visible = false;
       stadium.showCrowd(v === "batter");
       pitcher.group.visible = true;
@@ -270,7 +285,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     setAlone(v: "batter" | "menu") {
       machine.visible = true;
       stadium.showCrowd(true);
-      pitcher.group.visible = batter.group.visible = catcher.group.visible = meter.visible = false;
+      pitcher.group.visible = batter.group.visible = catcher.group.visible = meter.visible = route.visible = false;
       view = v;
       drift = 0;
       resize();
@@ -286,12 +301,22 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       wind = t;
       held = t < 1;
     },
+    /** 투수 쪽에서 보는 상대 타자의 스윙 */
+    swingRival(u: number | null, h = 0.8) {
+      rival = u;
+      rivalY = h;
+    },
     /** k: 1이면 원이 조준점과 겹친다. null이면 숨긴다 */
     setMeter(x: number, h: number, k: number | null) {
       meter.visible = k !== null;
       meter.position.set(x, h, 0);
       if (k !== null) meter.scale.setScalar(k);
       mitt.set(x, h);
+    },
+    /** 투수에게 보여 줄 공의 길. path는 1/240초마다의 위치, end는 홈에 닿는 스텝. null이면 숨긴다 */
+    setRoute(path: number[] | null, end = 0) {
+      route.visible = path !== null;
+      if (path) routePts = Array.from({ length: Math.min(DOTS, Math.floor(end / 4) + 1) }, (_, i) => path.slice(i * 12, i * 12 + 3)).flat();
     },
     setAim(x: number, h: number, visible: boolean) {
       aim.position.set(x, h, 0);
@@ -352,6 +377,72 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         a.scale.set(1, len, 1);
         a.quaternion.setFromUnitVectors(UP, to.normalize().negate());
       });
+    },
+    /**
+     * 공이 홈을 지나는 순간을 포수 뒤에서 찍어 to에 그린다. bat은 스윙한 조준점.
+     * 본 화면의 한쪽에 그린 뒤 복사하므로, 같은 프레임의 render보다 먼저 불러야 한다
+     */
+    snapshot(to: HTMLCanvasElement, x: number, h: number, swing: { x: number; y: number } | null) {
+      const w = Math.min(to.clientWidth, canvas.clientWidth);
+      const tall = Math.min(to.clientHeight, canvas.clientHeight);
+      if (!w || !tall) return;
+      const cam = new THREE.PerspectiveCamera(23.5, w / tall, 0.1, 900);
+      cam.position.set(-0.22, 1.2, 4.2);
+      cam.lookAt(-0.22, 0.84, 0);
+      cam.updateMatrixWorld();
+      const off = [bat, trail, aim, zone, meter, route, pitcher.group, catcher.group, ...palms.flatMap((p) => [p.m, p.a])];
+      const was = [ball, shadow, batter.group, ...off].map((o) => [o, o.visible] as const);
+      const keep = { p: ball.position.clone(), s: ball.scale.clone(), r: ball.rotation.x, g: shadow.position.clone() };
+      for (const o of off) o.visible = false;
+      ball.visible = shadow.visible = batter.group.visible = true;
+      ball.position.set(x, h, 0.1);
+      ball.scale.setScalar(1.15);
+      ball.rotation.x = 0.6;
+      shadow.position.set(x, 0.015, 0.1);
+      if (machine.visible) batter.dress(KITS[1]);
+      const b = swing ? batterSwing(0, swing.y, time) : batterIdle(time);
+      batter.pose(b.pose);
+      heldBat.position.set(...b.at);
+      heldBat.quaternion.setFromUnitVectors(UP, dir.set(...b.dir).normalize());
+      batter.group.position.x = swing ? swing.x : 0;
+      stadium.showCrowd(true);
+      renderer.setViewport(0, 0, w, tall);
+      renderer.setScissor(0, 0, w, tall);
+      renderer.setScissorTest(true);
+      renderer.render(scene, cam);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
+
+      const r = Math.max(2, pixelRatio);
+      [to.width, to.height] = [w * r, tall * r];
+      const g = to.getContext("2d")!;
+      g.drawImage(canvas, 0, canvas.height - tall * pixelRatio, w * pixelRatio, tall * pixelRatio, 0, 0, to.width, to.height);
+      g.scale(r, r);
+      const px = (a: number, c: number) => {
+        want.set(a, c, 0).project(cam);
+        return [((want.x + 1) / 2) * w, ((1 - want.y) / 2) * tall] as const;
+      };
+      const [l, t] = px(-Z.halfWidth, Z.high);
+      const [q, d] = px(Z.halfWidth, Z.low);
+      g.fillStyle = "oklch(0.97 0.01 90 / 0.14)";
+      g.strokeStyle = "oklch(0.97 0.01 90)";
+      g.lineWidth = 2;
+      g.fillRect(l, t, q - l, d - t);
+      g.strokeRect(l, t, q - l, d - t);
+      const [bx, by] = px(x, h);
+      g.strokeStyle = "oklch(0.83 0.13 82)";
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.arc(bx, by, Math.max(8, tall * 0.055), 0, Math.PI * 2);
+      g.stroke();
+
+      batter.group.position.x = 0;
+      stadium.showCrowd(view !== "pitcher");
+      for (const [o, v] of was) o.visible = v;
+      ball.position.copy(keep.p);
+      ball.scale.copy(keep.s);
+      ball.rotation.x = keep.r;
+      shadow.position.copy(keep.g);
     },
     follow(on: boolean) {
       following = on;
@@ -430,6 +521,17 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         trail.setMatrixAt(i, m);
       }
       trail.instanceMatrix.needsUpdate = true;
+      if (route.visible) {
+        const n = routePts.length / 3;
+        for (let i = 0; i < DOTS; i++) {
+          const wave = drifting ? Math.max(0, 1 - Math.abs(i - ((time * 34) % (n + 10))) / 4) : 0; // 공이 가는 방향으로 흐른다
+          const s = i < n ? 0.014 + 0.022 * wave : 0;
+          m.makeScale(s, s, s);
+          if (i < n) m.setPosition(routePts[i * 3], routePts[i * 3 + 1], routePts[i * 3 + 2]);
+          route.setMatrixAt(i, m);
+        }
+        route.instanceMatrix.needsUpdate = true;
+      }
       fx.tick(time, camera, renderer.domElement.height);
       renderer.render(scene, camera);
     },
