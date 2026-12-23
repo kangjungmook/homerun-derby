@@ -30,6 +30,10 @@ export function blockZoom(): void {
     e.preventDefault();
     on?.click(); // 막으면 사라지는 클릭을 대신 넣어, 빠르게 두 번 눌러도 다 먹는다
   }, { passive: false });
+  // 아이폰에서는 문서가 주소창 뒤까지 길어서 끌면 밀릴 수 있다. 닉네임을 쓰는 동안만 자판에 맞춰 움직이게 둔다
+  const back = () => { if (scrollY && !document.activeElement?.matches("#nick")) scrollTo(0, 0); };
+  addEventListener("scroll", back);
+  document.addEventListener("focusout", () => setTimeout(back));
   addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 }
 
