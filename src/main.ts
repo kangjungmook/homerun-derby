@@ -1,4 +1,7 @@
+import "@fontsource/barlow-condensed/latin-600.css";
+import "@fontsource/barlow-condensed/latin-700.css";
 import "./style.css";
+import { Vector3 } from "three";
 import * as audio from "./audio";
 import { CONFIG } from "./config";
 import { createDebug } from "./debug";
@@ -7,7 +10,7 @@ import { resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { playDuel, throwDuel, type Duel, type PitchInput, type Turn } from "./sim/duel";
 import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
-import { createUi, PITCH_NAME, PLAYER, type TurnNote } from "./ui";
+import { createUi, perfect, PITCH_NAME, PLAYER, type TurnNote } from "./ui";
 import { createScene } from "./view/scene";
 import { standHeight } from "./view/stadium";
 import { fenceAt } from "./sim/flight";
@@ -39,6 +42,9 @@ let result: SwingResult | null = null;
 let swung = false; // 배트가 공 위치를 지났는가
 let landMs = 0;
 let landed = false;
+let said = false; // 이 타구에 중계 멘트를 했는가
+let mitted = false; // 지나간 공이 미트에 꽂혔는가
+let streak = 0; // 이어진 홈런 수
 let from: [number, number, number] = [0, 0, 0]; // 실제로 맞은 위치
 let cheer = 0;
 let cheerTo = 0;
@@ -74,12 +80,13 @@ function showScore(n: number) {
   if (isDuel) {
     const side = cfg.duel.pitchesPerSide;
     const turn = n > 2 * side ? "동점 승부" : `${n > side ? 2 : 1}회 ${((n - 1) % side) + 1}/${side}구`;
-    ui.duel(duel, turn);
+    const half = Math.floor((n - 1) / side) * side;
+    ui.duel(duel, turn, duel.turns.slice(half).map((t) => t.swing.outcome), side);
     scene.board(["A", "BALL", "B"], [String(duel.score[0]), String(n), String(duel.score[1])]);
     return;
   }
   const g = tally(results);
-  ui.score(n, cfg.pitch.count, g.homeRuns, g.best);
+  ui.score(results.map((r) => r.outcome), cfg.pitch.count, g.homeRuns, g.best);
   scene.board(["BALL", "HR", "BEST"], [String(n), String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
 
@@ -90,6 +97,7 @@ function newGame(start = true) {
   debug?.seed(seed);
   inputs = [];
   results = [];
+  streak = 0;
   ui.end(null, false);
   if (isDuel) {
     turns = [];
@@ -101,7 +109,9 @@ function newGame(start = true) {
 
 function ready() {
   swing = result = null;
-  swung = landed = false;
+  swung = landed = mitted = said = false;
+  scene.heat(false);
+  scene.fx.clear();
   setCheer(0);
   if (!pressed) [aim.x, aim.y] = cfg.input.aimStart;
   scene.follow(false);
@@ -185,7 +195,15 @@ function finish(r: SwingResult, to: "flight" | "miss", now: number) {
   }
   phase = to;
   t0 = now;
+  // 대결에서 타자가 바뀌면 연속 홈런도 새로 센다
+  const n = results.length - 1;
+  const side = cfg.duel.pitchesPerSide;
+  if (isDuel && (n % side === 0 || n >= 2 * side)) streak = 0;
+  streak = r.outcome === "homerun" ? streak + 1 : 0;
 }
+
+/** 진동을 지원하는 폰에서만 (iOS 브라우저는 지원하지 않는다) */
+const buzz = (...ms: number[]) => void (!calm.matches && navigator.vibrate?.(ms));
 
 bindInput(canvas, {
   press(stamp) {
@@ -213,6 +231,8 @@ bindInput(canvas, {
     if (phase === "aim") {
       if (heldMs < 250) return; // 잘못 스친 탭
       const e = Math.round(((heldMs % cfg.duel.meterMs) - cfg.duel.meterPerfectMs) * 10);
+      audio.tick(Math.abs(e) <= cfg.duel.perfectMs * 10);
+      buzz(12);
       toBatter({ type: ui.pitchType(), x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e });
     } else if (phase === "pitch" && !swing) {
       const t = Math.round((stamp - t0 - cfg.input.latencyMs) * 10);
@@ -253,12 +273,18 @@ function update(now: number) {
     if (phase === "windup" && ms >= windupMs) {
       phase = "pitch";
       t0 = now;
-      audio.thump();
+      if (isDuel) audio.whip();
+      else audio.thump();
+      if (isDuel && !calm.matches) scene.fx.dust(new Vector3(0.5, 0.05, -cfg.pitch.distance - 0.2), 0.5);
     }
   } else if (phase === "pitch") {
     const pitch = current!;
     const plate = pitch.plateSec * 1000;
     scene.setBall(...at(pitch.path, ms), -ms / 30);
+    if (!mitted && ms > plate + 35) {
+      mitted = true;
+      audio.mitt();
+    }
     if (swing && result) {
       const contact = swing.t / 10 + cfg.swing.delayMs;
       const reach = clamp(at(pitch.path, contact)[2], [-0.7, 0.6]);
@@ -266,27 +292,36 @@ function update(now: number) {
       if (ms >= contact && !swung) {
         swung = true;
         if (result.flight) {
-          if (result.solid) audio.crack();
+          const best = perfect(result);
+          if (result.solid) audio.crack(best);
           else audio.thud();
           from = at(pitch.path, contact);
-          const stop = calm.matches ? 0 : cfg.flow.hitStopMs * (result.solid ? 1 : 0.4);
+          const stop = calm.matches ? 0 : cfg.flow.hitStopMs * (best ? 1.6 : result.solid ? 1 : 0.4);
           landMs = landing(result);
           finish(result, "flight", t0 + contact + stop);
-          if (!calm.matches) scene.shake(result.solid ? 0.02 : 0.006);
           scene.clearTrail();
+          scene.heat(result.solid);
+          ui.contact(result);
+          ui.flight(result, landMs / 1000, turnNote());
+          buzz(result.solid ? 35 : 12);
+          if (!calm.matches) {
+            scene.shake(best ? 0.034 : result.solid ? 0.02 : 0.006);
+            scene.punch(best ? 0.14 : result.solid ? 0.08 : 0.02);
+            scene.fx.hit(new Vector3(...from), best ? 1 : result.solid ? 0.6 : 0.12);
+          }
           return;
         }
         audio.whoosh();
       }
       if (ms > Math.max(contact, plate) + 200) {
         finish(result, "miss", now);
-        ui.call(result, true, turnNote());
+        ui.verdict(result, streak, turnNote());
         showScore(results.length);
       }
     } else if (ms > plate + cfg.swing.whiffMs) {
       const r = resolveSwing(pitch, null, cfg);
       finish(r, "miss", now);
-      ui.call(r, true, turnNote());
+      ui.verdict(r, streak, turnNote());
       showScore(results.length);
     }
   } else if (phase === "miss") {
@@ -303,15 +338,28 @@ function update(now: number) {
     scene.setBall(p[0] + (from[0] - s[0]) * k, p[1] + (from[1] - s[1]) * k, p[2] + (from[2] - s[2]) * k, ms / 25);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260);
     if (ms > 180) scene.follow(true);
-    if (ms > 250 && !landed) ui.call(r, false, turnNote());
+    if (!landed) ui.trace(ms / landMs);
+    if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1500 && ms < landMs - 700) {
+      said = true;
+      ui.say(["큰 타구, 담장 쪽으로", "뻗어 갑니다", "외야 깊숙이 날아갑니다"][results.length % 3]);
+    }
     if (r.outcome === "homerun" && ms > 700) setCheer(1);
     else if (r.solid && ms > 500) setCheer(0.3);
     if (ms >= landMs && !landed) {
       landed = true;
-      ui.call(r, true, turnNote());
+      ui.verdict(r, streak, turnNote());
       showScore(results.length);
+      if (r.outcome === "homerun") {
+        audio.fanfare();
+        buzz(40, 60, 40, 60, 120);
+        if (!calm.matches) scene.lookUp(26);
+        if (!calm.matches) scene.fx.fireworks(scene.ballAt(), audio.boom);
+      } else if (!calm.matches) {
+        const b = scene.ballAt();
+        scene.fx.dust(b.clone().setY(0.05), 1.6, Math.hypot(b.x, b.z) > 30);
+      }
     }
-    if (ms > Math.max(landMs, 900) + cfg.flow.resultMs) next(now);
+    if (ms > Math.max(landMs, 900) + cfg.flow.resultMs * (r.outcome === "homerun" ? 1.7 : 1)) next(now);
   }
 }
 
@@ -333,14 +381,17 @@ let frames = 0;
 let frameSum = 0;
 let tried: { ratio: number; avg: number } | null = null;
 let tuning = true;
+let slow = 0; // 연달아 느렸던 횟수
 
-/** 느리면 해상도를 한 단계 낮춘다. 효과가 없으면(기기가 30fps로 제한한 경우 등) 되돌리고 멈춘다. */
+/** 두 번 연달아 느리면(로딩 직후의 끊김은 제외) 해상도를 한 단계 낮춘다. 효과가 없으면(기기가 30fps로 제한한 경우 등) 되돌리고 멈춘다. */
 function tune(avg: number) {
-  if (!tuning) return;
+  if (!tuning || last < 3000) return;
+  slow = avg > 19 ? slow + 1 : 0;
   if (tried && avg > tried.avg * 0.93) {
     scene.setPixelRatio(tried.ratio);
     tuning = false;
-  } else if (avg > 19 && scene.pixelRatio() > 1) {
+  } else if (slow > 1 && scene.pixelRatio() > 1) {
+    slow = 0;
     tried = { ratio: scene.pixelRatio(), avg };
     scene.setPixelRatio(Math.max(1, tried.ratio * 0.8));
   } else {
@@ -372,4 +423,4 @@ newGame(false);
 
 // 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
 if (import.meta.env.DEV)
-  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, cfg, duel, turns, current }) });
+  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, cfg, duel, turns, current, scene, still: () => (tuning = false) }) });

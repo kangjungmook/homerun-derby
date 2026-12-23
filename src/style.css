@@ -1,3 +1,4 @@
+@font-face { font-family: "Call"; src: url("./assets/call.woff") format("woff"); font-display: swap; }
 :root {
   --bg: oklch(0.21 0.018 258);
   --panel: oklch(0.25 0.015 258 / 0.92);
@@ -5,6 +6,10 @@
   --text: oklch(0.95 0.006 90);
   --muted: oklch(0.77 0.012 258);
   --amber: oklch(0.83 0.13 82);
+  --team-a: oklch(0.42 0.12 25);
+  --team-b: oklch(0.36 0.07 258);
+  --num: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --fs-xl: clamp(1.875rem, 1.6rem + 1.4vw, 2.5rem);
   --fs-s: clamp(0.8125rem, 0.75rem + 0.3vw, 0.9375rem);
   --fs-m: clamp(1rem, 0.92rem + 0.4vw, 1.1875rem);
   --fs-l: clamp(1.5rem, 1.25rem + 1.4vw, 2.125rem);
@@ -25,12 +30,54 @@ b, dd, li { font-variant-numeric: tabular-nums; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 
+/* 중계 점수판 */
 .bar {
-  display: flex; justify-content: space-between; gap: 16px;
-  padding: calc(var(--top) + 8px) calc(env(safe-area-inset-right, 0px) + 16px) 8px calc(env(safe-area-inset-left, 0px) + 16px);
-  background: var(--panel);
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; width: min(calc(100% - 16px), 440px);
+  margin: calc(var(--top) + 8px) auto 0; background: var(--panel); border-radius: 4px; overflow: hidden;
 }
+.bar p { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; }
+.bar .big:last-child, .team.b { justify-content: flex-end; }
+.bar b { font: 700 var(--fs-xl) / 1 var(--num); }
+.bar .mid { flex-direction: column; justify-content: center; gap: 4px; padding: 0 8px; }
+.bar .mid .k { line-height: 1.2; }
+.team span { font: 700 var(--fs-l) / 1 var(--num); }
+.team.a { background: var(--team-a); }
+.team.b { background: var(--team-b); }
+.pips { display: flex; gap: 4px; }
+.pips i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.pips .now { box-shadow: 0 0 0 2px var(--text); background: transparent; scale: 0.8; }
+.pips .out { background: var(--muted); height: 2px; margin: 3px 0; border-radius: 0; }
+.pips .hit { background: var(--text); }
+.pips .hr { background: var(--amber); }
 .k { font-size: var(--fs-s); color: var(--muted); }
+
+/* 판정 문구: 빠르게 꽂히고, 읽을 동안 머물다 사라진다 */
+.pop { position: absolute; left: 0; right: 0; top: calc(var(--top) + 15%); text-align: center; }
+.word {
+  display: inline-block; font: 400 clamp(3rem, 14vw, 5rem) / 1 "Call", "Barlow Condensed", sans-serif;
+  transform: skewX(-8deg); text-shadow: 0 3px 0 var(--bg), 0 0 20px oklch(0.21 0.018 258 / 0.7);
+  animation: slam 1.7s both;
+}
+.word small {
+  display: block; width: fit-content; margin: 8px auto 0; padding: 4px 12px; border-radius: 2px;
+  background: var(--panel); text-shadow: none; white-space: pre;
+  font: 600 var(--fs-m) / 1.3 "Barlow Condensed", system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+}
+.word.gold { color: var(--amber); }
+.word.gold small { background: var(--amber); color: var(--bg); }
+.word.dim { color: var(--muted); font-size: clamp(2.25rem, 10vw, 3.5rem); }
+.word.huge { font-size: clamp(4rem, 19vw, 7rem); animation-duration: 3s; }
+.word.huge small { font-size: var(--fs-l); font-weight: 700; }
+@keyframes slam {
+  0% { opacity: 0; scale: 1.9; }
+  7% { opacity: 1; scale: 0.94; }
+  12%, 82% { opacity: 1; scale: 1; translate: 0 0; }
+  100% { opacity: 0; scale: 1; translate: 0 -12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .word { animation-name: show; }
+  @keyframes show { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
+}
 
 .hint {
   position: absolute; left: 16px; right: 16px; top: 56%;
@@ -41,18 +88,27 @@ b, dd, li { font-variant-numeric: tabular-nums; }
   position: absolute; left: 50%; translate: -50% 0;
   width: min(calc(100% - 32px), 440px);
   bottom: calc(var(--bottom) + 24px);
-  padding: 16px; background: var(--panel); border-radius: 4px;
+  padding: 12px 16px; background: var(--panel); border-radius: 4px;
 }
-h2 { font-size: var(--fs-l); line-height: 1.2; font-weight: 700; }
+h2 { font: 400 clamp(2rem, 9vw, 3rem) / 1.1 "Call", "Barlow Condensed", sans-serif; }
 .note { font-size: var(--fs-s); color: var(--muted); margin-top: 4px; }
-.hr h2, li.hr { color: var(--amber); }
-dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+li.hr, .call.hr dd:last-child b, .call.hr dl div:last-child b { color: var(--amber); }
+svg { display: block; width: 100%; margin-top: 4px; overflow: visible; }
+svg[hidden] { display: none; }
+svg path, polyline { fill: none; stroke: var(--line); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.fence { stroke: var(--text); stroke-width: 3; }
+polyline { stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+circle { fill: var(--text); }
+svg text { fill: var(--muted); font: 600 13px var(--num); text-anchor: end; }
+.call.hr polyline { stroke: var(--amber); }
+.call.hr circle { fill: var(--amber); }
+dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
 dt { font-size: var(--fs-s); color: var(--muted); }
 dd { margin: 0; font-size: var(--fs-s); }
-dd b { font-size: var(--fs-l); line-height: 1.2; }
+dd b { font: 700 var(--fs-xl) / 1.05 var(--num); }
 
 .end { padding: 24px 16px 16px; pointer-events: auto; }
-ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; margin: 16px 0; text-align: center; font-size: var(--fs-s); }
+ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; margin: 16px 0; text-align: center; font: 600 var(--fs-m) / 1.4 "Barlow Condensed", system-ui, sans-serif; }
 button {
   width: 100%; min-height: 48px; border: 0; border-radius: 4px;
   background: var(--amber); color: var(--bg); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
@@ -89,3 +145,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .debug summary { min-height: 44px; line-height: 44px; cursor: pointer; }
 .debug label { display: block; }
 .debug input { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--amber); }
+.note:empty { display: none; }
+.word.cast { font-size: clamp(1.5rem, 7vw, 2.25rem); }
+.timing { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--muted); }
+/* 가운데 밝은 칸이 퍼펙트(±12ms), 그 바깥이 ±80ms까지 */
+.timing i { position: relative; flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--line) 42.8%, var(--amber) 42.8% 57.2%, var(--line) 57.2%); }
+.timing b { position: absolute; top: -4px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--text); outline: 2px solid var(--bg); }

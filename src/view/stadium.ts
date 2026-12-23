@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Config } from "../config";
 import { fenceAt } from "../sim/flight";
 import { oklch } from "./color";
@@ -25,31 +26,61 @@ export function standHeight(d: number): number {
 }
 
 /** 구장 가장자리를 따라가는 띠. (안쪽 거리, 높이) → (바깥 거리, 높이) */
-function ribbon(park: Config["park"], d0: number, y0: number, d1: number, y1: number) {
-  const n = 112;
+function ribbon(park: Config["park"], d0: number, y0: number, d1: number, y1: number, span = EDGE) {
+  const n = Math.max(8, span);
   const pos: number[] = [];
   const idx: number[] = [];
+  const uv: number[] = [];
+  let run = 0;
   for (let i = 0; i <= n; i++) {
-    const t = -EDGE + (2 * EDGE * i) / n;
+    const t = -span + (2 * span * i) / n;
     const r = edge(t, park);
     const s = Math.sin(rad(t));
     const c = -Math.cos(rad(t));
     pos.push(s * (r + d0), y0, c * (r + d0), s * (r + d1), y1, c * (r + d1));
+    // u는 실제 길이(m), v는 띠를 가로지르는 비율
+    if (i) run += Math.hypot(pos[i * 6] - pos[i * 6 - 6], pos[i * 6 + 2] - pos[i * 6 - 4]);
+    uv.push(run, 0, run, 1);
     if (i < n) idx.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   return g;
 }
 
+/** 64칸 난수를 부드럽게 이은 무늬. 셰이더 난수와 달리 기기마다 정밀도가 달라도 끊기지 않는다 */
+function noiseTexture() {
+  const N = 256;
+  let seed = 7;
+  const cells = Float32Array.from({ length: 4096 }, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  const at = (x: number, y: number) => cells[(x & 63) + (y & 63) * 64];
+  const data = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const [i, j] = [x >> 2, y >> 2];
+    const [f, h] = [(x & 3) / 4, (y & 3) / 4].map((v) => v * v * (3 - 2 * v));
+    const top = at(i, j) + (at(i + 1, j) - at(i, j)) * f;
+    const low = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * f;
+    data[x + y * N] = 255 * (top + (low - top) * h);
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
 function groundMaterial(park: Config["park"]) {
   return new THREE.ShaderMaterial({
-    uniforms: {
+    uniforms: { uNoise: { value: noiseTexture() },
       uPark: { value: new THREE.Vector2(park.fenceLine, park.fenceCenter) },
-      uGrass: { value: oklch(0.47, 0.095, 138) },
-      uGrass2: { value: oklch(0.42, 0.088, 140) },
-      uDirt: { value: oklch(0.5, 0.062, 52) },
+      uGrass: { value: oklch(0.5, 0.1, 136) },
+      uGrass2: { value: oklch(0.41, 0.09, 141) },
+      uDirt: { value: oklch(0.47, 0.07, 45) },
       uChalk: { value: oklch(0.93, 0.008, 90) },
       uHaze: { value: HAZE },
     },
@@ -69,11 +100,8 @@ function groundMaterial(park: Config["park"]) {
       varying float vD;
       uniform vec2 uPark;
       uniform vec3 uGrass, uGrass2, uDirt, uChalk, uHaze;
-      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-      }
+      uniform sampler2D uNoise;
+      float noise(vec2 p) { return texture2D(uNoise, p / 64.0).r; }
       float inside(float d, float w) { return 1.0 - smoothstep(-w, w, d); }
       float box(vec2 p, vec2 c, vec2 h) { vec2 q = abs(p - c) - h; return max(q.x, q.y); }
       void main() {
@@ -82,15 +110,22 @@ function groundMaterial(park: Config["park"]) {
         // 파울 라인 좌표계: u는 1루 라인, v는 3루 라인 방향
         vec2 q = vec2(vP.x - vP.y, -vP.x - vP.y) * 0.70710678;
         float stripe = smoothstep(-0.12, 0.12, sin(q.x * 0.52)) * 0.5 + smoothstep(-0.12, 0.12, sin(q.y * 0.52)) * 0.5;
-        float grain = noise(vP * 9.0) * 0.6 + noise(vP * 31.0) * 0.4;
-        vec3 grass = mix(uGrass2, uGrass, stripe) * (0.9 + 0.2 * mix(grain, 0.5, clamp(vD / 30.0, 0.0, 1.0)));
-        vec3 dirt = uDirt * (0.86 + 0.28 * mix(grain, 0.5, clamp(vD / 40.0, 0.0, 1.0)));
+        // 화면에서 너무 잘아지는 무늬는 스스로 사라지게 해 지글거림을 막는다
+        vec2 fw = fwidth(vP);
+        float f1 = 1.0 - smoothstep(0.25, 0.9, max(fw.x * 34.0, fw.y * 6.0));
+        float f2 = 1.0 - smoothstep(0.25, 0.9, max(fw.x * 7.0, fw.y * 2.2));
+        float blade = (noise(vec2(vP.x * 34.0, vP.y * 6.0)) - 0.5) * f1;
+        float tuft = (noise(vec2(vP.x * 7.0, vP.y * 2.2)) - 0.5) * f2;
+        float patchy = noise(vP * 0.22) - 0.5;
+        vec3 grass = mix(uGrass2, uGrass, stripe) * (1.0 + 0.34 * blade + 0.24 * tuft + 0.16 * patchy);
+        float rake = (noise(vP * vec2(5.0, 24.0)) - 0.5) * (1.0 - smoothstep(0.2, 0.8, (fw.x + fw.y) * 13.0));
+        vec3 dirt = uDirt * (1.0 + 0.2 * rake + 0.3 * tuft + 0.3 * patchy);
 
-        float arc = length(vP - vec2(0.0, -18.44)) - 28.96;
+        float arc = length(vP - vec2(0.0, -18.44)) - 28.96 + (noise(vP * 1.7) - 0.5) * 0.12;
         float skin = max(arc, -min(q.x, q.y) - 0.9);
         float infield = box(q, vec2(13.7), vec2(12.6));
         float dirtMask = inside(max(skin, -infield), w);
-        dirtMask = max(dirtMask, inside(d - 3.96, w));
+        dirtMask = max(dirtMask, inside(d - 3.96 + (noise(vP * 2.3) - 0.5) * 0.14, w));
         dirtMask = max(dirtMask, inside(length(vP - vec2(0.0, -18.44)) - 2.74, w));
         float t = clamp((-vP.y / max(d, 0.01) - 0.70710678) / 0.29289322, 0.0, 1.0);
         float fence = mix(uPark.x, uPark.y, t);
@@ -107,15 +142,19 @@ function groundMaterial(park: Config["park"]) {
           float b = box(vP, vec2(i == 0 ? -0.98 : 0.98, -0.22), vec2(0.61, 0.91));
           line = max(line, inside(abs(b) - 0.04, max(fwidth(b), 0.004) * 0.6));
         }
-        // 홈플레이트
-        line = max(line, inside(max(box(vP, vec2(0.0, -0.215), vec2(0.215)), abs(vP.x) + vP.y - 0.02), w));
+        // 홈플레이트와 투수판
+        float hp = max(box(vP, vec2(0.0, -0.215), vec2(0.215)), abs(vP.x) + vP.y - 0.02);
+        line = max(line, inside(hp, max(fwidth(hp), 0.004) * 0.6));
+        float rb = box(vP, vec2(0.45, -20.0), vec2(0.305, 0.076));
+        line = max(line, inside(rb, max(fwidth(rb), 0.004) * 0.6));
         // 1, 2, 3루
         line = max(line, inside(box(q, vec2(27.2, 0.2), vec2(0.2)), w));
         line = max(line, inside(box(q, vec2(0.2, 27.2), vec2(0.2)), w));
         line = max(line, inside(box(q, vec2(27.2), vec2(0.2)), w));
         col = mix(col, uChalk, line * 0.92);
 
-        col *= mix(1.12, 0.8, smoothstep(10.0, 120.0, d));
+        // 조명탑 빛이 겹치는 내야가 가장 밝다
+        col *= mix(1.22, 0.66, smoothstep(6.0, 125.0, length(vP - vec2(0.0, -14.0))));
         col = mix(col, uHaze, smoothstep(60.0, 260.0, vD) * 0.4);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -123,71 +162,135 @@ function groundMaterial(park: Config["park"]) {
   });
 }
 
-function crowd(park: Config["park"]) {
-  // 몸통 + 머리 사각형 두 개짜리 사람 실루엣
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute([
-    -0.42, 0, 0, 0.42, 0, 0, 0.36, 0.78, 0, -0.36, 0.78, 0,
-    -0.19, 0.82, 0, 0.19, 0.82, 0, 0.17, 1.24, 0, -0.17, 1.24, 0,
-  ], 3));
-  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+/** 사람 실루엣 8칸: 앉은 모습 4, 팔 든 모습 4. R = 옷, G = 피부, B = 머리카락의 밝기 */
+function crowdAtlas() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 128;
+  const g = c.getContext("2d")!;
+  g.lineCap = "round";
+  for (let i = 0; i < 8; i++) {
+    const x = i * 64 + 32;
+    const lean = [0, -2, 2, 1][i % 4];
+    const wide = [19, 17, 21, 18][i % 4];
+    const cloth = g.createLinearGradient(0, 50, 0, 128);
+    cloth.addColorStop(0, "#f00");
+    cloth.addColorStop(1, "#600");
+    g.fillStyle = cloth;
+    g.beginPath();
+    g.moveTo(x - wide, 128);
+    g.lineTo(x - wide, 76);
+    g.quadraticCurveTo(x - wide, 60, x - 6, 57);
+    g.lineTo(x + 6, 57);
+    g.quadraticCurveTo(x + wide, 60, x + wide, 76);
+    g.lineTo(x + wide, 128);
+    g.fill();
+    if (i > 3) {
+      for (const s of [-1, 1]) {
+        g.strokeStyle = "#c00";
+        g.lineWidth = 10;
+        g.beginPath();
+        g.moveTo(x + s * (wide - 4), 70);
+        g.lineTo(x + s * (wide + 3), 40);
+        g.stroke();
+        g.strokeStyle = "#0d0";
+        g.lineWidth = 8;
+        g.beginPath();
+        g.moveTo(x + s * (wide + 3), 34);
+        g.lineTo(x + s * (wide - 1 + (i % 2) * 4), 12);
+        g.stroke();
+      }
+    }
+    g.fillStyle = "#0b0";
+    g.fillRect(x - 5 + lean, 46, 10, 14);
+    g.fillStyle = "#0f0";
+    g.beginPath();
+    g.ellipse(x + lean, 38, 10.5, 13, 0, 0, 7);
+    g.fill();
+    g.fillStyle = i % 3 === 1 ? "#d00" : "#00f"; // 셋 중 하나는 옷 색 모자
+    g.beginPath();
+    g.ellipse(x + lean, 32, 11.5, 11, 0, Math.PI, 0);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 2;
+  return t;
+}
 
-  const places: [number, number, number, number][] = [];
+const EYE = 5; // 중견수 뒤 어두운 벽의 각도. 타자가 흰 공을 볼 수 있게 관중을 비운다
+
+function crowd(park: Config["park"]) {
+  const g = new THREE.PlaneGeometry(0.78, 1.56).translate(0, 0.6, 0);
+  const places: [number, number, number, number, number][] = [];
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (const [deck, rows] of [[LOWER, 14], [UPPER, 10]] as const) {
+  for (const [deck, rows] of [[LOWER, 18], [UPPER, 13]] as const) {
     for (let r = 0; r < rows; r++) {
       const f = (r + 0.5) / rows;
       const d = deck.near + (deck.far - deck.near) * f;
       const y = deck.y0 + (deck.y1 - deck.y0) * f;
+      // 아래층 뒷줄은 위층 그늘에 들어간다
+      const shade = deck === LOWER ? 1.2 - 0.75 * f * f : 1.05 - 0.4 * f;
       for (let t = -EDGE; t < EDGE; ) {
         const R = edge(t, park) + d;
-        t += ((1.25 + rnd() * 0.5) / R) * (180 / Math.PI);
-        if (rnd() < 0.86) places.push([Math.sin(rad(t)) * R, y, -Math.cos(rad(t)) * R, t]);
+        const deg = 180 / Math.PI / R;
+        t += (0.84 + rnd() * 0.3) * deg;
+        const aisle = Math.abs(((t + 360) % 9) - 4.5) < 0.8 * deg;
+        const dark = deck === LOWER && Math.abs(t) < EYE;
+        if (!aisle && !dark && rnd() < 0.88) places.push([Math.sin(rad(t)) * R, y, -Math.cos(rad(t)) * R, t, shade]);
       }
     }
   }
+  const extra = new Float32Array(places.length * 3); // 실루엣 번호, 밝기, 개인차
+  places.forEach((p, i) => extra.set([Math.floor(rnd() * 4), p[4], rnd()], i * 3));
+  g.setAttribute("aWho", new THREE.InstancedBufferAttribute(extra, 3));
   const mat = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
     uniforms: {
-      uTime: { value: 0 },
-      uCheer: { value: 0 },
-      uSkin: { value: oklch(0.55, 0.05, 55) },
-      uHaze: { value: HAZE },
+      uTime: { value: 0 }, uCheer: { value: 0 }, uMap: { value: crowdAtlas() },
+      uSkin: { value: oklch(0.66, 0.06, 58) }, uHaze: { value: HAZE },
     },
     vertexShader: /* glsl */ `
+      attribute vec3 aWho;
       uniform float uTime, uCheer;
-      uniform vec3 uSkin;
-      varying vec3 vC;
-      varying float vD;
+      varying vec3 vShirt;
+      varying vec2 vU;
+      varying float vD, vLit, vFlash;
       void main() {
-        vec2 at = instanceMatrix[3].xz;
-        float ph = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
+        float ph = aWho.z;
         vec3 p = position;
-        p.y += abs(sin(uTime * (5.0 + 3.0 * ph) + ph * 6.28)) * uCheer * 0.55;
-        p.x += sin(uTime * (0.6 + ph) + ph * 30.0) * 0.05;
+        float up = step(ph * 0.9 + 0.08, uCheer);
+        p.y += abs(sin(uTime * (5.0 + 3.0 * ph) + ph * 6.28)) * up * 0.35;
+        p.x += sin(uTime * (0.6 + ph) + ph * 30.0) * 0.03;
         vec4 mv = viewMatrix * instanceMatrix * vec4(p, 1.0);
         vD = -mv.z;
-        vC = gl_VertexID >= 4 ? uSkin * (0.7 + 0.5 * ph) : instanceColor;
+        vU = vec2((aWho.x + up * 4.0 + uv.x) / 8.0, uv.y);
+        vShirt = instanceColor;
+        vLit = aWho.y * (0.85 + 0.3 * ph);
         // 가끔 터지는 카메라 플래시
         float slot = floor(uTime * 7.0 + ph * 91.0);
-        float fl = step(0.99965 - uCheer * 0.004, fract(sin(slot * 91.7 + ph * 4375.5) * 43758.5));
-        vC = mix(vC, vec3(0.95), fl);
+        vFlash = step(0.9997 - uCheer * 0.003, fract(sin(slot * 91.7 + ph * 4375.5) * 43758.5));
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vC;
-      varying float vD;
-      uniform vec3 uHaze;
+      uniform sampler2D uMap;
+      uniform vec3 uSkin, uHaze;
+      varying vec3 vShirt;
+      varying vec2 vU;
+      varying float vD, vLit, vFlash;
       void main() {
-        gl_FragColor = vec4(mix(vC, uHaze, smoothstep(40.0, 260.0, vD) * 0.45), 1.0);
+        vec4 t = texture2D(uMap, vU);
+        if (t.a < 0.45) discard;
+        t.rgb /= t.a;
+        vec3 c = (t.r * vShirt + t.g * uSkin * 0.8 + t.b * vec3(0.02, 0.016, 0.014)) * vLit;
+        c = mix(c, vec3(1.0), vFlash * step(0.5, vU.y));
+        gl_FragColor = vec4(mix(c, uHaze, smoothstep(40.0, 260.0, vD) * 0.36), 1.0);
         #include <colorspace_fragment>
       }`,
   });
   const mesh = new THREE.InstancedMesh(g, mat, places.length);
   const tones = [
-    oklch(0.62, 0.012, 250), oklch(0.36, 0.02, 255), oklch(0.44, 0.03, 250), oklch(0.72, 0.01, 90),
-    oklch(0.4, 0.07, 28), oklch(0.38, 0.05, 255), oklch(0.3, 0.012, 260), oklch(0.5, 0.03, 80),
+    oklch(0.82, 0.01, 90), oklch(0.42, 0.03, 255), oklch(0.55, 0.05, 250), oklch(0.72, 0.012, 90), oklch(0.5, 0.13, 27),
+    oklch(0.44, 0.11, 25), oklch(0.36, 0.06, 258), oklch(0.34, 0.012, 260), oklch(0.62, 0.05, 80),
   ];
   const m = new THREE.Matrix4();
   places.forEach(([x, y, z, t], i) => {
@@ -197,6 +300,85 @@ function crowd(park: Config["park"]) {
   });
   mesh.frustumCulled = false;
   return { mesh, mat };
+}
+
+/** 좌석 줄과 통로가 보이는 관중석 바닥 */
+function deckTexture(rows: number) {
+  const c = document.createElement("canvas");
+  c.width = 4;
+  c.height = 256;
+  const g = c.getContext("2d")!;
+  for (let r = 0; r < rows; r++) {
+    const h = 256 / rows;
+    g.fillStyle = "#2b3444";
+    g.fillRect(0, r * h, 4, h);
+    g.fillStyle = "#161b24";
+    g.fillRect(0, r * h + h * 0.62, 4, h * 0.38);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const DISPLAY = "'Barlow Condensed', 'Arial Narrow', sans-serif";
+
+/** 위층 난간을 따라 흐르는 전광 띠 */
+function ledTexture() {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 64;
+  const g = c.getContext("2d")!;
+  const t = new THREE.CanvasTexture(c);
+  const draw = () => {
+    g.fillStyle = "#191d25";
+    g.fillRect(0, 0, 1024, 64);
+    g.font = `700 50px ${DISPLAY}`;
+    g.textBaseline = "middle";
+    g.fillStyle = "#e9b655";
+    g.fillText("HOME RUN DERBY", 40, 35);
+    g.fillStyle = "#cfd5de";
+    g.fillText("NIGHT GAME", 560, 35);
+    g.fillStyle = "#e9b655";
+    for (const x of [470, 880]) for (let i = 0; i < 3; i++) g.fillRect(x + i * 20, 22, 8, 22);
+    g.fillStyle = "rgb(20 24 31 / 0.35)";
+    for (let y = 0; y < 64; y += 4) g.fillRect(0, y, 1024, 1);
+    t.needsUpdate = true;
+  };
+  draw();
+  void document.fonts?.load(`700 50px ${DISPLAY}`).then(draw);
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.set(1 / 42, 1);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** 담장의 거리 숫자 */
+function distanceSigns(park: Config["park"], scene: THREE.Scene) {
+  for (const deg of [-43.5, -22, -9, 9, 22, 43.5]) {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 64;
+    const g = c.getContext("2d")!;
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    const draw = () => {
+      g.clearRect(0, 0, 128, 64);
+      g.font = `700 62px ${DISPLAY}`;
+      g.textAlign = "center";
+      g.fillStyle = "#e8e4d8";
+      g.fillText(edge(deg, park).toFixed(0), 64, 54);
+      t.needsUpdate = true;
+    };
+    draw();
+    void document.fonts?.load(`700 62px ${DISPLAY}`).then(draw);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.9), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+    const d = edge(deg, park) - 0.12;
+    m.position.set(Math.sin(rad(deg)) * d, 1.45, -Math.cos(rad(deg)) * d);
+    m.rotation.y = -rad(deg);
+    scene.add(m);
+  }
 }
 
 function floodlights(park: Config["park"], scene: THREE.Scene) {
@@ -213,11 +395,11 @@ function floodlights(park: Config["park"], scene: THREE.Scene) {
     new THREE.PlaneGeometry(10.4, 7), new THREE.MeshBasicMaterial({ color: oklch(0.3, 0.012, 255) }), angles.length,
   );
   const glow = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(44, 38),
+    new THREE.PlaneGeometry(58, 50),
     new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec2 vU; void main() { float g = max(0.0, 1.0 - length(vU)); gl_FragColor = vec4(vec3(1.0, 0.97, 0.9) * g * g * g * 0.42, 1.0); }`,
+      fragmentShader: `varying vec2 vU; void main() { float g = max(0.0, 1.0 - length(vU)); gl_FragColor = vec4(vec3(1.0, 0.96, 0.88) * (g * g * g * 0.5 + 0.22 * max(0.0, 1.0 - abs(vU.x)) * exp(-abs(vU.y) * 38.0)), 1.0); }`,
     }), angles.length,
   );
   const o = new THREE.Object3D();
@@ -227,8 +409,8 @@ function floodlights(park: Config["park"], scene: THREE.Scene) {
     const h = Math.abs(t) > 80 ? 44 : 52;
     const base = new THREE.Vector3(Math.sin(rad(t)) * R, 0, -Math.cos(rad(t)) * R);
     o.rotation.set(0, 0, 0);
-    o.scale.set(1, h, 1);
-    o.position.copy(base).setY(h / 2);
+    o.scale.set(1, h - 3, 1);
+    o.position.copy(base).setY((h - 3) / 2);
     o.updateMatrix();
     poles.setMatrixAt(i, o.matrix);
     o.scale.set(1, 1, 1);
@@ -259,30 +441,54 @@ function floodlights(park: Config["park"], scene: THREE.Scene) {
 
 function scoreboard(park: Config["park"], scene: THREE.Scene) {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 224;
+  canvas.width = 1024;
+  canvas.height = 448;
   const g = canvas.getContext("2d")!;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   const z = -(park.fenceCenter + 42);
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(34, 14.9), new THREE.MeshBasicMaterial({ map: tex }));
-  board.position.set(0, 41, z);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(36, 17, 1), new THREE.MeshBasicMaterial({ color: oklch(0.24, 0.012, 255) }));
-  back.position.set(0, 41, z - 0.7);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(36, 15.75), new THREE.MeshBasicMaterial({ map: tex }));
+  board.position.set(0, 42.5, z);
+  const steel = new THREE.MeshBasicMaterial({ color: oklch(0.29, 0.014, 255) });
+  const back = new THREE.Mesh(new THREE.BoxGeometry(37.6, 17.4, 1), steel);
+  back.position.set(0, 42.5, z - 0.7);
   scene.add(board, back);
-  return (labels: string[], values: string[]) => {
-    g.fillStyle = "#23272e";
-    g.fillRect(0, 0, 512, 224);
-    g.fillStyle = "#c9cdd3";
+  for (const x of [-12, 0, 12]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(1, 14, 1), steel);
+    leg.position.set(x, 28, z - 1);
+    scene.add(leg);
+  }
+  let shown: [string[], string[]] = [["", "", ""], ["", "", ""]];
+  const draw = () => {
+    const [labels, values] = shown;
+    g.fillStyle = "#1c2129";
+    g.fillRect(0, 0, 1024, 448);
+    g.fillStyle = "#303846";
+    g.fillRect(0, 0, 1024, 96);
+    for (const x of [340, 680]) g.fillRect(x, 120, 4, 300);
     g.textAlign = "center";
-    g.font = "600 34px system-ui, sans-serif";
-    g.fillText("HOME RUN DERBY", 256, 48);
-    g.font = "500 24px system-ui, sans-serif";
-    labels.forEach((s, i) => g.fillText(s, 96 + i * 160, 100));
-    g.fillStyle = "#f0c26a";
-    g.font = "700 64px system-ui, sans-serif";
-    values.forEach((s, i) => g.fillText(s, 96 + i * 160, 172));
+    g.fillStyle = "#dfe3e8";
+    g.font = `700 72px ${DISPLAY}`;
+    g.fillText("HOME RUN DERBY", 512, 73);
+    labels.forEach((s, i) => {
+      g.fillStyle = "#a9b2bf";
+      g.font = `600 56px ${DISPLAY}`;
+      g.fillText(s, 170 + i * 342, 172);
+      g.fillStyle = "#f2bf5e";
+      g.font = `700 230px ${DISPLAY}`;
+      g.fillText(values[i], 170 + i * 342, 384);
+    });
+    // 전광판 소자 격자
+    g.fillStyle = "rgb(24 29 36 / 0.3)";
+    for (let y = 0; y < 448; y += 5) g.fillRect(0, y, 1024, 1.5);
+    for (let x = 0; x < 1024; x += 5) g.fillRect(x, 0, 1.5, 448);
     tex.needsUpdate = true;
+  };
+  void document.fonts?.load(`700 72px ${DISPLAY}`).then(draw);
+  return (labels: string[], values: string[]) => {
+    shown = [labels, values];
+    draw();
   };
 }
 
@@ -291,7 +497,7 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
     new THREE.SphereGeometry(600, 24, 12),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false,
-      uniforms: { uLow: { value: HAZE }, uHigh: { value: oklch(0.19, 0.02, 262) } },
+      uniforms: { uLow: { value: oklch(0.34, 0.03, 262) }, uHigh: { value: oklch(0.18, 0.022, 265) } },
       vertexShader: `varying float vY; void main() { vY = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `varying float vY; uniform vec3 uLow, uHigh; void main() { gl_FragColor = vec4(mix(uLow, uHigh, smoothstep(0.02, 0.45, vY)), 1.0);
         #include <colorspace_fragment>
@@ -305,16 +511,27 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
   const flat = (L: number, C: number, h: number) =>
     new THREE.MeshBasicMaterial({ color: oklch(L, C, h), side: THREE.DoubleSide });
   const fh = park.fenceHeight;
-  scene.add(
-    new THREE.Mesh(ribbon(park, 0, 0, 0, fh), flat(0.31, 0.035, 165)),
-    new THREE.Mesh(ribbon(park, -0.02, fh - 0.16, -0.02, fh), flat(0.78, 0.12, 88)),
-    new THREE.Mesh(ribbon(park, 0, fh, LOWER.near, LOWER.y0), flat(0.3, 0.01, 255)),
-    new THREE.Mesh(ribbon(park, LOWER.near, LOWER.y0, LOWER.far, LOWER.y1), flat(0.29, 0.012, 255)),
-    new THREE.Mesh(ribbon(park, UPPER.near, UPPER.y0 - 2.6, UPPER.near, UPPER.y0), flat(0.37, 0.012, 255)),
-    new THREE.Mesh(ribbon(park, UPPER.near, UPPER.y0, UPPER.far, UPPER.y1), flat(0.27, 0.012, 255)),
-    new THREE.Mesh(ribbon(park, UPPER.near, UPPER.y0 - 2.6, UPPER.far, UPPER.y0 - 2.6), flat(0.22, 0.012, 255)),
-    new THREE.Mesh(ribbon(park, UPPER.far, 0, UPPER.far, UPPER.y1 + 1.2), flat(0.25, 0.012, 255)),
-  );
+  const deck = (rows: number) => new THREE.MeshBasicMaterial({ map: deckTexture(rows), side: THREE.DoubleSide });
+  const led = ledTexture();
+  const add = (g: THREE.BufferGeometry, m: THREE.Material) => scene.add(new THREE.Mesh(g, m));
+  // 색이 같은 면은 합쳐서 한 번에 그린다
+  add(ribbon(park, 0, 0, 0, fh), flat(0.33, 0.05, 160));
+  add(ribbon(park, -0.02, fh - 0.14, -0.02, fh), flat(0.82, 0.13, 90));
+  add(ribbon(park, LOWER.near, LOWER.y0, LOWER.far, LOWER.y1), deck(18));
+  add(ribbon(park, UPPER.near, UPPER.y0, UPPER.far, UPPER.y1), deck(13));
+  add(ribbon(park, 1.4, fh, LOWER.far - 6, LOWER.y1 - 1.6, EYE), flat(0.27, 0.035, 160));
+  add(ribbon(park, LOWER.far, LOWER.y1, LOWER.far, UPPER.y0 - 2.4), flat(0.6, 0.055, 78));
+  add(mergeGeometries([
+    ribbon(park, 0, fh, LOWER.near, LOWER.y0),
+    ribbon(park, UPPER.near, UPPER.y0 - 2.4, UPPER.far, UPPER.y0 - 2.4),
+    ribbon(park, UPPER.far, 0, UPPER.far, UPPER.y1 + 1.4),
+  ]), flat(0.25, 0.014, 255));
+  add(mergeGeometries([
+    ribbon(park, UPPER.near - 0.02, UPPER.y0 - 2.4, UPPER.near - 0.02, UPPER.y0 - 2),
+    ribbon(park, UPPER.near - 0.02, UPPER.y0 - 0.2, UPPER.near - 0.02, UPPER.y0 + 0.9),
+  ]), flat(0.42, 0.012, 255));
+  add(ribbon(park, UPPER.near, UPPER.y0 - 2, UPPER.near, UPPER.y0 - 0.2), new THREE.MeshBasicMaterial({ map: led, side: THREE.DoubleSide }));
+  distanceSigns(park, scene);
   // 파울 폴
   const pole = new THREE.CylinderGeometry(0.12, 0.12, 16, 8);
   for (const s of [-1, 1]) {
@@ -325,5 +542,14 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
   const people = crowd(park);
   scene.add(people.mesh);
   floodlights(park, scene);
-  return { crowd: people.mat.uniforms, board: scoreboard(park, scene) };
+  return {
+    crowd: people.mat.uniforms,
+    board: scoreboard(park, scene),
+    /** 화면에 안 잡히는 시점에서는 관중을 그리지 않는다 */
+    showCrowd: (on: boolean) => void (people.mesh.visible = on),
+    tick(time: number) {
+      people.mat.uniforms.uTime.value = time;
+      led.offset.x = (time * 0.02) % 1;
+    },
+  };
 }

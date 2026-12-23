@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import type { Config } from "../config";
 import { oklch } from "./color";
-import { BATTER, BATTER_HANDS, catcherPose, createPerson, windupPose } from "./people";
+import { BATTER, BATTER_HANDS, catcherPose, createPerson, windupPose, type Kit } from "./people";
+import { createFx } from "./fx";
 import { buildStadium } from "./stadium";
 
-const HOME_POS = new THREE.Vector3(0, 1.58, 2.35);
+const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
 const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
-const HOME_FOV = 58;
+const HOME_FOV = 46;
 export type View = "batter" | "pitcher";
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
@@ -15,6 +16,18 @@ const VIEWS = {
 };
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
 const TRAIL = 22;
+
+/** 손잡이는 짙은 테이프, 몸통은 나무색 */
+function batGeometry(profile: number[][]) {
+  const g = new THREE.LatheGeometry(profile.map(([x, h]) => new THREE.Vector2(x, h)), 24);
+  const pos = g.getAttribute("position");
+  const wood = oklch(0.7, 0.085, 70);
+  const tape = oklch(0.27, 0.012, 60);
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) (pos.getY(i) < 0.29 ? tape : wood).toArray(colors, i * 3);
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return g;
+}
 
 function ballTexture() {
   const c = document.createElement("canvas");
@@ -39,7 +52,7 @@ function ballTexture() {
 }
 
 export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: "high-performance" });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(HOME_FOV, 1, 0.05, 900);
   const stadium = buildStadium(scene, cfg.park);
@@ -87,24 +100,17 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
 
   // 1대1 대결의 선수들. 투수가 공을 놓는 손이 투구 궤적의 시작점과 겹치도록 세운다
   const RUBBER = { x: 0.45, z: -cfg.pitch.distance - 1.56 };
-  const pitcher = createPerson([0, 0, 1], "L");
-  const batter = createPerson([1, 0, 0], "none", true);
-  const catcher = createPerson([0, 0, -1], "L", true);
-  const blobG = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
-  const blobM = new THREE.MeshBasicMaterial({ color: oklch(0.2, 0.015, 60), transparent: true, opacity: 0.4, depthWrite: false });
-  for (const [who, x, z] of [[pitcher, RUBBER.x, RUBBER.z + 0.5], [batter, -0.93, 0], [catcher, 0, 1.45]] as const) {
-    const blob = new THREE.Mesh(blobG, blobM);
-    blob.position.set(x, 0.012, z);
-    blob.scale.set(0.5, 1, 0.75);
-    who.group.add(blob);
+  const pitcher = createPerson({ glove: true });
+  const batter = createPerson({ helmet: true });
+  const catcher = createPerson({ glove: true, helmet: true, mask: true });
+  for (const who of [pitcher, batter, catcher]) {
     who.group.visible = false;
     scene.add(who.group);
   }
-  // 두 선수의 유니폼: [상의, 하의, 모자]
-  const KITS = [
-    [oklch(0.88, 0.008, 90), oklch(0.86, 0.008, 90), oklch(0.34, 0.05, 28)],
-    [oklch(0.45, 0.045, 250), oklch(0.72, 0.01, 250), oklch(0.32, 0.04, 255)],
-  ] as const;
+  const KITS: Kit[] = [
+    { shirt: oklch(0.93, 0.006, 90), pants: oklch(0.92, 0.006, 90), under: oklch(0.4, 0.11, 25), cap: oklch(0.4, 0.12, 25), trim: oklch(0.42, 0.13, 25), number: "11" },
+    { shirt: oklch(0.38, 0.06, 255), pants: oklch(0.8, 0.008, 255), under: oklch(0.3, 0.045, 258), cap: oklch(0.31, 0.055, 258), trim: oklch(0.92, 0.01, 90), number: "7" },
+  ];
 
   // 공, 잔상, 바닥 그림자
   const R = cfg.physics.ballRadius;
@@ -124,15 +130,30 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * 0.0052) / R);
 
   // 배트: 노브가 원점, +y로 뻗음
-  const profile = [[0, 0], [0.026, 0], [0.026, 0.018], [0.0125, 0.035], [0.0125, 0.3], [0.02, 0.45], [0.031, 0.6], [0.033, 0.7], [0.032, 0.82], [0.02, 0.85], [0, 0.852]];
+  const profile = [[0, 0], [0.026, 0], [0.026, 0.018], [0.0125, 0.035], [0.0125, 0.285], [0.0128, 0.295], [0.0135, 0.34], [0.02, 0.45], [0.031, 0.6], [0.033, 0.7], [0.032, 0.82], [0.02, 0.85], [0, 0.852]];
   const bat = new THREE.Mesh(
-    new THREE.LatheGeometry(profile.map(([x, h]) => new THREE.Vector2(x, h)), 16), lambert(0.66, 0.075, 68),
+    batGeometry(profile), new THREE.MeshPhongMaterial({ vertexColors: true, specular: oklch(0.5, 0.02, 80), shininess: 60 }),
   );
   scene.add(bat);
   const heldBat = new THREE.Mesh(bat.geometry, bat.material);
   heldBat.position.set(...BATTER_HANDS.at);
   heldBat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...BATTER_HANDS.dir).normalize());
   batter.group.add(heldBat);
+  // 1인칭으로 보이는 타자의 장갑과 팔
+  const gloveM = lambert(0.88, 0.01, 90);
+  const armM = lambert(0.33, 0.05, 258);
+  const palms = [0.075, 0.16].map(() => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12).scale(0.043, 0.046, 0.05), gloveM);
+    const a = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.056, 1, 16), armM);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.0445, 0.046, 1, 16), gloveM);
+    cuff.scale.y = 0.13;
+    cuff.position.y = 0.4;
+    a.add(cuff);
+    scene.add(m, a);
+    return { m, a };
+  });
+  const ELBOWS = [new THREE.Vector3(-0.56, 0.5, 2.1), new THREE.Vector3(-0.86, 0.62, 2.1)];
+  const REST_AT = new THREE.Vector3(-0.24, 0.76, 1.15); // 준비 자세의 손 위치
   const UP = new THREE.Vector3(0, 1, 0);
   const dir = new THREE.Vector3();
 
@@ -158,11 +179,18 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   meter.visible = false;
   scene.add(meter);
 
+  const fx = createFx(scene);
+  const trailMat = trail.material as THREE.MeshBasicMaterial;
+  const plain = trailMat.color.clone();
+  const hot = oklch(0.85, 0.13, 75);
+
   const look = HOME_LOOK.clone();
   const want = new THREE.Vector3();
   let following = false;
   let view: View = "batter";
   let shake = 0;
+  let punch = 0;
+  let lift = 0; // 홈런 뒤 불꽃이 보이게 시선을 올리는 높이 (m)
   let pixelRatio = Math.min(devicePixelRatio, 2);
   let time = 0;
 
@@ -183,12 +211,13 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     /** 1대1 대결: 피칭머신 대신 선수들을 세운다 */
     setPlayers(pitcherKit: 0 | 1, v: View) {
       machine.visible = false;
+      stadium.showCrowd(v === "batter");
       pitcher.group.visible = true;
       batter.group.visible = catcher.group.visible = v === "pitcher";
-      pitcher.dress(...(KITS[pitcherKit] as unknown as [THREE.Color, THREE.Color, THREE.Color]));
-      const kit = KITS[1 - pitcherKit] as unknown as [THREE.Color, THREE.Color, THREE.Color];
-      batter.dress(...kit);
-      catcher.dress(KITS[pitcherKit][2], KITS[pitcherKit][1], KITS[pitcherKit][2]);
+      const field = KITS[pitcherKit];
+      pitcher.dress(field);
+      batter.dress(KITS[1 - pitcherKit]);
+      catcher.dress({ ...field, shirt: field.cap, number: "2" });
       batter.pose(BATTER);
       view = v;
     },
@@ -233,21 +262,44 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       trailPts.length = 0;
     },
     clearTrail: () => void (trailPts.length = 0),
+    /** 정타면 공 꼬리가 달아오른다 */
+    heat(on: boolean) {
+      trailMat.color.copy(on ? hot : plain);
+      trailMat.opacity = on ? 0.42 : 0.2;
+    },
+    fx,
+    ballAt: () => ball.position,
+    /** 화면을 순간적으로 당겼다 놓는다 */
+    punch: (amount: number) => void (punch = amount),
     /** u: -1 준비, 0 타격 순간, 그 뒤 팔로스루 */
     setBat(u: number, x: number, h: number, z: number, visible = true) {
       bat.visible = visible;
+      for (const p of palms) p.m.visible = p.a.visible = visible;
+      if (!visible) return;
       const k = Math.min(Math.max(u, -1), 1.6);
       const ease = k < 0 ? -((-k) ** 1.6) : 1 - (1 - k / 1.6) ** 2;
-      const yaw = k < 0 ? ease * 1.9 : ease * 2.6;
-      const lift = k < 0 ? -ease * 0.75 : ease * 0.55;
+      const yaw = k < 0 ? ease * 2.2 : ease * 2.6;
+      const lift = k < 0 ? -ease * 1.12 : ease * 0.55;
       dir.set(Math.cos(yaw) * Math.cos(lift), Math.sin(lift) - 0.12 * (1 + Math.min(ease, 0)), -Math.sin(yaw) * Math.cos(lift)).normalize();
       // 타격 순간에 배트 중심이 정확히 (x, h, z)에 온다
       bat.position.set(x - SWEET * 0.99, h + SWEET * 0.12, z);
+      if (k < 0) bat.position.lerp(REST_AT, (-k) ** 1.3);
+      if (k <= -1) bat.position.y += Math.sin(time * 2.2) * 0.006;
       bat.quaternion.setFromUnitVectors(UP, dir);
+      palms.forEach(({ m, a }, i) => {
+        m.position.copy(bat.position).addScaledVector(dir, 0.07 + i * 0.085);
+        m.quaternion.copy(bat.quaternion);
+        const to = ELBOWS[i].clone().sub(m.position);
+        const len = to.length();
+        a.position.copy(m.position).addScaledVector(to, 0.5);
+        a.scale.set(1, len, 1);
+        a.quaternion.setFromUnitVectors(UP, to.normalize().negate());
+      });
     },
     follow(on: boolean) {
       following = on;
       if (!on) {
+        lift = 0;
         camera.position.copy(VIEWS[view].pos);
         look.copy(VIEWS[view].look);
         camera.fov = VIEWS[view].fov;
@@ -255,6 +307,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         camera.updateProjectionMatrix();
       }
     },
+    lookUp: (m: number) => void (lift = m),
     shake: (amount: number) => void (shake = amount),
     setCheer: (v: number) => void (stadium.crowd.uCheer.value = v),
     pixelRatio: () => pixelRatio,
@@ -264,18 +317,24 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     },
     render(dt: number) {
       time += dt;
-      stadium.crowd.uTime.value = time;
+      stadium.tick(time);
       wheels[0].rotation.x += dt * 34;
       wheels[1].rotation.x -= dt * 34;
       if (following) {
         const b = ball.position;
         want.set(b.x * 0.55, Math.max(3.2, b.y * 0.55 + 3), Math.min(6, b.z * 0.55 + 9));
         camera.position.lerp(want, 1 - Math.exp(-dt * 2.4));
-        look.lerp(b, 1 - Math.exp(-dt * 9));
+        want.set(b.x, b.y + lift, b.z);
+        look.lerp(want, 1 - Math.exp(-dt * (lift ? 2.5 : 9)));
         camera.fov += (50 - camera.fov) * (1 - Math.exp(-dt * 2));
         camera.updateProjectionMatrix();
       }
       camera.lookAt(look);
+      if (punch > 0) {
+        punch = punch < 0.001 ? 0 : punch * Math.exp(-dt * 9);
+        camera.zoom = 1 + punch;
+        camera.updateProjectionMatrix();
+      }
       if (shake > 0.0005) {
         camera.rotateX((Math.random() - 0.5) * shake);
         camera.rotateY((Math.random() - 0.5) * shake);
@@ -290,6 +349,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         trail.setMatrixAt(i, m);
       }
       trail.instanceMatrix.needsUpdate = true;
+      fx.tick(time, camera, renderer.domElement.height);
       renderer.render(scene, camera);
     },
   };

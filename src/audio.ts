@@ -2,6 +2,7 @@
 let ctx: BaseAudioContext | null = null;
 let out: AudioNode;
 let sfx: GainNode; // 타격음은 관중보다 앞에 나오게 키운다
+let echo: GainNode; // 텅 빈 하늘과 관중석에서 돌아오는 메아리
 let noise: AudioBuffer;
 let crowdGain: GainNode;
 let crowdTone: BiquadFilterNode;
@@ -14,11 +15,25 @@ export function setup(c: BaseAudioContext) {
   limiter.threshold.value = -8;
   limiter.ratio.value = 12;
   limiter.attack.value = 0.002;
-  limiter.connect(c.destination);
+  const master = c.createGain();
+  master.gain.value = 0.8; // 리미터가 놓친 첫 순간도 1을 넘지 않게 한다
+  limiter.connect(master).connect(c.destination);
   out = limiter;
   sfx = c.createGain();
   sfx.gain.value = 3;
   sfx.connect(limiter);
+  echo = c.createGain();
+  const far = c.createBiquadFilter();
+  far.type = "lowpass";
+  far.frequency.value = 1500;
+  for (const [sec, vol] of [[0.17, 0.3], [0.31, 0.17], [0.47, 0.08]]) {
+    const d = c.createDelay(1);
+    d.delayTime.value = sec;
+    const g = c.createGain();
+    g.gain.value = vol;
+    echo.connect(d).connect(g).connect(far);
+  }
+  far.connect(limiter);
   noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -64,9 +79,9 @@ export function pause(hidden: boolean) {
   if (ctx instanceof AudioContext) void (hidden ? ctx.suspend() : ctx.resume());
 }
 
-function burst(type: BiquadFilterType, f0: number, f1: number, q: number, peak: number, attack: number, decay: number) {
+function burst(type: BiquadFilterType, f0: number, f1: number, q: number, peak: number, attack: number, decay: number, wait = 0, far = false) {
   if (!ctx) return;
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + wait;
   const src = ctx.createBufferSource();
   src.buffer = noise;
   const f = ctx.createBiquadFilter();
@@ -75,35 +90,79 @@ function burst(type: BiquadFilterType, f0: number, f1: number, q: number, peak: 
   f.frequency.setValueAtTime(f0, t);
   f.frequency.exponentialRampToValueAtTime(f1, t + attack + decay);
   const g = ctx.createGain();
+  g.gain.value = 0; // 예약한 시각 직전에 소리가 새어 딱 튀는 것을 막는다
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   src.connect(f).connect(g).connect(sfx);
+  if (far) g.connect(echo);
   src.start(t, Math.random() * 3);
   src.stop(t + attack + decay + 0.02);
 }
 
-function ring(freq: number, peak: number, decay: number) {
+function ring(freq: number, peak: number, decay: number, wait = 0, far = false) {
   if (!ctx) return;
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + wait;
   const o = ctx.createOscillator();
   o.frequency.setValueAtTime(freq * 1.06, t);
   o.frequency.exponentialRampToValueAtTime(freq, t + 0.012);
   const g = ctx.createGain();
+  g.gain.value = 0;
   g.gain.setValueAtTime(peak, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
   o.connect(g).connect(sfx);
+  if (far) g.connect(echo);
   o.start(t);
   o.stop(t + decay + 0.02);
 }
 
 /** 정타: 짧고 단단한 나무 소리 */
-export function crack() {
-  burst("highpass", 1800, 1200, 0.7, 0.9, 0.001, 0.035);
-  burst("bandpass", 1500, 900, 1.2, 1.1, 0.001, 0.09);
+export function crack(perfect = false) {
+  burst("highpass", 1800, 1200, 0.7, 0.9, 0.001, 0.035, 0, true);
+  burst("bandpass", 1500, 900, 1.2, 1.1, 0.001, 0.09, 0, true);
   ring(1180, 0.5, 0.07);
-  ring(520, 0.7, 0.11);
+  ring(520, 0.7, 0.11, 0, true);
   ring(190, 0.6, 0.09);
+  if (!perfect) return;
+  // 배트 중심에 정확히 맞으면 묵직한 저음과 짧은 울림이 더해진다
+  ring(72, 0.9, 0.22);
+  ring(2350, 0.07, 0.4, 0.015, true);
+}
+
+/** 공이 포수 미트에 꽂히는 소리 */
+export function mitt() {
+  burst("lowpass", 1300, 300, 0.8, 0.9, 0.001, 0.06, 0, true);
+  burst("bandpass", 950, 700, 1.4, 0.5, 0.001, 0.045);
+  ring(150, 0.5, 0.08);
+}
+
+/** 투수가 팔을 휘두르며 공을 채는 소리 */
+export function whip() {
+  burst("bandpass", 600, 2400, 1.3, 0.3, 0.07, 0.07);
+  burst("highpass", 2600, 2000, 0.7, 0.24, 0.001, 0.03, 0.075);
+}
+
+/** 버튼이나 투구 게이지를 맞춘 순간의 짧은 확인음. good이면 두 음 */
+export function tick(good: boolean) {
+  ring(good ? 880 : 420, 0.12, 0.09);
+  if (good) ring(1320, 0.12, 0.16, 0.07);
+}
+
+/** 홈런 불꽃 */
+export function boom(i: number) {
+  burst("lowpass", 420, 90, 0.6, 0.5, 0.004, 0.55, 0, true);
+  ring(58, 0.35, 0.3);
+  for (let n = 0; n < 7; n++) burst("highpass", 3200, 2600, 0.7, 0.05, 0.001, 0.03, 0.22 + n * 0.05 + (i % 3) * 0.013);
+}
+
+/** 홈런 확정: 야구장 오르간 네 음 */
+export function fanfare() {
+  [392, 523, 659, 784].forEach((f, i) => {
+    const long = i === 3 ? 0.9 : 0.2;
+    ring(f, 0.13, long, i * 0.13, true);
+    ring(f * 2, 0.06, long * 0.7, i * 0.13, true);
+    ring(f * 3, 0.025, long * 0.5, i * 0.13);
+  });
 }
 
 /** 빗맞음: 둔하고 낮은 소리 */
@@ -120,7 +179,8 @@ export function whoosh() {
 
 /** 피칭머신이 공을 뱉는 소리. 타이밍의 기준이 된다. */
 export function thump() {
-  burst("lowpass", 700, 240, 0.7, 0.28, 0.002, 0.09);
+  burst("lowpass", 900, 260, 0.7, 0.9, 0.002, 0.09);
+  ring(120, 0.25, 0.07);
 }
 
 /** 0 = 웅성거림, 1 = 홈런 함성 */
