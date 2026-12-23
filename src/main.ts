@@ -32,7 +32,7 @@ const calm = () => settings.calm || reduced.matches;
 const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
 const root = document.querySelector<HTMLElement>("#ui")!;
 const ui = createUi(root, () => toMenu(), () => goOn(), () => cancel(), () => shoot());
-const scene = createScene(canvas, cfg); // 화면(ui)의 작은 창을 찾아 쓰므로 그다음에 만든다
+const scene = createScene(canvas, cfg, () => calm()); // 화면(ui)의 작은 창을 찾아 쓰므로 그다음에 만든다
 let base = JSON.stringify(cfg); // 이번 난이도의 원래 수치
 const adjusted = () => JSON.stringify(cfg) !== base;
 
@@ -763,7 +763,7 @@ document.addEventListener("keydown", (e) => {
 function cock(now: number): number {
   const u = (now - air) / cfg.swing.delayMs;
   const left = 1 - (now - air) / cfg.input.recoverMs;
-  if (air && left > 0) return left > 0.4 ? Math.min(u, 1.6) : 2.6 * (left / 0.4) - 1;
+  if (air && left > 0) return left > 0.4 ? u : -1;
   const p = path.at(-1);
   if (!pressed || !p || watched) return -1;
   const load = clamp((Math.max(...path.map((q) => q.y)) - p.y) / 0.6, [0, 1]);
@@ -876,7 +876,7 @@ function update(now: number, gap: number) {
           if (result.solid) audio.crack(best, held === "metal");
           else audio.thud();
           from = at(pitch.path, contact);
-          const stop = calm() ? 0 : cfg.flow.hitStopMs * (best ? 2 : result.solid ? 1.3 : 0.2);
+          const stop = calm() ? 0 : Math.max(48, cfg.flow.hitStopMs * (best ? 2 : result.solid ? 1.3 : 0)); // 보이는 배트가 공에 닿을 때까지는 공을 잡아 둔다
           if (watched) {
             // 중계처럼 홈 쪽 카메라로 바꿔 타구를 쫓는다
             scene.setMeter(0, 0, null);
@@ -927,7 +927,7 @@ function update(now: number, gap: number) {
     }
   } else if (phase === "miss") {
     scene.hideBall();
-    scene.setBat(swing === missed ? -1 : 1.6, aim.x, aim.y, 0, swing !== null && !watched);
+    scene.setBat(swing === missed ? -1 : 9, aim.x, aim.y, 0, swing !== null && !watched);
     if (watched && swing) scene.swingRival(1.6, aim.y);
     if (ms > (minor() ? cfg.flow.callMs : cfg.flow.whiffMs)) offer(now);
   } else if (phase === "flight" && result?.flight) {

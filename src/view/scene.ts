@@ -5,10 +5,11 @@ import { oklch } from "./color";
 import { createFielders } from "./fielders";
 import { batterEnter, batterIdle, batterLoop, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
 import { createFx } from "./fx";
-import { forearmGeometry, gripGeometry, placeHand } from "./hands";
+import { type Arm, forearmGeometry, gripGeometry, placeArm, upperArmGeometry } from "./hands";
 import type { Bases } from "../sim/field";
 import { createRunners } from "./runners";
 import { buildStadium } from "./stadium";
+import { mixSwing, newSwing, swingAt } from "./swing";
 
 const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
 const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
@@ -56,7 +57,7 @@ function ballTexture() {
   return t;
 }
 
-export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
+export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => boolean) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: "high-performance" });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(HOME_FOV, 1, 0.05, 900);
@@ -100,23 +101,26 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
 
   const batOf = createBats(renderer);
   const bat = new THREE.Mesh(batOf("standard").geometry, batOf("standard").material);
-  scene.add(bat);
   const heldBat = new THREE.Mesh(bat.geometry, bat.material);
   const rack = createRack(scene, batOf);
   batter.group.add(heldBat);
-  // 1인칭으로 보이는 타자의 장갑과 팔
-  const skin = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const [grip, forearm] = [gripGeometry(), forearmGeometry()];
-  // 아래가 왼손, 위가 오른손
-  const palms = [-1, 1].map((side) => {
-    const m = new THREE.Mesh(grip, skin);
-    m.scale.x = side;
-    const a = new THREE.Mesh(forearm, skin);
-    scene.add(m, a);
-    return { m, a };
+  // 1인칭으로 보이는 내 배트와 두 팔. 아래가 왼손, 위가 오른손
+  const own = new THREE.Group();
+  const cloth = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const [grip, forearm, upperArm] = [gripGeometry(), forearmGeometry(), upperArmGeometry()];
+  const arms = [-1, 1].map((side): Arm => {
+    const [hand, fore, upper] = [grip, forearm, upperArm].map((g) => new THREE.Mesh(g, cloth));
+    hand.scale.x = side;
+    own.add(hand, fore, upper);
+    return { hand, fore, upper };
   });
-  const ELBOWS = [new THREE.Vector3(-0.56, 0.5, 2.1), new THREE.Vector3(-0.86, 0.62, 2.1)];
-  const REST_AT = new THREE.Vector3(-0.24, 0.76, 1.15); // 준비 자세의 손 위치
+  own.add(bat);
+  scene.add(own);
+  const POLES = [new THREE.Vector3(-0.8, -0.6, 0), new THREE.Vector3(0.8, -0.6, 0)]; // 팔꿈치가 벌어지는 쪽
+  const [now, goal, from] = [newSwing(), newSwing(), newSwing()];
+  let [batU, fromU, batTime] = [-9, 0, 0];
+  const STRIDE = new THREE.Vector3(-0.04, -0.05, -0.55); // 휘두를 때 몸이 나가는 거리 (m)
+  let lean = 0; // 휘두르며 앞으로 나간 정도 (0~1)
   const UP = new THREE.Vector3(0, 1, 0);
   const dir = new THREE.Vector3();
 
@@ -369,8 +373,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       const { left, top, width, height } = canvas.getBoundingClientRect();
       const v = VIEWS.batter;
       const k = (2 * Math.abs(v.pos.z) * Math.tan((v.fov * Math.PI) / 360)) / fit / height;
-      want.set(0, 0.81, 0).project(camera); // 카메라가 살짝 내려다보므로 가운데 높이를 기준으로 잰다
-      return [(px - left - ((want.x + 1) / 2) * width) * k, 0.81 - (py - top - ((1 - want.y) / 2) * height) * k];
+      // 카메라가 살짝 내려다보므로 가운데 높이(0.81m)가 화면에 놓이는 자리를 기준으로 잰다. 휘두르며 움직인 카메라는 따지지 않는다
+      const down = Math.atan2(v.pos.y - 0.81, v.pos.z) - Math.atan2(v.pos.y - v.look.y, v.pos.z - v.look.z);
+      const mid = Math.tan(down) * v.pos.z; // m, 화면 가운데에서 아래로
+      return [(px - left - width / 2) * k, 0.81 - (py - top - height / 2) * k + mid];
     },
     setSwipe(path: { x: number; y: number }[] | null) {
       swipe.visible = path !== null && path.length > 1;
@@ -422,24 +428,34 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     punch: (amount: number) => void (punch = amount),
     /** u: -2 끝까지 모음, -1 준비, 0 타격 순간, 그 뒤 팔로스루 */
     setBat(u: number, x: number, h: number, z: number, visible = true) {
-      bat.visible = visible;
-      for (const p of palms) p.m.visible = p.a.visible = visible;
+      own.visible = visible;
       if (!visible) return;
-      const load = Math.min(1, Math.max(0, -1 - u));
-      const k = Math.min(Math.max(u, -1), 1.6);
-      const ease = k < 0 ? -((-k) ** 1.6) : 1 - (1 - k / 1.6) ** 2;
-      const yaw = k < 0 ? ease * 2.2 - load * 0.55 : ease * 2.6;
-      const lift = k < 0 ? -ease * 1.12 + load * 0.2 : ease * 0.55;
-      dir.set(Math.cos(yaw) * Math.cos(lift), Math.sin(lift) - 0.12 * (1 + Math.min(ease, 0)), -Math.sin(yaw) * Math.cos(lift)).normalize();
-      // 타격 순간에 배트 중심이 정확히 (x, h, z)에 온다
-      bat.position.set(x - SWEET * 0.99, h + SWEET * 0.12, z);
-      if (k < 0) bat.position.lerp(REST_AT, (-k) ** 1.3);
-      bat.position.x -= load * 0.05;
-      bat.position.y -= load * 0.05;
-      bat.position.z += load * 0.1;
-      if (k <= -1) bat.position.y += Math.sin(time * 2.2) * 0.006;
-      bat.quaternion.setFromUnitVectors(UP, dir);
-      palms.forEach(({ m, a }, i) => placeHand(m, a, want.copy(bat.position).addScaledVector(dir, 0.078 + i * 0.088), dir, ELBOWS[i]));
+      const dt = Math.max(0, time - batTime);
+      batTime = time;
+      // 손짓은 공에 닿기 직전에야, 스페이스바는 닿는 순간에 스윙이 된다. 보이는 배트는 순간이동하거나 되돌아가지 않고 제 빠르기로 따라잡는다
+      const last = batU;
+      if (u > -1 && last !== -9) u = Math.max(last, Math.min(u, Math.max(last, -0.6) + dt * 14));
+      swingAt(u, x, h, z, SWEET, goal);
+      // 모은 자세에서 이어 가다가 맞는 순간에 딱 맞춘다
+      if (u > -1 && last <= -1) {
+        mixSwing(from, now, 1);
+        fromU = u;
+      }
+      if (u <= -1) mixSwing(now, goal, last === -9 ? 1 : 1 - Math.exp(-dt / 0.06));
+      else {
+        mixSwing(now, goal, 1);
+        if (u < 0 && fromU < 0) {
+          const k = (u / fromU) ** 2;
+          mixSwing(now, from, k);
+          for (const v of [now.hands, now.left, now.right]) v.addScaledVector(STRIDE, k * lean); // 모은 손은 나가는 몸을 따라간다
+        }
+      }
+      batU = u;
+      lean += ((u > -1 && !calm() ? 1 : 0) - lean) * (1 - Math.exp(-dt / (u > -1 ? 0.05 : 0.16)));
+      bat.position.copy(now.hands);
+      if (u <= -1) bat.position.y += Math.sin(time * 2.2) * 0.006;
+      bat.quaternion.setFromUnitVectors(UP, now.dir);
+      arms.forEach((a, i) => placeArm(a, want.copy(bat.position).addScaledVector(now.dir, 0.078 + i * 0.088), now.dir, i ? now.right : now.left, POLES[i]));
     },
     /**
      * 공이 홈을 지나는 순간을 포수 뒤에서 찍어 to에 그린다. bat은 스윙한 조준점.
@@ -453,7 +469,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       cam.position.set(-0.22, 1.2, 4.2);
       cam.lookAt(-0.22, 0.84, 0);
       cam.updateMatrixWorld();
-      const off = [bat, trail, aim, zone, swipe, meter, route, pitcher.group, catcher.group, ...palms.flatMap((p) => [p.m, p.a])];
+      const off = [own, trail, aim, zone, swipe, meter, route, pitcher.group, catcher.group];
       const was = [ball, shadow, batter.group, heldBat, ...off].map((o) => [o, o.visible] as const);
       const keep = { p: ball.position.clone(), s: ball.scale.clone(), r: ball.rotation.x, g: shadow.position.clone() };
       for (const o of off) o.visible = false;
@@ -546,7 +562,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       rack.tick(dt, time, drifting);
       if (following) {
         // 눈높이를 벗어나면 1인칭 팔과 배트는 치운다. 그 자리에 타자가 서 있다
-        if (camera.position.y > 2.4) for (const o of [bat, ...palms.flatMap((p) => [p.m, p.a])]) o.visible = false;
+        if (camera.position.y > 2.4) own.visible = false;
         // 중계 카메라: 홈 뒤 높은 자리에서, 공과 그 아래 땅이 함께 보이도록 당기고 민다
         const b = ball.position;
         const c = camera.position;
@@ -570,6 +586,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         if (drifting) drift += dt;
         camera.position.x = VIEWS[view].pos.x + (view === "bat" ? 0 : view === "rank" ? Math.sin(drift * 0.16) * 14 : Math.sin(drift * 0.4) * 0.12);
       }
+      // 휘두를 때 몸이 공 쪽으로 따라 나간다
+      if (view === "batter" && !following && !near) camera.position.copy(HOME_POS).add(want.copy(STRIDE).multiplyScalar(lean));
       camera.lookAt(look);
       if (punch > 0) {
         punch = punch < 0.001 ? 0 : punch * Math.exp(-dt * 9);

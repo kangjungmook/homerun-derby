@@ -66,27 +66,72 @@ export function gripGeometry() {
   return g;
 }
 
-/** 손목(y = 1)에서 팔꿈치(y = 0)까지. 길이는 늘려 쓴다. 팔뚝은 팔꿈치 쪽 1/3에서 가장 굵다 */
-export function forearmGeometry() {
-  const g = new THREE.LatheGeometry(
-    [[0.05, 0], [0.054, 0.25], [0.055, 0.45], [0.05, 0.62], [0.041, 0.78], [0.032, 0.92], [0.0285, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 18,
-  );
-  // 언더셔츠의 주름
-  return paint(g, (p) => NAVY.clone().multiplyScalar(0.92 + 0.1 * Math.sin(p.y * 46 + p.x * 60)));
-}
+const JERSEY = oklch(0.4, 0.06, 255);
+const [UPPER, FORE] = [0.33, 0.31]; // m, 어깨에서 팔꿈치, 팔꿈치에서 손목
 
-const [x, y, z] = [new V(), new V(), new V()];
+/** 팔 한 토막. y = 0에서 1까지고 길이는 늘려 쓴다. rings: [반지름, y], 납작한 정도 flat, 옷 주름의 깊이 fold */
+function limb(rings: number[][], flat: number, fold: number, color: (y: number) => THREE.Color) {
+  const line = new THREE.SplineCurve(rings.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(40);
+  const g = new THREE.LatheGeometry(line, 28);
+  const p = g.getAttribute("position");
+  const shade: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const [px, py, pz] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const a = Math.atan2(pz, px);
+    // 팔을 비스듬히 감는 주름. 접히는 팔꿈치 쪽일수록 깊다
+    const w = Math.sin(py * 34 + Math.sin(a) * 2.2) * 0.6 + Math.sin(py * 21 - Math.cos(a) * 3 + 1) * 0.4;
+    const k = 1 + fold * w;
+    p.setXYZ(i, px * k, py, pz * k * flat);
+    shade.push(1 + fold * 5 * w);
+  }
+  g.computeVertexNormals();
+  let i = 0;
+  return paint(g, (v) => color(v.y).clone().multiplyScalar(shade[i++]));
+}
+/** 팔꿈치(y = 0)에서 손목(y = 1)까지. 팔꿈치 쪽 1/3에서 가장 굵고 손목은 납작하다 */
+export const forearmGeometry = () => limb(
+  [[0.044, -0.06], [0.047, 0], [0.052, 0.18], [0.052, 0.32], [0.045, 0.55], [0.036, 0.78], [0.031, 0.93], [0.03, 1.02]], 0.88, 0.018,
+  (y) => (y > 0.86 && y < 0.9 ? WHITE : NAVY),
+);
+/** 어깨(y = 0)에서 팔꿈치(y = 1)까지. 잘린 끝이 보이지 않게 어깨 뒤로 더 길다. 유니폼 소매가 팔꿈치 위에서 끝난다 */
+export const upperArmGeometry = () => limb(
+  [[0.1, -2], [0.09, -0.6], [0.085, 0], [0.083, 0.3], [0.08, 0.6], [0.079, 0.7], [0.076, 0.715], [0.052, 0.72], [0.05, 0.85], [0.047, 1], [0.042, 1.06]], 0.95, 0.022,
+  (y) => (y > 0.716 ? NAVY : y > 0.65 ? WHITE : JERSEY),
+);
+
+const [x, y, z, wrist, elbow, mid] = [new V(), new V(), new V(), new V(), new V(), new V()];
 const basis = new THREE.Matrix4();
-/** 배트를 쥔 손과 그 팔을 놓는다. at: 쥔 자리, along: 배트 방향, elbow: 팔꿈치 */
-export function placeHand(hand: THREE.Mesh, arm: THREE.Mesh, at: THREE.Vector3, along: THREE.Vector3, elbow: THREE.Vector3) {
+const UP = new V(0, 1, 0);
+export interface Arm { hand: THREE.Mesh; fore: THREE.Mesh; upper: THREE.Mesh }
+/** 두 점 사이에 팔 토막을 놓는다 */
+function span(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
+  m.position.copy(a);
+  mid.copy(b).sub(a);
+  m.scale.set(1, mid.length(), 1);
+  m.quaternion.setFromUnitVectors(UP, mid.normalize());
+}
+/** 배트를 쥔 손과 그 팔을 놓는다. at: 쥔 자리, along: 배트 방향, shoulder: 어깨, pole: 팔꿈치가 벌어지는 쪽 */
+export function placeArm({ hand, fore, upper }: Arm, at: THREE.Vector3, along: THREE.Vector3, shoulder: THREE.Vector3, pole: THREE.Vector3) {
+  // 팔꿈치는 어깨와 손목 사이에서 남는 팔 길이만큼 pole 쪽으로 꺾인다. 모자라면 조금 늘인다
+  const bend = (to: THREE.Vector3) => {
+    mid.copy(to).sub(shoulder);
+    const d = mid.length();
+    const s = Math.max(1, d / (UPPER + FORE) / 0.985);
+    const [u, f] = [UPPER * s, FORE * s];
+    const a = (u * u - f * f + d * d) / (2 * d);
+    mid.divideScalar(d);
+    x.copy(pole).addScaledVector(mid, -pole.dot(mid)).normalize();
+    elbow.copy(shoulder).addScaledVector(mid, a).addScaledVector(x, Math.sqrt(Math.max(0, u * u - a * a)));
+  };
+  bend(at);
   y.copy(along);
   z.copy(elbow).sub(at);
   z.addScaledVector(y, -z.dot(y)).normalize();
   x.crossVectors(y, z);
   hand.position.copy(at);
   hand.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, z));
-  arm.position.copy(elbow);
-  z.multiplyScalar(WRIST).add(at).addScaledVector(x, 0.01 * hand.scale.x).sub(elbow);
-  arm.scale.set(1, z.length(), 1);
-  arm.quaternion.setFromUnitVectors(y.set(0, 1, 0), z.normalize());
+  wrist.copy(at).addScaledVector(z, WRIST).addScaledVector(x, 0.01 * hand.scale.x);
+  bend(wrist);
+  span(fore, elbow, wrist);
+  span(upper, shoulder, elbow);
 }
