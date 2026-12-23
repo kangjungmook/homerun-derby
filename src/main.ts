@@ -6,6 +6,7 @@ import * as audio from "./audio";
 import * as api from "./api";
 import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
+import { readSwing, track, undercut, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { playDuel, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
@@ -85,6 +86,7 @@ let notice = { text: "", until: 0 };
 let route = "";
 let current: Pitch | null = null; // 지금 던지는 공
 const aim = { x: 0, y: 0 };
+let path: Touch[] = []; // 치는 손가락이 지나온 자리. t는 이벤트 시각 (ms)
 
 function setCheer(level: number) {
   if (level === cheerTo) return;
@@ -217,7 +219,6 @@ function newGame(id: string | null = null, given?: number) {
   results = [];
   streak = 0;
   ui.mode("alone");
-  ui.howTo(cfg.flow.cue[level]);
   scene.setAlone("batter");
   windup(performance.now() + 700); // 타석에 들어설 틈
 }
@@ -361,7 +362,6 @@ function nextTurn() {
   route = "";
   if (!watched) {
     phase = "stand";
-    ui.howTo(cfg.flow.cue.duel);
     ui.hint(duel.turns.every((t) => t.pitcher === m.side())); // 처음 타석에 들어설 때만
   }
   else if (m.thrown || m.log.length > turns.length) waitSeen();
@@ -533,10 +533,12 @@ const buzz = (...ms: number[]) => void (settings.vibrate && !calm() && navigator
 
 blockZoom();
 bindInput(canvas, {
-  press(stamp) {
+  press(stamp, x, y) {
     pressed = true;
     dropped = false;
     pressedAt = stamp;
+    path = [];
+    touch(x, y, stamp);
     if (phase === "aim") {
       match!.hold(true); // 타자 화면의 투수가 글러브를 올린다
       tell();
@@ -544,7 +546,7 @@ bindInput(canvas, {
     audio.unlock();
     if (phase === "idle") windup(performance.now());
   },
-  move(dx, dy) {
+  move(dx, dy, x, y, stamp) {
     if (phase === "aim") {
       // 투수는 홈을 마주 보므로 화면 오른쪽이 -x다
       const k = scene.metersPerPx() * cfg.duel.aimGain * settings.aim;
@@ -552,12 +554,10 @@ bindInput(canvas, {
       aim.y = clamp(aim.y - dy * k, cfg.duel.aimY);
       return;
     }
-    if (swing || watched || (phase !== "windup" && phase !== "pitch" && phase !== "stand")) return;
-    const k = scene.metersPerPx() * cfg.input.aimGain * settings.aim;
-    aim.x = clamp(aim.x + dx * k, cfg.input.aimX);
-    aim.y = clamp(aim.y - dy * k, cfg.input.aimY);
+    touch(x, y, stamp);
+    hitBall();
   },
-  release(stamp, heldMs, x, y) {
+  release(_, heldMs, x, y) {
     audio.unlock(); // 터치는 손을 뗄 때만 소리를 허용하는 브라우저가 있다
     if (!dropped && ui.onCancel(x, y)) cancel();
     pressed = false;
@@ -573,19 +573,51 @@ bindInput(canvas, {
       match!.throw({ type: ui.pitchType(), x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e });
       tell();
       waitSeen();
-    } else if (phase === "pitch" && !swing && !watched) {
-      const t = Math.round((stamp - t0 - cfg.input.latencyMs) * 10);
-      if (t < 0) return;
-      swing = { t, x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000) };
-      if (isDuel) {
-        match!.answer(swing);
-        tell();
-      }
-      result = resolveSwing(current!, swing, cfg);
-      ui.hint(false);
-    }
+    } else hitBall(true);
   },
 });
+
+/** 치는 손가락의 자리를 적는다 */
+function touch(px: number, py: number, stamp: number) {
+  if (phase === "aim") return;
+  const [x, y] = scene.toPlate(px, py);
+  track(path, { t: stamp, x, y });
+}
+
+/** 손가락이 공 자리를 지났으면 스윙한다 */
+function hitBall(lifted = false) {
+  if (phase !== "pitch" || swing || watched) return;
+  const from = t0 + cfg.input.latencyMs;
+  swing = readSwing(path.map((p) => ({ ...p, t: p.t - from })), current!.plateY, cfg, lifted);
+  if (!swing) return;
+  [aim.x, aim.y] = [swing.x / 1000, swing.y / 1000];
+  if (isDuel) {
+    match!.answer(swing);
+    tell();
+  }
+  result = resolveSwing(current!, swing, cfg);
+  ui.hint(false);
+}
+
+/** 배트를 모은 정도와 밀어 나간 정도를 배트의 자세로 바꾼다 (-2 끝까지 모음, -1 준비, 0 공에 닿음) */
+function cock(now: number): number {
+  const p = path.at(-1);
+  if (!pressed || !p || watched) return -1;
+  const load = clamp((cfg.input.midY - p.y) / 0.6, [0, 1]);
+  const low = Math.min(...path.filter((q) => q.t > now - 250).map((q) => q.y), p.y);
+  const pushed = phase === "pitch" && p.y > low ? clamp((p.y - low) / Math.max(0.05, current!.plateY - low), [0, 1]) : 0;
+  aim.x = clamp(p.x, [-0.4, 0.4]);
+  return -(1 + load) * (1 - pushed);
+}
+
+/** 이 깊이에서 밀면 나올 타구 */
+function loadName(): string {
+  const y = path.at(-1)!.y;
+  if (cfg.input.midY - y < cfg.input.minPush) return "";
+  const S = cfg.swing;
+  const deg = S.baseLaunchDeg + (S.launchDegPerMiss * undercut(y, cfg.input.midY, cfg)) / S.whiffHeight;
+  return deg < 8 ? "땅볼 각도" : deg < 17 ? "라인드라이브 각도" : deg < 40 ? "홈런 각도" : "너무 높은 각도";
+}
 
 // 버튼을 누를 때와 소리 크기를 바꿀 때 짧게 소리를 낸다. 첫 화면부터 소리가 켜진다
 for (const type of ["click", "change"]) document.addEventListener(type, (e) => {
@@ -608,11 +640,10 @@ function update(now: number, gap: number) {
   pace = 1;
   const ms = now - t0;
   scene.setAim(aim.x, aim.y, !swing && !watched && ["idle", "stand", "windup", "pitch", "aim"].includes(phase));
-  const cue = cfg.flow.cue[isDuel ? "duel" : level];
-  const plateMs = (current?.plateSec ?? 0) * 1000;
-  const cued = !watched && !swing && current !== null && (phase === "windup" || (phase === "pitch" && ms < plateMs));
-  scene.setCue(cued && cue === "spot" ? [current!.plateX, current!.plateY] : null,
-    cued && cue !== "none" && phase === "pitch" ? plateMs - cfg.swing.delayMs - ms : null);
+  const batting = !watched && (phase === "stand" || phase === "windup" || phase === "pitch");
+  const loading = batting && pressed && !swing && path.length > 0;
+  ui.load(loading ? loadName() : "");
+  scene.setSwipe(batting && (loading || swing) ? path.filter((p) => p.t > path.at(-1)!.t - 160) : null);
   const windupMs = cfg.flow.windupMs + (isDuel ? cfg.flow.duelReadyMs : 0);
   scene.setLamp(phase === "windup" && ms > windupMs - 450);
   if (isDuel) {
@@ -631,7 +662,7 @@ function update(now: number, gap: number) {
     if (phase === "aim" && m.log.length > turns.length) waitSeen(); // 취소보다 상대의 스윙이 먼저였다
     ui.cancel(
       canCancel(now) ? `취소 (${cancels}번 남음)` :
-      pressed && ((phase === "aim") || (phase === "pitch" && !watched && !swing)) ? "여기서 떼면 취소" : "",
+      pressed && phase === "aim" ? "여기서 떼면 취소" : "",
     );
   }
   if (isDuel && phase === "pitch") scene.setPitcher(1 + ms / cfg.flow.windupMs);
@@ -653,7 +684,7 @@ function update(now: number, gap: number) {
       }
     }
   } else if (phase === "windup" || phase === "idle" || phase === "stand") {
-    scene.setBat(-1, aim.x, aim.y, 0, !watched);
+    scene.setBat(cock(now), aim.x, aim.y, 0, !watched);
     if (phase === "windup" && ms >= windupMs) {
       phase = "pitch";
       t0 = now;
@@ -680,8 +711,9 @@ function update(now: number, gap: number) {
       mitted = true;
       audio.mitt();
     }
+    if (!swing) scene.setBat(cock(now), aim.x, aim.y, 0, !watched);
     if (swing && result) {
-      const contact = swing.t / 10 + cfg.swing.delayMs;
+      const contact = swing.t / 10;
       const reach = clamp(at(pitch.path, contact)[2], [-0.7, 0.6]);
       scene.setBat((ms - contact) / cfg.swing.delayMs, aim.x, aim.y, result.flight ? reach : 0, !watched);
       if (watched) scene.swingRival((ms - contact) / (ms < contact ? 260 : 160), aim.y);

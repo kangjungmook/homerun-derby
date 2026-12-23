@@ -48,7 +48,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button class="plain" data-id="duel">친구랑 하기<small>링크로 불러 각자 폰으로 대결</small></button>
       <div class="levels two">
         <button class="plain" data-go="bat">배트<small data-id="batNow"></small></button>
-        <button class="plain" data-go="settings">설정<small>소리, 조준</small></button>
+        <button class="plain" data-go="settings">설정<small>소리, 진동</small></button>
       </div>
     </section>
     <section data-s="bat" hidden>
@@ -75,7 +75,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <section data-s="settings" hidden>
       <header><h1>설정</h1><button class="link" data-go="home">메뉴로</button></header>
       <label class="row">소리 크기<input type="range" min="0" max="1" step="0.05" data-k="volume" /></label>
-      <label class="row">조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
+      <label class="row">던질 때 조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <button class="plain" data-go="name">닉네임 바꾸기</button>

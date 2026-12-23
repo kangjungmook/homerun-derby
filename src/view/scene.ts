@@ -181,16 +181,15 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   );
   aim.renderOrder = zone.renderOrder = 5;
   scene.add(aim, zone);
-  // 타자에게 보이는 공이 올 자리와, 손을 뗄 순간 조준 원만큼 줄어드는 원
-  const cueMat = new THREE.MeshBasicMaterial({ color: oklch(0.83, 0.13, 82), transparent: true, depthTest: false, side: THREE.DoubleSide });
-  const spot = new THREE.Mesh(new THREE.CircleGeometry(0.036, 32), cueMat);
-  const closing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.08, 56), cueMat);
-  spot.renderOrder = closing.renderOrder = 5;
-  spot.visible = closing.visible = false;
-  scene.add(spot, closing);
-  const AIM_R = 0.066;
-  const hudIdle = hud.color.clone();
-  const hudOn = oklch(0.84, 0.17, 145);
+  // 손가락이 지나간 길. 공의 어디를 지났는지 눈으로 남긴다
+  const SWIPE = 32;
+  const swipe = new THREE.Line(
+    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(SWIPE * 3), 3)),
+    new THREE.LineBasicMaterial({ color: oklch(0.97, 0.01, 90), transparent: true, opacity: 0.7, depthTest: false }),
+  );
+  swipe.frustumCulled = swipe.visible = false;
+  swipe.renderOrder = 5;
+  scene.add(swipe);
   const meter = new THREE.Mesh(
     new THREE.RingGeometry(0.093, 0.105, 48),
     new THREE.MeshBasicMaterial({ color: oklch(0.83, 0.13, 82), transparent: true, depthTest: false, side: THREE.DoubleSide }),
@@ -330,21 +329,29 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       route.visible = path !== null;
       if (path) routePts = Array.from({ length: Math.min(DOTS, Math.floor(end / 4) + 1) }, (_, i) => path.slice(i * 12, i * 12 + 3)).flat();
     },
-    /** at: 공이 올 자리, left: 손을 뗄 때까지 남은 ms. null이면 그 표시를 숨긴다. 자리를 안 보이면 원은 조준점을 따라간다 */
-    setCue(at: [number, number] | null, left: number | null = null) {
-      spot.visible = at !== null;
-      closing.visible = left !== null;
-      const on = at !== null && Math.hypot(aim.position.x - at[0], aim.position.y - at[1]) < 0.04;
-      hud.color.copy(on ? hudOn : hudIdle); // 겹치면 초록
-      if (at) spot.position.set(at[0], at[1], 0);
-      closing.position.copy(at ? spot.position : aim.position);
-      if (left !== null) closing.scale.setScalar(Math.max(0.03, AIM_R + left / 2600));
+    /** 화면의 자리(px)가 홈플레이트 면(z = 0)의 어디인지 */
+    toPlate(px: number, py: number): [number, number] {
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      const v = VIEWS.batter;
+      const k = (2 * Math.abs(v.pos.z) * Math.tan((v.fov * Math.PI) / 360)) / fit / height;
+      want.set(0, 0.81, 0).project(camera); // 카메라가 살짝 내려다보므로 가운데 높이를 기준으로 잰다
+      return [(px - left - ((want.x + 1) / 2) * width) * k, 0.81 - (py - top - ((1 - want.y) / 2) * height) * k];
+    },
+    setSwipe(path: { x: number; y: number }[] | null) {
+      swipe.visible = path !== null && path.length > 1;
+      if (!path) return;
+      const p = swipe.geometry.attributes.position as THREE.BufferAttribute;
+      const pts = path.slice(-SWIPE);
+      pts.forEach((q, i) => p.setXYZ(i, q.x, q.y, 0));
+      p.needsUpdate = true;
+      swipe.geometry.setDrawRange(0, pts.length);
     },
     setAim(x: number, h: number, visible: boolean) {
       aim.position.set(x, h, 0);
       aim.scale.setScalar(view === "pitcher" ? 1.4 : 1);
       zone.material.opacity = view === "pitcher" ? 0.8 : 0.6;
-      aim.visible = zone.visible = visible;
+      zone.visible = visible;
+      aim.visible = visible && view === "pitcher"; // 타자는 조준점 없이 공만 보고 친다
     },
     setLamp(on: boolean) {
       lampMat.color.copy(on ? lampOn : lampOff);
@@ -375,19 +382,23 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     ballAt: () => ball.position,
     /** 화면을 순간적으로 당겼다 놓는다 */
     punch: (amount: number) => void (punch = amount),
-    /** u: -1 준비, 0 타격 순간, 그 뒤 팔로스루 */
+    /** u: -2 끝까지 모음, -1 준비, 0 타격 순간, 그 뒤 팔로스루 */
     setBat(u: number, x: number, h: number, z: number, visible = true) {
       bat.visible = visible;
       for (const p of palms) p.m.visible = p.a.visible = visible;
       if (!visible) return;
+      const load = Math.min(1, Math.max(0, -1 - u));
       const k = Math.min(Math.max(u, -1), 1.6);
       const ease = k < 0 ? -((-k) ** 1.6) : 1 - (1 - k / 1.6) ** 2;
-      const yaw = k < 0 ? ease * 2.2 : ease * 2.6;
-      const lift = k < 0 ? -ease * 1.12 : ease * 0.55;
+      const yaw = k < 0 ? ease * 2.2 - load * 0.55 : ease * 2.6;
+      const lift = k < 0 ? -ease * 1.12 + load * 0.2 : ease * 0.55;
       dir.set(Math.cos(yaw) * Math.cos(lift), Math.sin(lift) - 0.12 * (1 + Math.min(ease, 0)), -Math.sin(yaw) * Math.cos(lift)).normalize();
       // 타격 순간에 배트 중심이 정확히 (x, h, z)에 온다
       bat.position.set(x - SWEET * 0.99, h + SWEET * 0.12, z);
       if (k < 0) bat.position.lerp(REST_AT, (-k) ** 1.3);
+      bat.position.x -= load * 0.05;
+      bat.position.y -= load * 0.05;
+      bat.position.z += load * 0.1;
       if (k <= -1) bat.position.y += Math.sin(time * 2.2) * 0.006;
       bat.quaternion.setFromUnitVectors(UP, dir);
       palms.forEach(({ m, a }, i) => {
@@ -412,7 +423,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       cam.position.set(-0.22, 1.2, 4.2);
       cam.lookAt(-0.22, 0.84, 0);
       cam.updateMatrixWorld();
-      const off = [bat, trail, aim, zone, spot, closing, meter, route, pitcher.group, catcher.group, ...palms.flatMap((p) => [p.m, p.a])];
+      const off = [bat, trail, aim, zone, swipe, meter, route, pitcher.group, catcher.group, ...palms.flatMap((p) => [p.m, p.a])];
       const was = [ball, shadow, batter.group, ...off].map((o) => [o, o.visible] as const);
       const keep = { p: ball.position.clone(), s: ball.scale.clone(), r: ball.rotation.x, g: shadow.position.clone() };
       for (const o of off) o.visible = false;

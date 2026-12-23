@@ -10,9 +10,9 @@ const MID: PitchInput = { type: "fastball", x: 0, y: 810, e: 0 };
 const WIDE: PitchInput = { type: "slider", x: 420, y: 810, e: 0 };
 const mm = (v: number, [lo, hi]: number[]) => Math.round(Math.min(hi, Math.max(lo, v)) * 1000);
 const swingAt = (p: Pitch, ms: number, dx: number, dy: number) => ({
-  t: Math.max(0, Math.round((p.plateSec * 1000 - C.swing.delayMs + ms) * 10)),
+  t: Math.max(0, Math.round((p.plateSec * 1000 + ms) * 10)),
   x: mm(p.plateX - dx, C.input.aimX),
-  y: mm(p.plateY - dy, C.input.aimY),
+  y: mm(p.plateY - dy, C.input.aimY), a: 0, s: 5000,
 });
 const homer: Turn = { pitch: MID, swing: swingAt(throwDuel(MID, C), 0, 0, 0.025) };
 const ball: Turn = { pitch: WIDE, swing: null };
@@ -92,7 +92,7 @@ describe("재계산과 입력 검사", () => {
     bad({ x: 451 });
     bad({ y: 810.5 });
     bad({ e: NaN });
-    bad({}, { t: -1, x: 0, y: 800 });
+    bad({}, { t: -1, x: 0, y: 800, a: 0, s: 5000 });
   });
 });
 

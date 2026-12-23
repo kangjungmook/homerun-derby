@@ -19,7 +19,7 @@ ok("이름 바꾸기", (await call({ do: "name", name: id + "b", token: a.token 
 ok("이름 없이 시작 거절", (await call({ do: "start", rules })).s === 400);
 ok("다른 규칙 거절", (await call({ do: "start", rules: 1, token: a.token })).s === 400);
 const run = await call({ do: "start", rules, token: a.token });
-const inputs = makePitches(run.seed, C).map((p, i) => i === 4 ? null : ({ t: Math.round((p.plateSec * 1000 - 80 + (i - 5) * 7) * 10), x: Math.round(p.plateX * 1000), y: Math.round(p.plateY * 1000) - 15 + i * 3 }));
+const inputs = makePitches(run.seed, C).map((p, i) => i === 4 ? null : ({ t: Math.round((p.plateSec * 1000 + (i - 5) * 7) * 10), x: Math.round(p.plateX * 1000), y: Math.round(p.plateY * 1000) - 15 + i * 3, a: (i - 5) * 40, s: 3000 + i * 400 }));
 ok("너무 빠른 기록 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs })).s === 400);
 await new Promise((r) => setTimeout(r, 15500));
 ok("망가진 입력 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs: [1], bat: "heavy" })).s === 400);

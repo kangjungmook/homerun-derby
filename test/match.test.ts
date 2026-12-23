@@ -23,7 +23,7 @@ function turn(a: Match, b: Match, swing = true) {
   h.watch();
   t.hear(wire(h));
   expect(t.seen(t.log.length)).toBe(true);
-  h.answer(swing ? { t: 5000, x: 0, y: 800 } : null);
+  h.answer(swing ? { t: 5800, x: 0, y: 800, a: 0, s: 5000 } : null);
   t.hear(wire(h));
 }
 

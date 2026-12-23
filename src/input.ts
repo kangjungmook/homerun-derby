@@ -1,6 +1,7 @@
 export interface Handlers {
-  press(stamp: number): void;
-  move(dxPx: number, dyPx: number): void;
+  press(stamp: number, x: number, y: number): void;
+  /** 앞의 둘은 움직인 거리, x와 y는 화면에서의 자리 (px) */
+  move(dxPx: number, dyPx: number, x: number, y: number, stamp: number): void;
   /** stamp: 손을 뗀 이벤트의 시각 (performance.now 기준 ms) */
   release(stamp: number, heldMs: number, x: number, y: number): void;
 }
@@ -44,19 +45,24 @@ export function bindInput(el: HTMLElement, h: Handlers): void {
     x = e.clientX;
     y = e.clientY;
     downAt = stampOf(e);
-    h.press(downAt);
+    h.press(downAt, x, y);
   });
   el.addEventListener("pointermove", (e) => {
     if (e.pointerId !== id) return;
-    h.move(e.clientX - x, e.clientY - y);
-    x = e.clientX;
-    y = e.clientY;
+    // 한 프레임에 묶여 온 움직임도 하나씩 풀어 빠른 스윙을 촘촘히 읽는다
+    const all = e.getCoalescedEvents?.() ?? [];
+    for (const m of all.length ? all : [e]) {
+      h.move(m.clientX - x, m.clientY - y, m.clientX, m.clientY, stampOf(m));
+      x = m.clientX;
+      y = m.clientY;
+    }
   });
   el.addEventListener("pointerup", (e) => {
     if (e.pointerId !== id) return;
     id = null;
-    h.move(e.clientX - x, e.clientY - y);
     const t = stampOf(e);
+    if (e.clientX !== x || e.clientY !== y) h.move(e.clientX - x, e.clientY - y, e.clientX, e.clientY, t);
+    [x, y] = [e.clientX, e.clientY];
     h.release(t, t - downAt, x, y);
   });
   // 시스템 제스처로 끊기면 스윙하지 않는다

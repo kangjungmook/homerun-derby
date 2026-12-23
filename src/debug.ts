@@ -3,14 +3,15 @@ import type { SwingResult } from "./sim/contact";
 
 // [config 경로, 이름, 최소, 최대, 간격]
 const SLIDERS: [string, string, number, number, number][] = [
-  ["swing.delayMs", "스윙 지연 ms", 0, 160, 5],
+  ["swing.fullSpeed", "온 힘의 빠르기 m/s", 2, 10, 0.5],
   ["swing.whiffMs", "타이밍 허용 ms", 40, 140, 5],
   ["swing.whiffHeight", "상하 허용 m", 0.06, 0.25, 0.005],
   ["swing.whiffWidth", "좌우 허용 m", 0.1, 0.5, 0.01],
   ["swing.batKmh", "배트 속도 km/h", 90, 160, 1],
   ["swing.sprayDegPerMs", "1ms당 좌우 각도", 0.4, 2, 0.05],
   ["swing.baseLaunchDeg", "기본 발사각", 0, 35, 1],
-  ["input.aimGain", "조준 감도", 0.5, 3, 0.05],
+  ["input.levelDrop", "수평 스윙 깊이 m", 0.1, 0.6, 0.01],
+  ["input.liftGain", "깊이당 올려치기", 0.05, 0.5, 0.01],
   ["input.latencyMs", "지연 보정 ms", -50, 100, 5],
   ["pitch.startKmh", "4구째 속도 km/h", 80, 130, 1],
   ["pitch.endKmh", "마지막 속도 km/h", 90, 160, 1],
@@ -53,7 +54,7 @@ export function createDebug(cfg: Config, onChange: () => void) {
     swing(r: SwingResult) {
       const cm = (v: number) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}cm`;
       hit = r.timingMs === null ? "스윙 없음"
-        : `타이밍 ${r.timingMs >= 0 ? "+" : ""}${r.timingMs.toFixed(1)}ms (- 빠름)\n공-배트 좌우 ${cm(r.missX!)} 상하 ${cm(r.missY!)}\n방향 ${r.sprayDeg.toFixed(0)}° 회전 ${r.backspin.toFixed(0)}rpm ${r.outcome}`;
+        : `타이밍 ${r.timingMs >= 0 ? "+" : ""}${r.timingMs.toFixed(1)}ms (- 빠름)\n공-배트 좌우 ${cm(r.missX!)} 상하 ${cm(r.missY!)}\n배트 ${r.batKmh.toFixed(0)}km/h 방향 ${r.sprayDeg.toFixed(0)}° 회전 ${r.backspin.toFixed(0)}rpm ${r.outcome}`;
       draw();
     },
   };

@@ -5,9 +5,11 @@ import type { Pitch } from "./pitch";
 
 /** 서버로 보낼 입력. 전부 정수라 직렬화해도 값이 변하지 않는다. */
 export interface SwingInput {
-  t: number; // 투구 시작부터 손을 뗀 순간까지, 0.1ms 단위
-  x: number; // 조준점, mm
+  t: number; // 투구 시작부터 배트가 공 자리를 지난 순간까지, 0.1ms 단위
+  x: number; // 배트 중심, mm
   y: number;
+  a: number; // 민 방향, 0.1도 단위. 0은 가운데, 음수면 왼쪽
+  s: number; // 민 빠르기, mm/s
 }
 
 export type Outcome = "take" | "whiff" | "foul" | "grounder" | "liner" | "fly" | "homerun";
@@ -18,6 +20,7 @@ export interface SwingResult {
   missX: number | null; // m, 공 - 배트 중심
   missY: number | null;
   solid: boolean;
+  batKmh: number;
   exitKmh: number;
   launchDeg: number;
   sprayDeg: number; // 음수면 좌측(당겨침)
@@ -51,26 +54,27 @@ export function launch(
 export function resolveSwing(pitch: Pitch, input: SwingInput | null, c: Config): SwingResult {
   const none: SwingResult = {
     outcome: "take", timingMs: null, missX: null, missY: null, solid: false,
-    exitKmh: 0, launchDeg: 0, sprayDeg: 0, backspin: 0, distance: 0, flight: null,
+    batKmh: 0, exitKmh: 0, launchDeg: 0, sprayDeg: 0, backspin: 0, distance: 0, flight: null,
   };
   if (!input) return none;
   const S = c.swing;
-  const timingMs = input.t / 10 + S.delayMs - pitch.plateSec * 1000;
+  const timingMs = input.t / 10 - pitch.plateSec * 1000;
   const missX = pitch.plateX - input.x / 1000;
   const missY = pitch.plateY - input.y / 1000;
   const nt = timingMs / S.whiffMs;
   const nx = missX / S.whiffWidth;
   const ny = missY / S.whiffHeight;
-  const seen = { ...none, timingMs, missX, missY };
+  const batKmh = S.batKmh * (S.softest + (1 - S.softest) * Math.min(1, input.s / 1000 / S.fullSpeed));
+  const seen = { ...none, timingMs, missX, missY, batKmh };
   if (nt * nt > 1 || nx * nx + ny * ny > 1) return { ...seen, outcome: "whiff" };
 
   const off = (missX - S.sweetX) / S.whiffWidth; // 음수면 손잡이 쪽에 맞았다
   const quality =
     (1 - S.lossHeight * ny * ny) * (1 - (off < 0 ? S.lossHandle : S.lossTip) * off * off) * (1 - S.lossTiming * nt * nt);
   const exitKmh =
-    quality * (S.restitution * pitch.plateSpeed * 3.6 + (1 + S.restitution) * S.batKmh);
+    quality * (S.restitution * pitch.plateSpeed * 3.6 + (1 + S.restitution) * batKmh);
   const launchDeg = S.baseLaunchDeg + S.launchDegPerMiss * ny;
-  const sprayDeg = timingMs * S.sprayDegPerMs;
+  const sprayDeg = input.a / 10 + timingMs * S.sprayDegPerMs;
   const spin = S.baseBackspin + S.backspinPerMiss * ny;
   const backspin = Math.max(-S.maxBackspin, Math.min(S.maxBackspin, spin));
   const sidespin = (-sprayDeg / 45) * S.sideSpin;

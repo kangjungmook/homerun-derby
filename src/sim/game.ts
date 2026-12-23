@@ -24,7 +24,8 @@ export const inMm = (v: number, [lo, hi]: number[]) =>
 
 export function checkSwing(i: SwingInput | null, c: Config): void {
   if (!i) return;
-  if (!Number.isInteger(i.t) || i.t < 0 || !inMm(i.x, c.input.aimX) || !inMm(i.y, c.input.aimY))
+  const whole = [i.t, i.a, i.s].every(Number.isInteger);
+  if (!whole || i.t < 0 || i.s < 0 || Math.abs(i.a) > c.swing.maxAimDeg * 10 || !inMm(i.x, c.input.aimX) || !inMm(i.y, c.input.aimY))
     throw new Error("잘못된 스윙 입력");
 }
 

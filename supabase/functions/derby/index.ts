@@ -70,7 +70,7 @@ async function handle(q: Record<string, unknown>) {
     if (!run.finished_at) {
       const took = Date.now() - Date.parse(run.started_at);
       if (took < 15_000 || took > 3_600_000) throw new Refuse("한 판에 걸린 시간이 맞지 않아 기록하지 않았습니다");
-      const inputs = (q.inputs as (SwingInput | null)[]).map((i) => i && { t: i.t, x: i.x, y: i.y });
+      const inputs = (q.inputs as (SwingInput | null)[]).map((i) => i && { t: i.t, x: i.x, y: i.y, a: i.a, s: i.s });
       if (!isBat(q.bat) || q.bat === "metal") throw new Refuse("랭킹전에서는 나무 배트만 쓸 수 있습니다");
       let g;
       try { g = playGame(run.seed, inputs, CONFIG, q.bat); } catch { throw new Refuse("잘못된 기록입니다"); }

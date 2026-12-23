@@ -11,9 +11,9 @@ const hit = (kmh: number, deg: number, rpm: number, spray = 0) =>
 
 /** 오차를 지정해 스윙한다 */
 const swing = (p: Pitch, ms: number, dx = 0, dy = 0): SwingInput => ({
-  t: Math.round((p.plateSec * 1000 - C.swing.delayMs + ms) * 10),
+  t: Math.round((p.plateSec * 1000 + ms) * 10),
   x: Math.round((p.plateX - dx) * 1000),
-  y: Math.round((p.plateY - dy) * 1000),
+  y: Math.round((p.plateY - dy) * 1000), a: 0, s: 5000,
 });
 
 describe("타구 비행", () => {
@@ -109,8 +109,8 @@ describe("판정", () => {
   const p = throwPitch("fastball", 110, 0, 0.8, C);
 
   it("타이밍이 빠르면 왼쪽, 늦으면 오른쪽", () => {
-    expect(resolveSwing(p, swing(p, -25), C).sprayDeg).toBeLessThan(-20);
-    expect(resolveSwing(p, swing(p, 25), C).sprayDeg).toBeGreaterThan(20);
+    expect(resolveSwing(p, swing(p, -25), C).sprayDeg).toBeLessThan(-15);
+    expect(resolveSwing(p, swing(p, 25), C).sprayDeg).toBeGreaterThan(15);
   });
 
   it("상하 어긋남과 타이밍에 따라 결과가 나뉜다", () => {
@@ -156,8 +156,8 @@ describe("재현성", () => {
   it("잘못된 입력은 거부한다", () => {
     expect(() => playGame(1.5, inputs, C)).toThrow();
     expect(() => playGame(42, inputs.slice(1), C)).toThrow();
-    expect(() => playGame(42, inputs.map(() => ({ t: 1.5, x: 0, y: 800 })), C)).toThrow();
-    expect(() => playGame(42, inputs.map(() => ({ t: 1, x: 9000, y: 800 })), C)).toThrow();
+    expect(() => playGame(42, inputs.map(() => ({ t: 1.5, x: 0, y: 800, a: 0, s: 5000 })), C)).toThrow();
+    expect(() => playGame(42, inputs.map(() => ({ t: 1, x: 9000, y: 800, a: 0, s: 5000 })), C)).toThrow();
   });
 
   it("자체 sin/cos이 정확하고, sim은 엔진별로 다른 함수를 쓰지 않는다", () => {

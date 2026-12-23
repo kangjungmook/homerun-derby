@@ -40,7 +40,7 @@ export const CONFIG = {
     },
   },
   swing: {
-    delayMs: 80, // 손을 뗀 뒤 배트가 공에 닿기까지
+    delayMs: 80, // 배트가 공을 지나 돌아 나가는 빠르기 (화면용)
     whiffMs: 75, // 이보다 어긋나면 헛스윙
     whiffHeight: 0.11, // m, 상하 허용 (실제 약 0.07 + 폰 조작 보정)
     whiffWidth: 0.28, // m, 좌우 허용
@@ -50,7 +50,11 @@ export const CONFIG = {
     sweetX: 0, // m, 가장 잘 맞는 지점. 음수면 손잡이 쪽 (조작 허용치에 맞춰 실제의 3배로 키운 길이)
     lossHandle: 0.46, // 손잡이 쪽 끝에 맞았을 때의 정확도 손실(0~1)
     lossTip: 0.38, // 배트 끝 쪽
-    sprayDegPerMs: 1.0, // 45도를 넘으면 파울 방향
+    // 민 방향으로 날아가되, 이르면 왼쪽으로 늦으면 오른쪽으로 밀린다. 45도를 넘으면 파울
+    sprayDegPerMs: 0.8,
+    maxAimDeg: 60, // 민 방향의 한계
+    fullSpeed: 5, // m/s, 손가락이 이 이상 빠르면 온 힘으로 친 것. 폰에서 1초에 화면 세로의 두 배쯤
+    softest: 0.7, // 아주 천천히 밀었을 때의 배트 속도 비율
     baseLaunchDeg: 18, // 정중앙에 맞았을 때
     launchDegPerMiss: 62, // 상하 허용치만큼 빗맞았을 때 더해지는 각
     baseBackspin: 1500, // rpm
@@ -88,10 +92,18 @@ export const CONFIG = {
     longHit: 80, // m
   },
   input: {
-    aimGain: 1.25, // 손가락 이동 대비 조준점 이동 배율
     aimStart: [0, 0.8], // m
-    aimX: [-0.45, 0.45],
-    aimY: [0.35, 1.35],
+    aimX: [-1, 1],
+    aimY: [0.2, 1.5],
+    // 밀어 치기 (gesture.ts). 길이는 홈플레이트 면 위의 m이고, 폰에서 0.1m가 약 26px
+    midY: 0.81, // 공이 오는 평균 높이
+    heightShare: 0.5, // 공 높이가 평균과 다를 때 뜨는 각도에 반영하는 비율. 높은 공은 뜨기 쉽다
+    levelDrop: 0.34, // 공보다 이만큼 아래에서 밀기 시작하면 기본 발사각
+    liftGain: 0.2, // 더 아래로 당긴 거리 1m가 공 밑을 파고드는 거리
+    minPush: 0.08, // 적어도 공보다 이만큼 아래에서 밀어야 맞는다
+    overPush: 0.15, // 그보다 위에서 이만큼 밀면 공 위를 휘두른 헛스윙
+    minSpeed: 0.9, // m/s, 이보다 느리면 스윙이 아니라 손을 옮기는 것
+    flickMs: 80, // 공 앞에서 손을 뗐을 때, 이 안에 닿을 빠르기면 친 것으로 본다
     latencyMs: 0, // 화면·터치 지연 보정. 늦게 판정되면 올린다
   },
   flow: {
@@ -101,8 +113,6 @@ export const CONFIG = {
     resultMs: 500, // 낙구 후 다음으로 넘어가는 버튼이 나올 때까지
     whiffMs: 450,
     maxFollowMs: 7000,
-    // 타자를 돕는 표시. spot: 공이 올 곳과 손을 뗄 때, when: 손을 뗄 때만, none: 공만 보고 친다
-    cue: { easy: "spot", normal: "when", hard: "none", duel: "none" },
   },
 };
 export type Config = typeof CONFIG;
@@ -132,11 +142,11 @@ export type Level = "easy" | "normal" | "hard";
 export const LEVELS: Record<Level, { pitch: Partial<Config["pitch"]>; swing: Partial<Config["swing"]> }> = {
   easy: {
     pitch: { warmupKmh: [72, 76, 80], startKmh: 84, endKmh: 100, targetHalfWidth: 0.14 },
-    swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.75, batKmh: 134, lossTiming: 0.35 },
+    swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.6, batKmh: 134, lossTiming: 0.35 },
   },
   normal: { pitch: {}, swing: {} },
   hard: {
     pitch: { warmupKmh: [100, 106, 112], startKmh: 122, endKmh: 148, targetHalfWidth: 0.25 },
-    swing: { whiffMs: 58, whiffHeight: 0.092, whiffWidth: 0.24, sprayDegPerMs: 1.15 },
+    swing: { whiffMs: 58, whiffHeight: 0.092, whiffWidth: 0.24, sprayDegPerMs: 0.92 },
   },
 };

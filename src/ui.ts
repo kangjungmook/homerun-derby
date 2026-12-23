@@ -37,11 +37,11 @@ export const perfect = (r: SwingResult) =>
   r.solid && Math.abs(r.timingMs ?? 99) <= 12 && r.launchDeg >= 10 && r.launchDeg <= 40;
 
 function advice(r: SwingResult): string {
-  if (r.timingMs === null) return "손을 떼야 스윙합니다";
+  if (r.timingMs === null) return "아래로 당겼다가 위로 밀면 스윙합니다";
   const t = Math.round(r.timingMs);
   if (r.outcome === "whiff" && Math.abs(t) <= 40 && r.missY !== null) {
-    if (Math.abs(r.missY) > 0.06) return r.missY > 0 ? "공보다 아래를 휘둘렀습니다" : "공보다 위를 휘둘렀습니다";
-    return "공과 좌우로 멀었습니다";
+    if (r.missY < -0.08) return "공보다 위를 휘둘렀습니다. 더 아래로 당기세요";
+    return `공의 ${r.missX! > 0 ? "왼쪽" : "오른쪽"}을 지나갔습니다`;
   }
   if (Math.abs(t) <= 12) return "타이밍이 정확했습니다";
   return `타이밍이 ${Math.abs(t) > 40 ? "많이" : "조금"} ${t < 0 ? "빨랐습니다" : "늦었습니다"}`;
@@ -104,7 +104,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <button type="button" class="exit" data-id="exit" hidden>나가기</button>
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
     <p class="net" data-id="net" role="status"></p>
-    <p class="hint" data-id="hint" hidden></p>
+    <p class="hint" data-id="hint" hidden>누른 채 아래로 당겨 배트를 모으고<br />공이 올 때 공을 지나 위로 쭉 미세요</p>
+    <p class="load" data-id="load"></p>
     <div class="pop" data-id="pop" aria-live="polite"></div>
     <section class="call" data-id="call" hidden>
       <header><h3 data-id="what"></h3><p data-id="note"></p></header>
@@ -237,6 +238,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
   };
   const facts = (r: SwingResult) => r.timingMs === null ? [] : [
     cell("타이밍", Math.abs(r.timingMs) < 1 ? "정확" : `${Math.abs(r.timingMs).toFixed(0)}ms ${r.timingMs < 0 ? "빠름" : "늦음"}`),
+    cell("배트 속도", `${r.batKmh.toFixed(0)}km/h`),
     cell("배트 높이", cm(r.missY!, "낮음", "높음")),
     cell("배트 좌우", cm(r.missX!, "왼쪽", "오른쪽")),
   ];
@@ -302,9 +304,9 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("other").hidden = !other[0];
       ($("again") as HTMLButtonElement).disabled = busy;
     },
-    /** 도움 표시에 맞는 조작 설명 */
-    howTo(cue: string) {
-      $("hint").innerHTML = `누른 채 움직여 흰 원을 ${cue === "spot" ? "노란 점" : "공이 오는 곳"}에 맞추고<br />${cue === "none" ? "공이 올 때" : "노란 원이 줄어 겹칠 때"} 손을 떼세요`;
+    /** 배트를 모으는 동안 이 깊이에서 밀면 어떤 타구가 될지. 글자가 없으면 숨긴다 */
+    load(text: string) {
+      if ($("load").textContent !== text) $("load").textContent = text;
     },
     hint: (on: boolean) => void ($("hint").hidden = !on),
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
