@@ -131,6 +131,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   let mode: Mode = load<Mode>("mode", "derby") === "real" ? "real" : "derby";
   let level: Level = load<string>("level", "normal") in LEVEL ? load<Level>("level", "normal") : "normal";
   let back: Screen = "home"; // 닉네임 화면에서 돌아갈 곳
+  let guest = false; // 이번에는 로그인 없이 하기로 했는가
   let pending = ""; // 닉네임을 정하면 이을 구글 증표
 
   /** 로그인 칸: 이어져 있으면 로그아웃, 앱 안의 브라우저면 나가는 법, 아니면 구글 버튼 */
@@ -160,7 +161,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (inApp) {
       return el.replaceChildren(
         ...(outside() ? [Object.assign(document.createElement("button"), { type: "button", className: "go", textContent: "브라우저로 열기", onclick: () => void (location.href = outside()) })] : []),
-        note("구글이 이 앱 안에서는 로그인을 막습니다. Safari나 Chrome에서 열면 로그인할 수 있습니다"),
+        note(`구글이 이 앱 안에서는 로그인을 막습니다. ${/Instagram/i.test(navigator.userAgent) ? "버튼이 안 되면 오른쪽 위 점 세 개를 눌러 외부 브라우저로 여세요" : "Safari나 Chrome에서 열면 로그인할 수 있습니다"}`),
         link("주소 복사", (b) => void navigator.clipboard.writeText(location.origin).then(() => (b.textContent = "복사했습니다"), () => (b.textContent = location.host))),
       );
     }
@@ -191,8 +192,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
 
   function show(s: Screen) {
-    // 처음 온 사람에게 한 번 묻는다
-    if (s === "home" && GOOGLE_CLIENT && !load("google", false) && !load("guest", false)) s = "login";
+    // 로그인하지 않았으면 들어올 때마다 로그인 화면부터 보인다
+    if (s === "home" && GOOGLE_CLIENT && !load("google", false) && !guest) s = "login";
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     box.scrollTop = 0;
@@ -353,7 +354,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       show(b.dataset.go === "rank" && mode === "real" ? "soon" : (b.dataset.go as Screen));
     });
   $("guest").addEventListener("click", () => {
-    save("guest", true);
+    guest = true;
     show("home");
   });
   $("nameBack").addEventListener("click", () => show(back));

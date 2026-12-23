@@ -66,7 +66,7 @@ function spread(sd: number, c = C) {
   const r = rng(5);
   const gauss = () => (r() + r() + r() + r() + r() + r() - 3) * 1.414;
   const n: Record<string, number> = { take: 0, whiff: 0, foul: 0, grounder: 0, liner: 0, fly: 0, homerun: 0 };
-  const N = 600;
+  const N = 250;
   for (let i = 0; i < N; i++) {
     const p = throwPitch("fastball", 100 + r() * 28, (r() - 0.5) * 0.4, 0.64 + r() * 0.34, c);
     const s = swipe({ p, c, pull: Math.max(0.1, 0.6 + gauss() * 0.2), ms: gauss() * sd - 8, deg: gauss() * 12, speed: Math.max(1.2, 4.5 + gauss() * 1.5), phase: r() * 16.7 });

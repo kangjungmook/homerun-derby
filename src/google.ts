@@ -11,8 +11,14 @@ const gsi = () => (window as unknown as { google?: { accounts: { id: Gsi } } }).
 /** 앱 안에서 열린 브라우저. 구글은 여기서 로그인을 막는다 */
 export const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER|DaumApps|; wv\)/i.test(navigator.userAgent);
 
-/** 카카오톡에서 폰의 기본 브라우저로 여는 주소. 카카오톡이 아니면 빈 글자 */
-export const outside = () => (/KAKAOTALK/i.test(navigator.userAgent) ? `kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}` : "");
+/** 앱 안에서 폰의 진짜 브라우저로 여는 주소. 방법이 없는 앱이면 빈 글자. 인스타 것은 공식 문서에 없는 주소라 언제든 막힐 수 있다 */
+export function outside(): string {
+  const [ua, to] = [navigator.userAgent, encodeURIComponent(location.href)];
+  if (/KAKAOTALK/i.test(ua)) return `kakaotalk://web/openExternal?url=${to}`;
+  if (/Android/i.test(ua)) return `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`;
+  if (/Instagram/i.test(ua)) return `instagram://extbrowser/?url=${to}`;
+  return /FBAN|FBAV/.test(ua) ? `x-safari-${location.href}` : "";
+}
 
 let loading: Promise<void> | null = null;
 /** 저절로 뜬 로그인 창을 닫는다 */
