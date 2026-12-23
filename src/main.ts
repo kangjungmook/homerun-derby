@@ -1,5 +1,6 @@
 import "@fontsource/barlow-condensed/latin-600.css";
 import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource/barlow-condensed/latin-800.css";
 import "./style.css";
 import { Vector3 } from "three";
 import * as audio from "./audio";
@@ -30,7 +31,7 @@ const calm = () => settings.calm || reduced.matches;
 const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
 const scene = createScene(canvas, cfg);
 const root = document.querySelector<HTMLElement>("#ui")!;
-const ui = createUi(root, () => toMenu(), () => goOn(), () => cancel());
+const ui = createUi(root, () => toMenu(), () => goOn(), () => cancel(), () => shoot());
 let base = JSON.stringify(cfg); // 이번 난이도의 원래 수치
 const adjusted = () => JSON.stringify(cfg) !== base;
 
@@ -140,7 +141,7 @@ function showScore(n: number) {
   }
   const g = tally(results);
   ui.score(results.map((r) => r.outcome), cfg.pitch.count, g.homeRuns, g.best);
-  scene.board(["BALL", "HR", "BEST"], [String(n), String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
+  scene.board(["BALL", "HR", "BEST"], [`${n}/${cfg.pitch.count}`, String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
 
 const menu = createMenu(root, {
@@ -158,6 +159,10 @@ const menu = createMenu(root, {
     enter(newRoom(), 0, m);
   },
   changed: applySettings,
+  look(v) {
+    scene.setAlone(v);
+    scene.follow(false);
+  },
   board: showChampion,
 });
 
@@ -210,8 +215,6 @@ function toMenu(screen: "home" | "rank" = "home") {
   ui.mode(null);
   ui.clear();
   scene.fx.clear();
-  scene.setAlone("menu");
-  scene.follow(false);
   scene.hideBall();
   scene.hero(hero);
   menu.show(screen);
@@ -431,7 +434,10 @@ function cancel() {
 /** 결과를 다 봤다는 버튼 */
 function goOn() {
   if (!offered) return;
-  if (!isDuel) return next(performance.now());
+  if (!isDuel) {
+    offered = false; // 같은 판이 두 번 끝나지 않게 한다
+    return next(performance.now());
+  }
   match!.pass(turns.length);
   tell();
 }
@@ -489,11 +495,13 @@ function netLine(now: number) {
     phase === "stand" ? `${match!.peer!.name} 님이 ${match!.theyHold ? "곧 던집니다" : "던질 공을 고르는 중"}` :
     phase === "windup" && !watched ? "공이 옵니다. 준비하세요" :
     phase === "sent" ? "상대가 타석을 준비하는 중" : "",
+    !watched,
   );
 }
 
 function endDuel() {
   phase = "done";
+  if (real) scene.setRunners([false, false, false]);
   scene.follow(false);
   scene.hideBall();
   setCheer(0);
@@ -527,6 +535,9 @@ function judge(r: SwingResult, p: Pitch) {
 /** 결과판을 펴고 그 순간의 장면을 붙인다 */
 function reveal(p: Pitch) {
   ui.open();
+  shoot(p);
+}
+function shoot(p = current!) {
   scene.snapshot(ui.shot, p.plateX, p.plateY, swing && { x: swing.x / 1000, y: swing.y / 1000 });
 }
 
@@ -547,7 +558,10 @@ function next(now: number) {
   scene.follow(false);
   scene.hideBall();
   setCheer(0);
-  if (real) return endNinth();
+  if (real) {
+    scene.setRunners([false, false, false]);
+    return endNinth();
+  }
   // 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 도중에 수치를 바꾼 판은 재계산할 수 없다.
   showScore(results.length); // 마지막 공을 탭으로 넘겨도 점수판은 맞춘다
   const tuned = adjusted();

@@ -166,7 +166,7 @@ if (mode === "?og") {
   g.filter = shadow;
   g.drawImage(fig, 478, -48, 745, 745);
   g.filter = "none";
-  const font = new FontFace("Title", "url(/node_modules/@fontsource/black-han-sans/files/black-han-sans-korean-400-normal.woff)");
+  const font = new FontFace("Title", "url(/src/assets/call.woff)");
   document.fonts.add(await font.load());
   const text = (t, x, y, size, fill, edge, deep) => {
     g.font = `${size}px Title`;

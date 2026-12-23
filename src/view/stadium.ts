@@ -605,7 +605,7 @@ function scoreboard(park: Config["park"], scene: THREE.Scene) {
       g.fillText(s, 170 + i * 342, 172);
       g.fillStyle = "#f2bf5e";
       g.font = `700 230px ${DISPLAY}`;
-      g.fillText(values[i], 170 + i * 342, 384);
+      g.fillText(values[i], 170 + i * 342, 384, 300);
     });
     // 전광판 소자 격자
     g.fillStyle = "rgb(24 29 36 / 0.3)";

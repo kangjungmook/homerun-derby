@@ -1,8 +1,10 @@
 import * as api from "./api";
 import { BATS, CONFIG, swingWith, type BatKind, type Level } from "./config";
+import { ICON } from "./icons";
 import type { Mode } from "./match";
 import { nameProblem } from "./name";
 import { bat, load, save, settings } from "./store";
+import type { Backdrop } from "./view/scene";
 
 const LEVEL: Record<Level, string> = { easy: "쉬움", normal: "보통", hard: "어려움" };
 const BAT: Record<BatKind, [string, string]> = {
@@ -43,71 +45,88 @@ interface Actions {
   changed(): void;
   /** 순위표를 새로 받을 때마다 */
   board(b: api.Board): void;
+  /** 화면 뒤로 보일 장면이 바뀔 때마다 */
+  look(v: Backdrop): void;
 }
 
-type Screen = "home" | "bat" | "rank" | "name" | "settings";
+type Screen = "home" | "bat" | "rank" | "soon" | "name" | "settings";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
   box.className = "menu";
   box.hidden = true;
+  const head = (title: string, back = `<button class="link" data-go="home">메뉴로</button>`) => `<header><h2>${title}</h2>${back}</header>`;
+  const tile = (k: Mode, name: string, sub: string) =>
+    `<label><input type="radio" name="mode" value="${k}" /><span>${ICON[k]}<b>${name}</b><small>${sub}</small><i>${ICON.check}</i></span></label>`;
   box.innerHTML = `
     <section data-s="home">
-      <header><h1 data-id="title">홈런 더비</h1><button class="link" data-go="name" data-id="who"></button></header>
-      <div class="modes" role="radiogroup" aria-label="경기 방식">
-        <label><input type="radio" name="mode" value="derby" /><span>홈런 더비</span></label>
-        <label><input type="radio" name="mode" value="real" /><span>실전 야구</span></label>
-      </div>
-      <p class="note" data-id="modeNote"></p>
-      <h2 class="k" id="soloK">혼자 하기</h2>
-      <div class="levels" role="group" aria-labelledby="soloK"></div>
-      <button data-go="rank" data-id="rank">랭킹전<small data-id="rankNote">이번 주 기록으로 겨루기</small></button>
-      <button class="plain" data-id="duel">친구랑 하기<small data-id="duelNote"></small></button>
-      <div class="levels two">
-        <button class="plain" data-go="bat">배트<small data-id="batNow"></small></button>
-        <button class="plain" data-go="settings">설정<small>소리, 진동</small></button>
+      <h1 class="sr">홈런 더비</h1>
+      <p class="mine" data-id="mine"></p>
+      <div class="sheet">
+        <div class="modes" role="radiogroup" aria-label="경기 방식">
+          ${tile("derby", "홈런 더비", "공 10개, 멀리 치기")}${tile("real", "실전 야구", "주자 보내 점수 내기")}
+        </div>
+        <div class="levels" role="radiogroup" aria-label="난이도">
+          ${Object.entries(LEVEL).map(([k, name]) => `<label><input type="radio" name="level" value="${k}" /><span>${name}</span></label>`).join("")}
+        </div>
+        <button class="go" data-id="start"></button>
+        <nav class="tabs">
+          <button data-go="rank" data-id="rank">${ICON.rank}랭킹전<small data-id="tag"></small></button>
+          <button data-id="duel">${ICON.duel}친구랑</button>
+          <button data-go="bat">${ICON.bat}배트</button>
+          <button data-go="settings">${ICON.settings}설정</button>
+        </nav>
       </div>
     </section>
-    <section data-s="bat" hidden>
-      <header><h1>배트</h1><button class="link" data-go="home">메뉴로</button></header>
+    <section data-s="bat" hidden><div class="sheet">
+      ${head("배트")}
       <p class="note">타구 최고는 130km/h 직구를 한가운데 맞혔을 때입니다</p>
       <div class="bats" role="radiogroup" aria-label="배트"></div>
-    </section>
-    <section data-s="rank" hidden>
-      <header><h1>랭킹전</h1><button class="link" data-go="home">메뉴로</button></header>
+    </div></section>
+    <section data-s="rank" hidden><div class="sheet">
+      ${head("랭킹전")}
       <p class="note" data-id="week"></p>
       <ol class="ranks" data-id="ranks" tabindex="0" aria-label="이번 주 순위"></ol>
       <p class="note" data-id="msg" role="status"></p>
-      <button data-id="try">10구 도전하기</button>
-    </section>
-    <section data-s="name" hidden>
-      <header><h1>닉네임</h1><button class="link" data-id="nameBack">뒤로</button></header>
+      <button class="go" data-id="try">10구 도전하기</button>
+    </div></section>
+    <section data-s="soon" hidden><div class="sheet">
+      ${head("랭킹전")}
+      <p class="soon">실전 야구 랭킹전은 준비 중입니다</p>
+      <p class="note">열리면 9회말을 몇 번 연속으로 이기는지 겨룹니다</p>
+      <button class="go" data-id="toDerby">홈런 더비 랭킹전 하기</button>
+    </div></section>
+    <section data-s="name" hidden><div class="sheet">
+      ${head("닉네임", `<button class="link" data-id="nameBack">뒤로</button>`)}
       <form>
         <label class="note" for="nick">한글, 영문, 숫자 2~8자. 순위표와 전광판에 보입니다</label>
         <input id="nick" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
         <p class="note bad" data-id="nameMsg" role="alert"></p>
-        <button>이 닉네임 쓰기</button>
+        <button class="go">이 닉네임 쓰기</button>
       </form>
-    </section>
-    <section data-s="settings" hidden>
-      <header><h1>설정</h1><button class="link" data-go="home">메뉴로</button></header>
+    </div></section>
+    <section data-s="settings" hidden><div class="sheet">
+      ${head("설정")}
       <label class="row">소리 크기<input type="range" min="0" max="1" step="0.05" data-k="volume" /></label>
       <label class="row">던질 때 조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
-      <button class="plain" data-go="name">닉네임 바꾸기</button>
-    </section>`;
+      <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
+    </div></section>`;
   root.append(box);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
   const nick = box.querySelector<HTMLInputElement>("#nick")!;
   let latest: api.Board | null = null;
   let mode: Mode = load<Mode>("mode", "derby") === "real" ? "real" : "derby";
+  let level: Level = load<string>("level", "normal") in LEVEL ? load<Level>("level", "normal") : "normal";
   let back: Screen = "home"; // 닉네임 화면에서 돌아갈 곳
 
   function show(s: Screen) {
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
-    if (s === "home") home();
+    box.scrollTop = 0;
+    on.look(s === "rank" ? "rank" : mode);
+    if (s === "home" || s === "settings") home();
     if (s === "rank") {
       $("msg").textContent = "";
       draw();
@@ -138,40 +157,37 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.querySelector(".bats")!.append(label);
   }
 
-  for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode]")) {
-    i.checked = i.value === mode;
+  const choose = (m: Mode) => {
+    mode = m;
+    save("mode", m);
+    home();
+  };
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode]"))
     i.addEventListener("change", () => {
-      mode = i.value as Mode;
-      save("mode", mode);
+      choose(i.value as Mode);
+      on.look(mode);
+    });
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=level]"))
+    i.addEventListener("change", () => {
+      level = i.value as Level;
+      save("level", level);
       home();
     });
-  }
 
   function home() {
     const real = mode === "real";
-    $("title").textContent = real ? "실전 야구" : "홈런 더비";
-    $("modeNote").textContent = real ? "주자와 아웃이 있는 진짜 야구. 혼자면 9회말" : "10구를 쳐서 누가 더 많이, 더 멀리 넘기나";
-    $("duelNote").textContent = real ? "한 이닝씩 던지고 치는 대결" : "5구씩 던지고 치는 대결";
-    $("rank").hidden = real;
-    $("batNow").textContent = BAT[bat()][0];
-    $("who").textContent = load("name", "") || "닉네임 정하기";
-    const best = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {});
-    box.querySelector(".levels")!.replaceChildren(...(Object.keys(LEVEL) as Level[]).map((l) => {
-      const b = document.createElement("button");
-      b.className = "plain";
-      b.append(LEVEL[l]);
-      const s = document.createElement("small");
-      const r = best[l];
-      const n = ninth(l);
-      s.textContent = real ? (n.streak ? `${n.streak}연승 중` : n.best ? `최고 ${n.best}연승` : "기록 없음") : r ? `${r.hr}개, ${Math.round(r.best)}m` : "기록 없음";
-      b.append(s);
-      b.addEventListener("click", () => {
-        box.hidden = true;
-        on.solo(l, mode);
-      });
-      return b;
-    }));
-    $("rankNote").textContent = latest?.me ? `이번 주 ${latest.me.rank}위, ${record(latest.me)}` : "이번 주 기록으로 겨루기";
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode], [name=level]")) i.checked = i.value === mode || i.value === level;
+    $("start").textContent = real ? "실전 야구 시작" : "홈런 더비 시작";
+    $("who").textContent = load("name", "") || "정하기";
+    // 메뉴는 어느 방식이든 같은 자리에 둔다. 실전 랭킹전이 열리면 이 표시만 뗀다
+    $("tag").textContent = real ? "준비 중" : latest?.me ? `${latest.me.rank}위` : "";
+    $("rank").classList.toggle("off", real);
+    const n = ninth(level);
+    const b = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
+    const [k = "", v = "", more = ""] = real
+      ? n.streak ? ["지금", `${n.streak}`, "연승 중"] : n.best ? ["내 최고 기록", `${n.best}`, "연승"] : []
+      : b ? ["내 최고 기록", `${b.best.toFixed(1)}m`, `홈런 ${b.hr}개`] : [];
+    $("mine").replaceChildren(...(v ? [k, Object.assign(document.createElement("b"), { textContent: v }), more] : []));
   }
 
   const row = (r: api.Rank) => {
@@ -245,10 +261,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]"))
     b.addEventListener("click", () => {
       if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
-      show(b.dataset.go as Screen);
+      show(b.dataset.go === "rank" && mode === "real" ? "soon" : (b.dataset.go as Screen));
     });
   $("nameBack").addEventListener("click", () => show(back));
   $("try").addEventListener("click", () => void challenge());
+  $("toDerby").addEventListener("click", () => {
+    choose("derby");
+    show("rank");
+  });
+  $("start").addEventListener("click", () => {
+    box.hidden = true;
+    on.solo(level, mode);
+  });
   $("duel").addEventListener("click", () => {
     box.hidden = true;
     on.duel(mode);

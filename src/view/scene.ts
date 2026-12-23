@@ -11,13 +11,16 @@ import { buildStadium } from "./stadium";
 const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
 const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
 const HOME_FOV = 46;
-export type View = "batter" | "pitcher" | "menu";
+/** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, rank 전광판 */
+export type Backdrop = "derby" | "real" | "rank";
+export type View = "batter" | "pitcher" | Backdrop;
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
   batter: { pos: HOME_POS, look: HOME_LOOK, fov: HOME_FOV, near: 0.05 },
   pitcher: { pos: new THREE.Vector3(0, 10, -110), look: new THREE.Vector3(0.12, -0.5, 0), fov: 2.95, near: 5 },
-  // 메인 화면은 관중석에서 전광판을 바라본다
-  menu: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 14, -164), fov: 30, near: 0.5 },
+  derby: { pos: new THREE.Vector3(1.75, 0.55, 2.3), look: new THREE.Vector3(-0.95, 0.55, -0.2), fov: 46, near: 0.05 },
+  real: { pos: new THREE.Vector3(1.6, 1, -15.2), look: new THREE.Vector3(0.45, 1.02, -19.6), fov: 29, near: 0.05 },
+  rank: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 14, -164), fov: 30, near: 0.5 },
 };
 const FIT_ASPECT = 390 / 844; // 좌우 폭을 맞춘 기준 화면
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
@@ -157,7 +160,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   scene.add(swipe);
   const meter = new THREE.Mesh(
     new THREE.RingGeometry(0.093, 0.105, 48),
-    new THREE.MeshBasicMaterial({ color: oklch(0.83, 0.13, 82), transparent: true, depthTest: false, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: oklch(0.7, 0.19, 42), transparent: true, depthTest: false, side: THREE.DoubleSide }),
   );
   meter.renderOrder = 6;
   meter.visible = false;
@@ -166,7 +169,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   const DOTS = 48;
   const route = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 8, 6),
-    new THREE.MeshBasicMaterial({ color: oklch(0.83, 0.13, 82), transparent: true, opacity: 0.95, depthTest: false }), DOTS,
+    new THREE.MeshBasicMaterial({ color: oklch(0.7, 0.19, 42), transparent: true, opacity: 0.95, depthTest: false }), DOTS,
   );
   route.frustumCulled = false;
   route.renderOrder = 4;
@@ -215,7 +218,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       shadow.visible = false;
     }
     // 치는 사람의 눈으로 볼 때는 타자와 포수가 보이지 않는다. 카메라가 떠오르면 나타난다
-    batter.group.visible = catcher.group.visible = view === "pitcher" || (following && camera.position.y > 2.4);
+    catcher.group.visible = view === "pitcher" || (following && camera.position.y > 2.4);
+    batter.group.visible = catcher.group.visible || view === "derby";
     if (!batter.group.visible) return;
     heldBat.visible = !ran; // 달릴 때는 배트를 놓는다
     if (!fielders.busy(8)) {
@@ -274,15 +278,16 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       resize();
     },
     /** 메인 화면 또는 혼자 치는 타석 */
-    setAlone(v: "batter" | "menu") {
+    setAlone(v: "batter" | Backdrop) {
       stadium.showCrowd(true);
       fielders.show(true);
       runners.show(true);
       dress(0);
       wind = 0;
       held = meter.visible = route.visible = false;
+      if (v !== view) drift = 0;
+      rival = null;
       view = v;
-      drift = 0;
       resize();
     },
     drift(on: boolean) {
@@ -439,7 +444,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       g.fillRect(l, t, q - l, d - t);
       g.strokeRect(l, t, q - l, d - t);
       const [bx, by] = px(x, h);
-      g.strokeStyle = "oklch(0.83 0.13 82)";
+      g.strokeStyle = "oklch(0.7 0.19 42)";
       g.lineWidth = 2.5;
       g.beginPath();
       g.arc(bx, by, Math.max(8, tall * 0.055), 0, Math.PI * 2);
@@ -488,6 +493,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       time += dt * pace;
       stadium.tick(time);
       stadium.crowd.uBall.value.copy(following ? ball.position : FAR);
+      if (view === "derby") {
+        rival = drifting ? Math.min(1.2, -1 + Math.max(0, drift - 0.5) * 2.4) : 1.2; // 한 번 휘두르고 그대로 멈춰 선다
+        rivalY = 0.9;
+      }
       act(dt);
       if (following) {
         // 눈높이를 벗어나면 1인칭 팔과 배트는 치운다. 그 자리에 타자가 서 있다
@@ -511,9 +520,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         camera.fov += (42 - camera.fov) * k;
         camera.updateProjectionMatrix();
       }
-      if (view === "menu") {
+      if (view !== "batter" && view !== "pitcher") {
         if (drifting) drift += dt;
-        camera.position.x = Math.sin(drift * 0.16) * 14;
+        camera.position.x = VIEWS[view].pos.x + (view === "rank" ? Math.sin(drift * 0.16) * 14 : Math.sin(drift * 0.4) * 0.12);
       }
       camera.lookAt(look);
       if (punch > 0) {
