@@ -24,7 +24,7 @@ const VIEWS = {
   enter: { pos: new THREE.Vector3(-2.5, 1.45, 4.6), look: new THREE.Vector3(-0.85, 1.05, -1), fov: 40, near: 0.05 },
   derby: { pos: new THREE.Vector3(1.75, 0.55, 2.3), look: new THREE.Vector3(-0.95, 0.55, -0.2), fov: 46, near: 0.05 },
   real: { pos: new THREE.Vector3(1.6, 1, -15.2), look: new THREE.Vector3(0.45, 1.02, -19.6), fov: 29, near: 0.05 },
-  rank: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 14, -164), fov: 30, near: 0.5 },
+  rank: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 7, -164), fov: 30, near: 0.5 },
   bat: { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, near: 0.05 },
 };
 const HITTERS = ["7", "8", "10", "25", "3", "13", "22", "34", "5"]; // 타순대로의 등번호

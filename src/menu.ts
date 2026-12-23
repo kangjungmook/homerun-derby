@@ -4,6 +4,7 @@ import { closePrompt, googleButton, inApp, outside } from "./google";
 import { ICON } from "./icons";
 import type { Mode } from "./match";
 import { nameProblem } from "./name";
+import { gap, timeLeft } from "./rank";
 import { bat, load, save, settings } from "./store";
 import type { Backdrop } from "./view/scene";
 
@@ -93,9 +94,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button class="go" data-go="home">이 배트 쓰기</button>
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
-      ${head("랭킹전")}
-      <p class="note" data-id="week"></p>
+      ${head(`랭킹전 <small data-id="left"></small>`)}
+      <p class="note">1등은 다음 주 내내 전광판에 오릅니다</p>
+      <p class="cols" aria-hidden="true"><span>순위</span><span>닉네임</span><span>홈런</span><span>비거리</span></p>
       <ol class="ranks" data-id="ranks" tabindex="0" aria-label="이번 주 순위"></ol>
+      <p class="now" data-id="me"></p>
       <p class="note" data-id="msg" role="status"></p>
       <button class="go" data-id="try">10구 도전하기</button>
     </div></section>
@@ -280,31 +283,24 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("mine").replaceChildren(...(v ? [k, Object.assign(document.createElement("b"), { textContent: v }), more] : []));
   }
 
+  const cells = (el: HTMLElement, texts: string[]) => {
+    el.replaceChildren(...texts.map((t) => Object.assign(document.createElement("span"), { textContent: t })));
+    return el;
+  };
   const row = (r: api.Rank) => {
-    const li = document.createElement("li");
-    if (r.name === latest?.me?.name) li.className = "me";
-    for (const t of [String(r.rank), r.name, `${r.hr}개`, `${r.best.toFixed(1)}m`]) {
-      const s = document.createElement("span");
-      s.textContent = t;
-      li.append(s);
-    }
+    const li = cells(document.createElement("li"), [String(r.rank), r.name, String(r.hr), `${r.best.toFixed(1)}m`]);
+    li.className = `${r.rank <= 3 ? `top${r.rank}` : ""} ${r.name === latest?.me?.name ? "me" : ""}`;
     return li;
   };
+  const none = (text: string) => Object.assign(document.createElement("li"), { className: "none", textContent: text });
 
   function draw() {
-    if (!latest) return;
-    const [y, m, d] = latest.week.split("-").map(Number);
-    const end = new Date(Date.UTC(y, m - 1, d + 6));
-    $("week").textContent = `${m}월 ${d}일부터 ${end.getUTCMonth() + 1}월 ${end.getUTCDate()}일까지. 홈런 수, 최고 비거리 순. 한 주의 1등은 다음 주 내내 전광판에 오릅니다`;
-    const rows = latest.top.map(row);
-    if (latest.me && latest.me.rank > latest.top.length) rows.push(row(latest.me));
-    if (!rows.length) {
-      const li = document.createElement("li");
-      li.className = "none";
-      li.textContent = "아직 기록이 없습니다. 첫 기록을 남겨 보세요";
-      rows.push(li);
-    }
-    $("ranks").replaceChildren(...rows);
+    $("try").textContent = bat() === "metal" ? "나무 배트로 10구 도전" : "10구 도전하기";
+    if (!latest) return $("ranks").replaceChildren(none("순위를 불러오는 중입니다"));
+    const { top, me } = latest;
+    $("left").textContent = timeLeft(latest.week, Date.now());
+    $("ranks").replaceChildren(...(top.length ? top.map(row) : [none("아직 기록이 없습니다. 첫 기록을 남겨 보세요")]));
+    cells($("me"), me ? [`${me.rank}위`, `내 최고 홈런 ${me.hr}개, ${me.best.toFixed(1)}m`, gap(me, top)] : ["", "아직 내 기록이 없습니다", "10구를 치면 순위에 오릅니다"]);
   }
 
   function take(b: api.Board) {
@@ -320,6 +316,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
       take(await api.board());
     } catch (e) {
       $("msg").textContent = (e as Error).message;
+      if (latest) return;
+      const retry = Object.assign(document.createElement("button"), { className: "link", textContent: "다시 불러오기" });
+      retry.addEventListener("click", () => show("rank"));
+      const li = none("순위를 불러오지 못했습니다 ");
+      li.append(retry);
+      $("ranks").replaceChildren(li);
     }
   }
 
@@ -330,8 +332,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
       return show("name");
     }
     if (bat() === "metal") {
-      show("rank");
-      return void ($("msg").textContent = "금속 배트는 프로 경기처럼 랭킹전에서 쓸 수 없습니다. 메뉴의 배트에서 나무 배트를 골라 주세요");
+      // 금속 배트는 프로 경기처럼 랭킹전에서 쓸 수 없다. 버튼에 적힌 대로 나무 배트로 바꾼다
+      const wood = box.querySelector<HTMLInputElement>("[name=bat]")!;
+      wood.checked = true;
+      wood.dispatchEvent(new Event("change"));
     }
     const b = $<HTMLButtonElement>("try");
     b.disabled = true;
