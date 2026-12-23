@@ -150,7 +150,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   function home() {
     const real = mode === "real";
     $("title").textContent = real ? "실전 야구" : "홈런 더비";
-    $("modeNote").textContent = real ? "스트라이크와 아웃, 주자까지. 혼자면 9회말 끝내기 도전" : "10구를 쳐서 누가 더 많이, 더 멀리 넘기나";
+    $("modeNote").textContent = real ? "주자와 아웃이 있는 진짜 야구. 혼자면 9회말" : "10구를 쳐서 누가 더 많이, 더 멀리 넘기나";
     $("duelNote").textContent = real ? "한 이닝씩 던지고 치는 대결" : "5구씩 던지고 치는 대결";
     $("rank").hidden = real;
     $("batNow").textContent = BAT[bat()][0];

@@ -811,7 +811,7 @@ function update(now: number, gap: number) {
         judge(result, pitch);
         showScore(results.length);
       }
-    } else if (ms > plate + cfg.swing.whiffMs) {
+    } else if (ms > plate + cfg.swing.whiffMs + 120) { // 늦은 스윙은 지켜본 공이 아니라 헛스윙이다
       const r = resolveSwing(pitch, null, cfg);
       finish(r, "miss", now);
       judge(r, pitch);
