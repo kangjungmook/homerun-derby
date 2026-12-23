@@ -33,7 +33,7 @@ export const CUTS = {
   ],
   aim: [
     cut(`<circle class="was" cx="26" cy="54" r="11" />` + aimBat(60, 26) + ball(60, 26, 6) + arrow("M34 47L45 39M36 37L45 39L43 48") + hand(66, 52)),
-    cut(aimBat(42, 34, 13, "gold") + ball(42, 34, 6) + `<circle class="ring" cx="42" cy="34" r="29" /><path class="in" d="M42 -2V10M38 6L42 10L46 6M6 34H18M14 30L18 34L14 38M78 34H66M70 30L66 34L70 38" />` + hand(76, 56)),
+    cut(aimBat(42, 34, 13, "gold") + ball(42, 34, 6) + `<circle class="ring part" cx="42" cy="34" r="29" /><path class="in" d="M42 -2V10M38 6L42 10L46 6M6 34H18M14 30L18 34L14 38M78 34H66M70 30L66 34L70 38" />` + hand(76, 56)),
     cut(`<path class="hit" d="M34 2V9M10 11L15 16M2 34H9M10 57L15 52M58 11L53 16M66 34H59" />` + aimBat(38, 34, 15, "gold") + ball(38, 34, 8) + `<circle class="ring" cx="38" cy="34" r="19" />` + arrow("M82 40V14M74 22L82 14L90 22") + hand(66, 50, true)),
   ],
 };

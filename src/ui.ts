@@ -449,7 +449,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       word.append(Object.assign(document.createElement("small"), { textContent: gain.filter(Boolean).join("  ") }));
     },
     hint(on: boolean) {
-      $("hint").innerHTML = settings.way === "aim" ? "누른 채 움직여 배트를 점에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
+      $("hint").innerHTML = settings.way === "aim" ? "누른 채 움직여 배트를 공에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
       $("hint").hidden = !on;
     },
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
