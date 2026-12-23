@@ -104,7 +104,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <button type="button" class="exit" data-id="exit" hidden>나가기</button>
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
     <p class="net" data-id="net" role="status"></p>
-    <p class="hint" data-id="hint" hidden>누른 채 아래로 당겨 배트를 모으고<br />공이 올 때 공을 지나 위로 쭉 미세요</p>
+    <p class="hint" data-id="hint" hidden>누른 채 아래로 당겨 배트를 모으고 <br />공이 올 때 공을 지나 위로 쭉 미세요</p>
     <p class="load" data-id="load"></p>
     <div class="pop" data-id="pop" aria-live="polite"></div>
     <section class="call" data-id="call" hidden>

@@ -268,8 +268,10 @@ form button { margin-top: 12px; }
   .exit { left: max(8px, env(safe-area-inset-left, 0px)); top: calc(var(--top) + 8px); }
   .bar { margin-left: max(96px, env(safe-area-inset-left, 0px)); width: min(calc(54% - 104px), 440px); }
   .pop { right: 46%; top: calc(var(--top) + 72px); }
-  .hint { top: 42%; }
-  .load { top: calc(42% - 44px); }
+  /* 가운데는 공이 오는 길이라 비워 둔다 */
+  .hint, .load { left: auto; right: calc(16px + env(safe-area-inset-right)); translate: none; }
+  .hint { top: 56%; width: 32%; font-size: 0.875rem; word-break: keep-all; text-wrap: balance; }
+  .hint br { display: none; }
   .word { font-size: clamp(2rem, 7vw, 3.5rem); }
   .word.huge { font-size: clamp(2.5rem, 9vw, 4.5rem); }
 }
