@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { BatKind, Config } from "../config";
 import { oklch } from "./color";
-import { BATTER, BATTER_HANDS, catcherPose, createPerson, windupPose, type Kit } from "./people";
+import { batterIdle, catcherIdle, createPerson, pitcherPose, type Kit } from "./people";
 import { createFx } from "./fx";
 import { buildStadium } from "./stadium";
 
@@ -147,8 +147,6 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   );
   scene.add(bat);
   const heldBat = new THREE.Mesh(bat.geometry, bat.material);
-  heldBat.position.set(...BATTER_HANDS.at);
-  heldBat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...BATTER_HANDS.dir).normalize());
   batter.group.add(heldBat);
   // 1인칭으로 보이는 타자의 장갑과 팔
   const gloveM = lambert(0.88, 0.01, 90);
@@ -208,6 +206,29 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   let drift = 0; // 메인 화면 카메라가 천천히 도는 시간 (s)
   let drifting = true;
 
+  let wind = 0; // 투구 동작의 진행 (0 준비, 1 공을 놓는 순간)
+  let held = false; // 투수가 공을 쥐고 있는가
+  const mitt = new THREE.Vector2(0, 0.8);
+  const mittAt = mitt.clone();
+  /** 선수들은 매 프레임 살아 움직인다 */
+  const act = (dt: number) => {
+    if (!pitcher.group.visible) return;
+    const p = pitcherPose(wind, RUBBER.x, RUBBER.z, time);
+    pitcher.pose(p);
+    if (held) {
+      ball.visible = true;
+      ball.position.set(...p.handR);
+      ball.scale.setScalar(view === "batter" ? seen(ball.position) * 0.8 : 1);
+    }
+    if (!batter.group.visible) return;
+    const b = batterIdle(time);
+    batter.pose(b.pose);
+    heldBat.position.set(...b.at);
+    heldBat.quaternion.setFromUnitVectors(UP, dir.set(...b.dir).normalize());
+    mittAt.lerp(mitt, 1 - Math.exp(-dt * 12));
+    catcher.pose(catcherIdle(mittAt.x, mittAt.y, time));
+  };
+
   let fit = 1;
   const resize = () => {
     renderer.setPixelRatio(pixelRatio);
@@ -242,7 +263,6 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       pitcher.dress(field);
       batter.dress(KITS[1 - pitcherKit]);
       catcher.dress({ ...field, shirt: field.cap, number: "2" });
-      batter.pose(BATTER);
       view = v;
       resize();
     },
@@ -255,25 +275,23 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       drift = 0;
       resize();
     },
-    drift: (on: boolean) => void (drifting = on),
+    drift(on: boolean) {
+      drifting = on;
+      stadium.crowd.uMove.value = on ? 1 : 0;
+    },
     hero: stadium.hero,
     ribbon: stadium.ribbon,
     /** t: 0 준비, 1 공을 놓는 순간 */
     setPitcher(t: number) {
-      const p = windupPose(t, RUBBER.x, RUBBER.z);
-      pitcher.pose(p);
-      if (t < 1) {
-        ball.visible = true;
-        ball.position.set(...p.handR);
-        ball.scale.setScalar(view === "batter" ? seen(ball.position) * 0.8 : 1);
-      }
+      wind = t;
+      held = t < 1;
     },
     /** k: 1이면 원이 조준점과 겹친다. null이면 숨긴다 */
     setMeter(x: number, h: number, k: number | null) {
       meter.visible = k !== null;
       meter.position.set(x, h, 0);
       if (k !== null) meter.scale.setScalar(k);
-      catcher.pose(catcherPose(x, h));
+      mitt.set(x, h);
     },
     setAim(x: number, h: number, visible: boolean) {
       aim.position.set(x, h, 0);
@@ -285,6 +303,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       lampMat.color.copy(on ? lampOn : lampOff);
     },
     setBall(x: number, h: number, z: number, spin = 0) {
+      held = false;
       ball.visible = shadow.visible = true;
       ball.position.set(x, h, z);
       ball.rotation.x = spin;
@@ -295,6 +314,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       trailPts.length = Math.min(trailPts.length, TRAIL);
     },
     hideBall() {
+      held = false;
       ball.visible = shadow.visible = false;
       trailPts.length = 0;
     },
@@ -367,6 +387,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     render(dt: number, pace = 1) {
       time += dt * pace;
       stadium.tick(time);
+      act(dt);
       wheels[0].rotation.x += dt * 34;
       wheels[1].rotation.x -= dt * 34;
       if (following) {

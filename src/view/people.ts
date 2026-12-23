@@ -369,3 +369,71 @@ export const catcherPose = (x: number, y: number): Pose => ({
   handL: [x, y - 0.12, 1.0], elbowL: [-0.6, 0.5, 1.2], handR: [0.2, 0.62, 1.36], elbowR: [0.6, 0.6, 1.5],
   footR: [0.27, 0.14, 1.5], footL: [-0.25, 0.14, 1.5], kneeR: [0.7, 0.75, 0.9], kneeL: [-0.7, 0.75, 0.9],
 });
+
+// ---- 가만히 있을 때의 움직임. 발은 땅에 붙인 채 몸만 산다 ----
+const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+/** 0~1 사이의 자리를 옮겨 다니며 머문다. 사람의 시선과 버릇은 일정하게 흔들리지 않는다 */
+function wander(t: number, every: number, seed: number) {
+  const n = Math.floor(t / every);
+  const a = hash(n + seed);
+  return a + (hash(n + 1 + seed) - a) * smooth((t - n * every - every + 0.4) / 0.4);
+}
+/** every초마다 한 번, len초 동안 0→1→0 */
+function tic(t: number, every: number, len: number, shift: number) {
+  const u = ((t + shift) % every) / len;
+  return u < 1 ? Math.sin(Math.PI * u) ** 2 : 0;
+}
+const plus = (p: P3, x: number, y: number, z: number): P3 => [p[0] + x, p[1] + y, p[2] + z];
+/** 숨쉬기와 무게 옮기기. side는 몸을 싣는 방향, k는 세기 */
+function breathe(p: Pose, t: number, k: number, side: [number, number], turn: number): Pose {
+  const s = (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 2.1 + 1)) * 0.05 * k;
+  const b = Math.sin(t * 2.4) * 0.011 * k;
+  const [x, z] = [side[0] * s, side[1] * s];
+  const y = p.yaw;
+  return {
+    ...p,
+    hip: plus(p.hip, x, -Math.abs(s) * 0.45, z), neck: plus(p.neck, x * 1.25, b, z * 1.25),
+    handR: plus(p.handR, x * 1.2, b * 1.6, z * 1.2), handL: plus(p.handL, x * 1.2, b * 1.6, z * 1.2),
+    yaw: [y[0] + s * 90, y[1] + s * 160, y[2] + turn * k, y[3], y[4]],
+  };
+}
+
+/** 투수: 사인을 보고 고개를 젓고, 글러브 속에서 공을 고쳐 쥔다. 던지기 시작하면(0 < wind) 버릇이 사라진다 */
+export function pitcherPose(wind: number, x: number, z: number, t: number): Pose {
+  const k = 1 - smooth(wind / 0.12) + smooth((wind - 1.5) / 0.15);
+  const p = windupPose(wind, x, z);
+  if (k <= 0) return p;
+  const shakeOff = tic(t, 7.3, 0.9, 3) * Math.sin(t * 13) * 24;
+  const q = breathe(p, t, k, [1, 0.15], (wander(t, 1.9, 3) - 0.5) * 60 + shakeOff);
+  const grip = tic(t, 3.1, 1.3, 0) * k;
+  q.handR = plus(q.handR, -0.14 * grip, (0.02 + 0.03 * Math.sin(t * 11)) * grip, 0.03 * grip);
+  q.handL = plus(q.handL, 0.08 * grip, -0.09 * grip, 0.03 * grip);
+  return q;
+}
+
+/** 타자: 배트를 돌리며 앞뒤로 무게를 옮기고 앞발로 박자를 센다. 배트가 놓일 자리도 함께 준다 */
+export function batterIdle(t: number): { pose: Pose; at: P3; dir: P3 } {
+  const w = 0.35 + 0.65 * wander(t, 1.9, 8);
+  const a = t * 4.1;
+  const p = breathe(BATTER, t * 1.35, 1.3, [0.1, 1], (wander(t, 2.9, 5) - 0.5) * 20);
+  const [hx, hy, hz] = [Math.cos(a) * 0.035 * w, Math.sin(a) * 0.05 * w - 0.01, Math.sin(a * 0.5) * 0.05 * w];
+  const tap = tic(t, 2.2, 0.5, 1);
+  const pose: Pose = {
+    ...p, handR: plus(p.handR, hx, hy, hz), handL: plus(p.handL, hx, hy, hz),
+    footL: plus(p.footL, 0, 0.11 * tap, -0.05 * tap), heel: [0, 6 + 24 * tap],
+  };
+  const d = pose.handR.map((v, i) => v - BATTER.handR[i]);
+  const [dx, dy, dz] = BATTER_HANDS.dir;
+  return { pose, at: plus(BATTER_HANDS.at, d[0], d[1], d[2]), dir: [dx + Math.sin(a) * 0.36 * w, dy, dz + Math.cos(a) * 0.38 * w] };
+}
+
+/** 포수: 앉은 채 몸을 고르고, 미트를 대 주고, 오른손으로 사인을 낸다 */
+export function catcherIdle(x: number, y: number, t: number): Pose {
+  const p = breathe(catcherPose(x, y), t * 1.1 + 2, 0.9, [1, 0], (wander(t, 2.7, 11) - 0.5) * 36);
+  const sign = tic(t, 4.9, 1.6, 2);
+  const pat = tic(t, 5.3, 0.5, 0);
+  p.handL = plus(catcherPose(x, y).handL, Math.sin(t * 1.7) * 0.014, Math.sin(t * 2.3) * 0.016 - 0.07 * pat, 0.06 * pat);
+  p.handR = plus(p.handR, -0.12 * sign, (-0.14 + 0.03 * Math.sin(t * 14)) * sign, -0.05 * sign);
+  return p;
+}

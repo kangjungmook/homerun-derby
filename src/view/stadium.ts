@@ -246,21 +246,32 @@ function crowd(park: Config["park"]) {
   g.setAttribute("aWho", new THREE.InstancedBufferAttribute(extra, 3));
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: { value: 0 }, uCheer: { value: 0 }, uMap: { value: crowdAtlas() },
+      uTime: { value: 0 }, uCheer: { value: 0 }, uMove: { value: 1 }, uMap: { value: crowdAtlas() },
       uSkin: { value: oklch(0.66, 0.06, 58) }, uHaze: { value: HAZE },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aWho;
-      uniform float uTime, uCheer;
+      uniform float uTime, uCheer, uMove;
       varying vec3 vShirt;
       varying vec2 vU;
       varying float vD, vLit, vFlash;
       void main() {
         float ph = aWho.z;
         vec3 p = position;
-        float up = step(ph * 0.9 + 0.08, uCheer);
-        p.y += abs(sin(uTime * (5.0 + 3.0 * ph) + ph * 6.28)) * up * 0.35;
-        p.x += sin(uTime * (0.6 + ph) + ph * 30.0) * 0.03;
+        float wild = step(ph * 0.9 + 0.08, uCheer);
+        p.y += abs(sin(uTime * (5.0 + 3.0 * ph) + ph * 6.28)) * wild * 0.35;
+        // 평소: 구역(9도)마다 돌아가며 박자에 맞춰 응원하고, 파도타기가 돌고, 혼자서도 손을 든다
+        float deg = degrees(atan(instanceMatrix[3].x, -instanceMatrix[3].z));
+        float sec = floor((deg + 360.0) / 9.0);
+        float turn = floor(uTime / 8.0 + fract(sin(sec * 12.99) * 437.5));
+        float club = step(0.42, fract(sin(sec * 78.2 + turn * 37.7) * 4375.5)) * step(ph, 0.8);
+        float beat = sin(uTime * 6.6 + ph * 0.9); // 사람마다 조금씩 늦다
+        float wave = smoothstep(7.0, 0.0, abs(deg - mod(uTime * 32.0, 380.0) + 120.0));
+        float solo = step(0.93, fract(sin(floor(uTime * 0.7 + ph * 57.0) * 3.7 + ph * 913.0) * 4375.5));
+        float up = max(wild, uMove * max(max(club * step(0.1, beat), step(0.35, wave)), solo));
+        p.y += uMove * (club * max(beat, 0.0) * 0.2 + wave * 0.35 + sin(uTime * (1.4 + ph) + ph * 40.0) * 0.015);
+        // 발은 두고 윗몸만 기운다
+        p.x += uv.y * (club * sin(uTime * 3.3) * 0.16 + sin(uTime * (0.7 + 1.3 * ph) + ph * 30.0) * 0.09) * mix(0.3, 1.0, uMove);
         vec4 mv = viewMatrix * instanceMatrix * vec4(p, 1.0);
         vD = -mv.z;
         vU = vec2((aWho.x + up * 4.0 + uv.x) / 8.0, uv.y);
