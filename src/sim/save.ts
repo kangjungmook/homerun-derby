@@ -18,12 +18,28 @@ const SKILL: Record<Level, { ms: number; m: number; fooled: number; eye: number 
 /** 3, 4, 5번은 더 잘 친다 */
 export const slugger = (batter: number) => batter >= 2 && batter <= 4;
 
+/** 타자마다 강한 칸(1)과 약한 칸(-1). 존을 아홉으로 나눠 위에서 아래로, x가 작은 쪽부터 센다. 중심 타자는 강한 칸이 많다 */
+export function hotCells(seed: number, batter: number): number[] {
+  const r = rng(seed ^ Math.imul(batter + 7, 0x85ebca6b));
+  const order = Array.from({ length: 9 }, (_, i) => [r(), i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+  const hot = slugger(batter) ? 4 : 2;
+  const cold = slugger(batter) ? 2 : 3;
+  return Array.from({ length: 9 }, (_, i) => (order.indexOf(i) < hot ? 1 : order.indexOf(i) < hot + cold ? -1 : 0));
+}
+/** 공이 지나간 칸. 존을 벗어나면 가장 가까운 칸 */
+export function cellOf(x: number, y: number, Z: Config["zone"]): number {
+  const third = (v: number) => Math.min(2, Math.max(0, Math.floor(v * 3)));
+  return third((Z.high - y) / (Z.high - Z.low)) * 3 + third((x + Z.halfWidth) / (2 * Z.halfWidth));
+}
+
 /** 컴퓨터 타자의 답. 앞서 본 공의 빠르기와 휨을 기다리므로, 같은 공이 이어지면 맞고 섞이면 속는다 */
 export function botSwing(seed: number, s: Real, pitch: Pitch, level: Level, c: Config, first = 0): SwingInput | null {
   const r = rng(seed + Math.imul(s.turns.length + 1, 0x9e3779b1));
   const g = () => (r() + r() + r() + r() - 2) * 1.73;
   const k = SKILL[level];
-  const sharp = slugger(lineup(s, first).batter) ? 0.8 : 1;
+  const { batter } = lineup(s, first);
+  const heat = hotCells(seed, batter)[cellOf(pitch.plateX, pitch.plateY, c.zone)];
+  const sharp = (slugger(batter) ? 0.8 : 1) * [1.6, 1, 0.65][heat + 1];
   // 직전 두 공을 떠올린다. 처음에는 직구를 기다린다
   const straight = throwDuel({ type: "fastball", x: 0, y: 800, e: 0 }, c);
   const seen = [s.turns.at(-1)?.pitch ?? straight, s.turns.at(-2)?.pitch ?? straight];
@@ -53,7 +69,7 @@ export function botSwing(seed: number, s: Real, pitch: Pitch, level: Level, c: C
     x: mm(pitch.plateX - trick[0] * 0.5 + g() * k.m * 1.6 * sharp, c.input.aimX),
     y: mm(pitch.plateY - trick[1] * 0.5 + g() * k.m * sharp, c.input.aimY),
     a: Math.round(Math.min(45, Math.max(-45, g() * 16)) * 10),
-    s: Math.round((slugger(lineup(s, first).batter) ? 5.6 : 3.8) * 1000),
+    s: Math.round((slugger(batter) ? 5.6 : 3.8) * 1000),
   };
 }
 

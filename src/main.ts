@@ -26,7 +26,8 @@ import { fenceAt } from "./sim/flight";
 import { chase, type Play } from "./sim/field";
 import { BOSSES, GOAL, progress, stepBoss } from "./sim/boss";
 import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type RealTurn } from "./sim/inning";
-import { slugger } from "./sim/save";
+import { hotCells, slugger } from "./sim/save";
+import { cost, FLICK_PX, flickOff, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
 const cfg = structuredClone(CONFIG);
@@ -75,7 +76,6 @@ let from: [number, number, number] = [0, 0, 0]; // 실제로 맞은 위치
 let cheer = 0;
 let cheerTo = 0;
 let pressed = false;
-let pressedAt = 0;
 let gauge = { x: 0, y: 0, h: 0 }; // 당기기 게이지의 자리 (px)
 let full = false; // 이번에 끝까지 당겼는가
 /** 이보다 더 당겨도 달라지지 않는 거리 (m) */
@@ -106,6 +106,9 @@ let watched = false; // 이번 공을 투수 쪽에서 보고 있는가. 공이 
 let offered = false; // 결과를 다 보여 주고 버튼을 기다리는 중인가
 let cancels = 0; // 이번 판에 남은 취소 횟수
 let dropped = false; // 누르고 있던 손가락을 취소했다
+let lockedAt = 0; // 투수가 코스를 정한 시각. 0이면 아직 고르는 중
+let drag = [0, 0]; // 코스를 정한 뒤 그은 거리 (px)
+let energy = 100; // 투수 모드의 체력
 let raised = 0; // 투수가 글러브를 올린 정도
 let notice = { text: "", until: 0 };
 let route = "";
@@ -282,6 +285,7 @@ function startSave(l: Level) {
   playing = 0;
   entered = -1;
   cancels = 0;
+  energy = 100;
   turns = [];
   results = [];
   inputs = [];
@@ -481,6 +485,7 @@ function leave() {
   }
   if (match && !saving) history.replaceState(null, "", location.pathname);
   match = room = saving = null;
+  scene.setCells(null);
   wired = false;
 }
 
@@ -542,7 +547,9 @@ function nextTurn() {
   else {
     phase = "aim";
     pressed = false;
-    ui.picker(true);
+    lockedAt = 0;
+    ui.picker(true, saving ? energy : null);
+    if (saving) scene.setCells(hotCells(seed, order().batter));
   }
 }
 
@@ -560,6 +567,7 @@ function cancel() {
   } else if (pressed) {
     dropped = true;
     pressed = false;
+    lockedAt = 0;
     match!.hold(false);
     tell();
   }
@@ -597,7 +605,27 @@ function offer(now: number) {
   ui.next(mine ? "친구를 기다리는 중" : text, mine ? "친구도 눌러야 넘어갑니다" : theirs ? "친구가 기다리고 있습니다" : "", mine);
 }
 
+/** 코스를 정한 뒤 화살표 쪽으로 그었다. 그은 순간이 공을 놓는 순간이다 */
+function throwIt(stamp: number) {
+  const D = cfg.duel;
+  const type = ui.pitchType();
+  const power = !!saving && ui.power();
+  const ms = ((stamp - lockedAt) % D.meterMs) - D.meterPerfectMs;
+  const off = flickOff(type, drag[0], drag[1]);
+  const e = release(ms, off, saving ? shakeOf(energy, power) : 1);
+  if (saving) energy = Math.max(0, energy - cost(power));
+  const good = Math.abs(e) <= D.perfectMs * 10;
+  audio.tick(good);
+  buzz(12);
+  notice = { text: good ? "노린 곳으로 던졌습니다" : off > 45 ? "방향이 어긋났습니다" : Math.abs(ms) <= D.perfectMs ? "손이 흔들렸습니다" : ms < 0 ? "빨랐습니다. 공이 빠집니다" : "늦었습니다. 공이 몰립니다", until: performance.now() + 1400 };
+  match!.throw({ type, x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e, ...(power && { p: 1 as const }) });
+  tell();
+  waitSeen();
+}
+
 function waitSeen() {
+  lockedAt = 0;
+  scene.setCells(null);
   scene.setRoute(null);
   phase = "sent";
   ui.picker(false);
@@ -691,7 +719,7 @@ function stepIn(now: number): boolean {
   const s = inning();
   const { batter } = order();
   scene.enter(batter, !watched);
-  if (saving) notice = { text: `${batter + 1}번 타자${slugger(batter) ? ". 큰 것을 조심하세요" : ""}`, until: now + 3500 };
+  if (saving) notice = { text: `${batter + 1}번 타자${slugger(batter) ? ". 큰 것을 조심하세요" : ". 파란 칸이 약점입니다"}`, until: now + 3500 };
   if (watched) return false;
   phase = "enter";
   t0 = now;
@@ -806,7 +834,6 @@ bindInput(canvas, {
     if (phase === "enter" && performance.now() - t0 > 250) stood(performance.now());
     pressed = true;
     dropped = false;
-    pressedAt = stamp;
     path = [];
     touch(x, y, stamp);
     // 게이지는 눈이 가 있는 스트라이크존 바로 왼쪽에 세운다
@@ -816,6 +843,7 @@ bindInput(canvas, {
     gauge = { x: Math.max(12, (-Z.halfWidth - x0) * k - 36), y: (y0 - Z.high) * k, h: (Z.high - Z.low) * k };
     full = false;
     if (phase === "aim") {
+      drag = [0, 0];
       match!.hold(true); // 타자 화면의 투수가 글러브를 올린다
       tell();
     }
@@ -823,6 +851,12 @@ bindInput(canvas, {
     if (phase === "idle") windup(performance.now());
   },
   move(dx, dy, x, y, stamp) {
+    if (phase === "aim" && lockedAt) {
+      if (dropped) return;
+      drag = [drag[0] + dx, drag[1] + dy];
+      if (Math.hypot(...drag) >= FLICK_PX) throwIt(stamp);
+      return;
+    }
     if (phase === "aim") {
       // 투수는 홈을 마주 보므로 화면 오른쪽이 -x다
       const k = scene.metersPerPx() * cfg.duel.aimGain * settings.aim;
@@ -833,22 +867,16 @@ bindInput(canvas, {
     touch(x, y, stamp);
     hitBall();
   },
-  release(_, heldMs, x, y) {
+  release(stamp, _, x, y) {
     audio.unlock(); // 터치는 손을 뗄 때만 소리를 허용하는 브라우저가 있다
     if (!dropped && ui.onCancel(x, y)) cancel();
     pressed = false;
     if (dropped) return;
     if (phase === "aim") {
-      if (heldMs < 250) { // 잘못 스친 탭
-        match!.hold(false);
-        return tell();
-      }
-      const e = Math.round(((heldMs % cfg.duel.meterMs) - cfg.duel.meterPerfectMs) * 10);
-      audio.tick(Math.abs(e) <= cfg.duel.perfectMs * 10);
-      buzz(12);
-      match!.throw({ type: ui.pitchType(), x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e });
+      if (!lockedAt) return void (lockedAt = stamp);
+      lockedAt = 0; // 긋지 않고 톡 눌렀으면 다시 고른다
+      match!.hold(false);
       tell();
-      waitSeen();
     } else hitBall(true);
   },
 });
@@ -957,7 +985,7 @@ function update(now: number, gap: number) {
   pace = 1;
   const ms = now - t0;
   scene.watchRunners(real && phase === "flight" && !opened);
-  scene.setAim(aim.x, aim.y, !swing && !watched && ["idle", "stand", "windup", "pitch", "aim"].includes(phase) || (phase === "miss" && minor()));
+  scene.setAim(aim.x, aim.y, watched ? ["aim", "sent", "windup", "pitch"].includes(phase) : !swing && ["idle", "stand", "windup", "pitch"].includes(phase) || (phase === "miss" && minor()), phase === "aim");
   const loading = batting() && pressed && !swing && path.length > 0;
   scene.setSwipe(batting() && (loading || swing) ? path.filter((p) => p.t > path.at(-1)!.t - 160) : null);
   const drawn = loading && !(air && now - air < cfg.input.recoverMs) ? Math.min(1, (Math.max(...path.map((p) => p.y)) - path.at(-1)!.y) / DEEPEST) : 0;
@@ -968,7 +996,7 @@ function update(now: number, gap: number) {
   if (!isDuel && phase === "windup") scene.setPitcher(Math.min(ms / windupMs, 0.999));
   if (isDuel) {
     // 상대가 코스를 잡기 시작하면 글러브를 올리고, 다리는 천천히 들었다가 던지는 순간만 제 속도로 움직인다
-    const up = phase === "stand" ? match!.theyHold : phase === "aim" ? pressed : phase === "sent" || phase === "windup";
+    const up = phase === "stand" ? match!.theyHold : phase === "aim" ? pressed || lockedAt > 0 : phase === "sent" || phase === "windup";
     raised += ((up ? 0.14 : 0) - raised) * Math.min(1, gap / 130);
     if (phase === "stand" || phase === "aim" || phase === "sent") scene.setPitcher(raised);
     const left = windupMs - ms;
@@ -995,8 +1023,9 @@ function update(now: number, gap: number) {
     scene.setBat(-1, 0, 0, 0, false);
     if (phase === "aim") {
       const D = cfg.duel;
-      const k = 3.4 - (2.4 * ((now - pressedAt) % D.meterMs)) / D.meterPerfectMs;
-      scene.setMeter(aim.x, aim.y, pressed ? Math.max(0, k) : null);
+      const k = lockedAt ? Math.max(0, 3.4 - (2.4 * (Math.max(0, now - lockedAt) % D.meterMs)) / D.meterPerfectMs) : null;
+      scene.setMeter(aim.x, aim.y, k);
+      ui.flick(k);
       const key = `${ui.pitchType()} ${aim.x.toFixed(3)} ${aim.y.toFixed(3)}`;
       if (key !== route) {
         route = key;

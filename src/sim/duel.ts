@@ -9,6 +9,7 @@ export interface PitchInput {
   x: number; // 노린 곳, mm
   y: number;
   e: number; // 손을 뗀 타이밍 오차, 0.1ms 단위. 음수면 빠름
+  p?: 1; // 전력투구. 투수 모드에만 있다
 }
 
 export interface Turn {
@@ -35,6 +36,9 @@ export interface Duel {
   winner: Player | "draw" | null;
 }
 
+/** 전력투구는 이만큼 빠르다 */
+export const POWER = 1.06;
+
 /** 제구: 빨리 떼면 바깥으로 뜨며 빠지고, 늦게 떼면 가운데로 몰린다. */
 export function throwDuel(i: PitchInput, c: Config): Pitch {
   const D = c.duel;
@@ -59,7 +63,7 @@ export function throwDuel(i: PitchInput, c: Config): Pitch {
     }
     y += D.earlyRise * miss;
   }
-  const kmh = D.fastballKmh * c.pitch.types[i.type].speed * (1 - D.speedLoss * miss);
+  const kmh = D.fastballKmh * c.pitch.types[i.type].speed * (1 - D.speedLoss * miss) * (i.p ? POWER : 1);
   return throwPitch(i.type, kmh, x, y, c);
 }
 

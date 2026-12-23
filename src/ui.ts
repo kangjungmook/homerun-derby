@@ -4,7 +4,9 @@ import { barrel, type Outcome, type SwingResult } from "./sim/contact";
 import { isStrike, type Duel, type Player } from "./sim/duel";
 import type { GameResult } from "./sim/game";
 import type { Real, RealTurn } from "./sim/inning";
-import { throwPitch, type Pitch, type PitchType } from "./sim/pitch";
+import { POWER } from "./sim/duel";
+import type { Pitch, PitchType } from "./sim/pitch";
+import { bend } from "./throwing";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
 import { ICON } from "./icons";
@@ -66,25 +68,15 @@ const PITCH_WAY: Record<PitchType, string> = {
   changeup: "직구처럼 보이지만 느리게 가라앉습니다",
 };
 
-/** 같은 곳으로 출발시켰을 때 홈에서 직구와 얼마나 벌어지는지. 투수가 보는 쪽 기준 [오른쪽, 아래] m */
-function bend(type: PitchType): [number, number] {
-  const off = (t: PitchType) => {
-    const { path, plateSec } = throwPitch(t, CONFIG.duel.fastballKmh * CONFIG.pitch.types[t].speed, 0, 0.75, CONFIG);
-    const i = Math.round(plateSec / CONFIG.physics.dt);
-    return [0, 1].map((a) => path[i * 3 + a] - path[a] - (path[3 + a] - path[a]) * i);
-  };
-  const [a, b] = [off(type), off("fastball")];
-  return [b[0] - a[0], b[1] - a[1]];
-}
 /** 야구공과 휘는 방향의 화살표. 길수록 크게 휜다. 직구는 속도선 */
-function ballIcon(type: PitchType): string {
-  const [x, y] = bend(type);
+function ballIcon(type: PitchType, flick = false): string {
+  const [x, y] = flick && type === "fastball" ? [0, 0.6] : bend(type);
   const d = Math.hypot(x, y);
   const len = 8 + Math.min(1, d / 0.9) * 10;
   const [ux, uy] = d ? [x / d, y / d] : [0, 0];
-  const c = [24 - ux * 9, 22 - uy * 9]; // 화살표까지 합쳐 가운데에 오게
+  const c = flick ? [24, 22] : [24 - ux * 9, 22 - uy * 9]; // 화살표까지 합쳐 가운데에 오게. 크게 그릴 때는 원이 공을 두른다
   const at = (r: number, side = 0) => `${(c[0] + ux * r - uy * side).toFixed(1)} ${(c[1] + uy * r + ux * side).toFixed(1)}`;
-  const arrow = type === "fastball"
+  const arrow = type === "fastball" && !flick
     ? `<path class="way" d="M17 35V41M24 37V43M31 35V41" />`
     : `<path class="way" d="M${at(12)}L${at(10 + len)}" /><path class="tip" d="M${at(16 + len)}L${at(8 + len, 5)}L${at(8 + len, -5)}Z" />`;
   return `<svg viewBox="0 0 48 44" aria-hidden="true"><circle cx="${c[0]}" cy="${c[1]}" r="9.5" />
@@ -160,7 +152,13 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <section class="picker" data-id="picker" hidden>
       <h3 data-id="kindName"></h3>
       <p data-id="kind"></p>
-      <p class="note">누른 채 코스를 잡고, 두 원이 겹칠 때 떼세요</p>
+      <p class="note" data-id="howto"></p>
+      <div class="arm" data-id="arm" hidden>
+        <span>체력</span><div role="meter" aria-label="체력" aria-valuemin="0" aria-valuemax="100" data-id="energy"><i></i></div>
+        <button type="button" aria-pressed="false" data-id="power">전력투구</button>
+      </div>
+      <div class="flick" data-id="flick" hidden><i></i><span></span></div>
+      <p class="note redo">톡 누르면 다시 고릅니다</p>
       <div class="types" role="radiogroup" aria-label="구종"></div>
     </section>`;
   const $ = (id: string) => root.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
@@ -197,11 +195,17 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     onFold();
   });
   let type: PitchType = "fastball";
+  const power = () => $("power").getAttribute("aria-pressed") === "true";
   const pick = (t: PitchType) => {
     type = t;
-    $("kindName").textContent = `${PITCH_NAME[t]} ${Math.round(CONFIG.duel.fastballKmh * CONFIG.pitch.types[t].speed)}km/h`;
+    $("kindName").textContent = `${PITCH_NAME[t]} ${Math.round(CONFIG.duel.fastballKmh * CONFIG.pitch.types[t].speed * (power() ? POWER : 1))}km/h`;
     $("kind").textContent = PITCH_WAY[t];
   };
+  const force = (on: boolean) => {
+    $("power").setAttribute("aria-pressed", String(on));
+    pick(type);
+  };
+  $("power").addEventListener("click", () => force(!power()));
   pick(type);
   const types = root.querySelector(".types")!;
   for (const [key, name] of Object.entries(PITCH_NAME) as [PitchType, string][]) {
@@ -505,7 +509,29 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       onRule = pick ?? (() => {});
       for (const r of $("rule").querySelectorAll("input")) r.checked = (r.value === "real") === real;
     },
-    picker: (on: boolean) => void ($("picker").hidden = !on),
+    /** energy: 투수 모드의 체력. 없으면 체력과 전력투구를 숨긴다 */
+    picker(on: boolean, energy: number | null = null) {
+      $("picker").hidden = !on;
+      if (!on) return;
+      force(false);
+      this.flick(null);
+      $("arm").hidden = energy === null;
+      $("energy").setAttribute("aria-valuenow", String(energy ?? 100));
+      $("energy").classList.toggle("low", (energy ?? 100) < 60);
+      ($("energy").firstElementChild as HTMLElement).style.width = `${energy ?? 100}%`;
+    },
+    power,
+    /** 코스를 정한 뒤 긋기를 기다리는 화면. k: 1이면 원이 공과 겹친다. null이면 다시 구종을 고른다 */
+    flick(k: number | null) {
+      const on = k !== null;
+      if ($("flick").hidden === on || !$("howto").textContent) {
+        $("flick").hidden = !on;
+        $("picker").classList.toggle("set", on);
+        $("howto").textContent = on ? "원이 공에 겹칠 때 화살표 쪽으로 그으세요" : "화면을 누른 채 코스를 잡고 떼세요";
+        $("flick").lastElementChild!.innerHTML = ballIcon(type, true);
+      }
+      if (on) ($("flick").firstElementChild as HTMLElement).style.scale = String(0.62 + 0.38 * k);
+    },
     pitchType: () => type,
     shot: $("shot") as HTMLCanvasElement,
     /** 맞는 순간: 결과는 아직 숨기고 얼마나 잘 맞았는지만 알린다 */

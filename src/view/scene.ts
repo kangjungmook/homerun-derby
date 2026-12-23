@@ -22,7 +22,7 @@ export type View = "batter" | "pitcher" | "enter" | "versus" | Backdrop;
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
   batter: { pos: HOME_POS, look: HOME_LOOK, fov: HOME_FOV, near: 0.05 },
-  pitcher: { pos: new THREE.Vector3(0, 10, -110), look: new THREE.Vector3(0.12, -0.5, 0), fov: 2.95, near: 5 },
+  pitcher: { pos: new THREE.Vector3(0, 10, -110), look: new THREE.Vector3(-0.12, -0.1, 0), fov: 2.1, near: 5 },
   // 타석으로 들어서는 타자의 등 뒤
   enter: { pos: new THREE.Vector3(-2.5, 1.45, 4.6), look: new THREE.Vector3(-0.85, 1.05, -1), fov: 40, near: 0.05 },
   // 마주 겨룰 두 사람
@@ -157,6 +157,17 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   );
   aim.renderOrder = zone.renderOrder = 5;
   scene.add(aim, zone);
+  // 투수에게 보여 주는 타자의 강한 칸(1)과 약한 칸(-1). sim/save.ts의 hotCells와 같은 차례
+  const cells = new THREE.Group();
+  for (let i = 0; i < 9; i++) {
+    const [w, h] = [Z.halfWidth * 2 / 3, (Z.high - Z.low) / 3];
+    const cell = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.94, h * 0.95), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthTest: false, side: THREE.DoubleSide }));
+    cell.position.set((i % 3 - 1) * w, Z.high - (Math.floor(i / 3) + 0.5) * h, 0);
+    cell.renderOrder = 3;
+    cells.add(cell);
+  }
+  cells.visible = false;
+  scene.add(cells);
   // 손가락이 지나간 길. 공의 어디를 지났는지 눈으로 남긴다
   const SWIPE = 32;
   const swipe = new THREE.Line(
@@ -499,12 +510,21 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       p.needsUpdate = true;
       swipe.geometry.setDrawRange(0, pts.length);
     },
-    setAim(x: number, h: number, visible: boolean) {
+    setCells(hot: number[] | null) {
+      cells.visible = hot !== null;
+      hot?.forEach((v, i) => {
+        const c = cells.children[i] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+        c.visible = v !== 0;
+        c.material.color = v > 0 ? oklch(0.6, 0.2, 27) : oklch(0.6, 0.15, 250);
+      });
+    },
+    /** ring: 투수의 조준점도 보인다 */
+    setAim(x: number, h: number, visible: boolean, ring = false) {
       aim.position.set(x, h, 0);
-      aim.scale.setScalar(view === "pitcher" ? 1.4 : 1);
+      aim.scale.setScalar(1);
       zone.material.opacity = view === "pitcher" ? 0.8 : 0.6;
       zone.visible = visible;
-      aim.visible = visible && view === "pitcher"; // 타자는 조준점 없이 공만 보고 친다
+      aim.visible = ring && view === "pitcher"; // 타자는 조준점 없이 공만 보고 친다
     },
     setBall(x: number, h: number, z: number, spin = 0) {
       held = false;
@@ -581,7 +601,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       cam.position.set(-0.22, 1.2, 4.2);
       cam.lookAt(-0.22, 0.84, 0);
       cam.updateMatrixWorld();
-      const off = [own, trail, aim, zone, swipe, meter, route, pitcher.group, catcher.group];
+      const off = [own, trail, aim, cells, zone, swipe, meter, route, pitcher.group, catcher.group];
       const was = [ball, shadow, batter.group, heldBat, ...off].map((o) => [o, o.visible] as const);
       const keep = { p: ball.position.clone(), s: ball.scale.clone(), r: ball.rotation.x, g: shadow.position.clone() };
       for (const o of off) o.visible = false;
