@@ -3,3 +3,4 @@ dist
 .vite
 *.local
 dist-server
+supabase/.temp

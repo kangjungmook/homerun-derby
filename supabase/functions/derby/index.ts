@@ -5,6 +5,7 @@ import { nameKey, nameProblem } from "../../../src/name";
 import { playGame, rulesOf } from "../../../src/sim/game";
 import type { SwingInput } from "../../../src/sim/contact";
 import { googleSub } from "./google";
+import { parseEntry } from "../../../src/entry-event";
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(f: (r: Request) => Promise<Response>): void };
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -44,6 +45,12 @@ async function accountToken(account: string) {
 }
 
 async function handle(q: Record<string, unknown>) {
+  if (q.do === "entry") {
+    const event = parseEntry(q.event);
+    if (!event) throw new Refuse("잘못된 입장 통계입니다");
+    await db("entry_events", "POST", event);
+    return { recorded: true };
+  }
   const token = typeof q.token === "string" && /^[0-9a-f-]{36}$/.test(q.token) ? q.token : null;
   const hash = token ? await sha(token) : "";
   if (q.do === "board") return board(hash);

@@ -1,4 +1,5 @@
 import * as api from "./api";
+import { trackEntry } from "./entry-analytics";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { ICON } from "./icons";
@@ -194,6 +195,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         $("nameMsg").classList.remove("bad");
         return void ($("nameMsg").textContent = "이 구글 계정으로 쓸 닉네임을 정해 주세요");
       }
+      guest = false;
       const to = s === "name" ? back : s === "login" ? "home" : s;
       show(to);
       const text = r.merged ? `${r.name} 닉네임으로 이 폰의 기록을 합쳤습니다` : `${r.name} 닉네임으로 로그인했습니다`;
@@ -207,6 +209,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   function show(s: Screen) {
     // 로그인하지 않았으면 들어올 때마다 로그인 화면부터 보인다
     if (s === "home" && GOOGLE_CLIENT && !load("google", false) && !guest) s = "login";
+    if (s === "home" && (guest || load("google", false))) trackEntry(load("google", false) && !guest ? "google" : "guest");
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     box.scrollTop = 0;
@@ -422,7 +425,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     try {
       // 닉네임은 정했는데 로그인만 실패했으면 로그인부터 잇는다
       if (!load("token", "")) await api.rename(name);
-      if (pending) await api.google(pending);
+      if (pending && await api.google(pending)) guest = false;
       nick.blur();
       show(back);
       if (back !== "rank") void refresh();
