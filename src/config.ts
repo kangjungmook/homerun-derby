@@ -59,6 +59,23 @@ export const CONFIG = {
     fenceCenter: 122,
     fenceHeight: 3,
   },
+  zone: { halfWidth: 0.25, low: 0.59, high: 1.03 }, // m, 스트라이크 존
+  duel: {
+    pitchesPerSide: 5,
+    maxExtraRounds: 10, // 동점 승부(1구씩)를 이만큼 하면 무승부
+    fastballKmh: 122,
+    aimX: [-0.45, 0.45], // m, 투수가 노릴 수 있는 범위
+    aimY: [0.4, 1.25],
+    // 손을 뗀 타이밍 오차에 따른 제구
+    perfectMs: 25, // 이 안이면 노린 곳으로 간다
+    worstMs: 200, // 이 이상은 똑같이 최악으로 본다
+    earlyMiss: 0.28, // m, 빨리 떼면 바깥으로 빠지는 최대 거리
+    earlyRise: 0.18, // m, 빨리 떼면 뜨는 최대 높이
+    latePull: 0.9, // 늦게 떼면 가운데로 몰리는 최대 비율
+    speedLoss: 0.08, // 최악일 때 구속 손실 비율
+    points: { homeRun: 3, longHit: 1, takenBall: 1 },
+    longHit: 80, // m
+  },
   input: {
     aimGain: 1.25, // 손가락 이동 대비 조준점 이동 배율
     aimStart: [0, 0.8], // m

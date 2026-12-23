@@ -108,11 +108,11 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   const hud = new THREE.MeshBasicMaterial({ color: oklch(0.97, 0.01, 90), transparent: true, opacity: 0.9, depthTest: false });
   const aim = new THREE.Group();
   aim.add(new THREE.Mesh(new THREE.RingGeometry(0.062, 0.07, 40), hud), new THREE.Mesh(new THREE.CircleGeometry(0.009, 16), hud));
-  const P = cfg.pitch;
+  const Z = cfg.zone;
   const zone = new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints([
-      [-P.targetHalfWidth - 0.05, P.targetLow - 0.05], [P.targetHalfWidth + 0.05, P.targetLow - 0.05],
-      [P.targetHalfWidth + 0.05, P.targetHigh + 0.05], [-P.targetHalfWidth - 0.05, P.targetHigh + 0.05],
+      [-Z.halfWidth, Z.low], [Z.halfWidth, Z.low],
+      [Z.halfWidth, Z.high], [-Z.halfWidth, Z.high],
     ].map(([x, h]) => new THREE.Vector3(x, h, 0))),
     new THREE.LineBasicMaterial({ color: oklch(0.95, 0.01, 90), transparent: true, opacity: 0.35, depthTest: false }),
   );

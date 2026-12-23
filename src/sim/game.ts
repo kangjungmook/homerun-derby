@@ -18,17 +18,20 @@ export function tally(results: SwingResult[]): GameResult {
   return { results, best, homeRuns };
 }
 
+/** 정수이고, m 단위 범위 안에 있는 mm 값인가 */
+export const inMm = (v: number, [lo, hi]: number[]) =>
+  Number.isInteger(v) && v >= Math.round(lo * 1000) && v <= Math.round(hi * 1000);
+
+export function checkSwing(i: SwingInput | null, c: Config): void {
+  if (!i) return;
+  if (!Number.isInteger(i.t) || i.t < 0 || !inMm(i.x, c.input.aimX) || !inMm(i.y, c.input.aimY))
+    throw new Error("잘못된 스윙 입력");
+}
+
 /** 시드와 입력만으로 한 판을 다시 계산한다. 2단계에서 서버가 이 함수를 부른다. */
 export function playGame(seed: number, inputs: (SwingInput | null)[], c: Config): GameResult {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("잘못된 시드");
   if (inputs.length !== c.pitch.count) throw new Error("입력 개수가 맞지 않음");
-  const [x0, x1] = c.input.aimX;
-  const [y0, y1] = c.input.aimY;
-  for (const i of inputs) {
-    if (!i) continue;
-    const ok = [i.t, i.x, i.y].every(Number.isInteger) && i.t >= 0 &&
-      i.x >= x0 * 1000 && i.x <= x1 * 1000 && i.y >= y0 * 1000 && i.y <= y1 * 1000;
-    if (!ok) throw new Error("잘못된 스윙 입력");
-  }
+  for (const i of inputs) checkSwing(i, c);
   return tally(makePitches(seed, c).map((p, i) => resolveSwing(p, inputs[i], c)));
 }
