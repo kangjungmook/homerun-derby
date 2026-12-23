@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { CONFIG as C } from "../src/config";
-import { again, letGo, makeSwing, readSwing, track, type Touch } from "../src/gesture";
+import { again, aimSwing, guess, makeSwing, readSwing, track, type Touch } from "../src/gesture";
 import { resolveSwing } from "../src/sim/contact";
 import { realSwing } from "../src/sim/inning";
 import { rng } from "../src/sim/math";
@@ -96,39 +96,34 @@ it("사람처럼 흔들려도 골고루 나오고, 뜬공으로 쏠리지 않는
   for (const n of [a, nine]) expect(n.fly).toBeLessThan(n.liner + n.grounder);
 });
 
-/** pull만큼 당기고 있다가 ms만큼 어긋나게 손을 뗀다 */
-function lift(pull: number, ms = 0, p = mid as Pitch) {
-  const path: Touch[] = [];
-  track(path, { t: 0, x: 0, y: 0.8 });
-  if (pull) track(path, { t: 100, x: 0, y: 0.8 - pull });
-  return resolveSwing(p, makeSwing(p, letGo(path, p.plateSec * 1000 + ms, C), C), C);
-}
+/** 동그라미가 공에서 dx, dy만큼 벗어난 채 ms만큼 어긋나게 손을 뗀다 */
+const aimed = (dx = 0, dy = 0, ms = 0, p = mid as Pitch) => resolveSwing(p, aimSwing(p, p.plateX + dx, p.plateY + dy, p.plateSec * 1000 + ms, C), C);
 
-it("손을 떼면 스윙하고, 당길수록 세게 맞는다. 힘껏 휘두른 스윙보다는 약하다", () => {
-  const [none, half, whole] = [0, 0.3, 0.9].map((pull) => lift(pull));
-  expect(none.outcome).not.toBe("homerun");
-  expect(none.exitKmh).toBeLessThan(half.exitKmh);
-  expect(half.distance).toBeLessThan(whole.distance);
-  expect(whole.exitKmh).toBeLessThan(swipe()!.exitKmh);
-  expect(lift(0.9, 110).outcome).toBe("whiff");
-  expect(lift(0.9, -110).outcome).toBe("whiff");
+it("동그라미를 맞추고 떼면 넘어가고, 벗어난 만큼 빗맞는다", () => {
+  expect(aimed().outcome).toBe("homerun");
+  expect(aimed(0, 0.1).launchDeg).toBeLessThan(aimed().launchDeg); // 공 위를 겨누면 구른다
+  expect(aimed(0, -0.1).launchDeg).toBeGreaterThan(aimed().launchDeg);
+  expect(aimed(0.2).exitKmh).toBeLessThan(aimed().exitKmh);
+  for (const r of [aimed(0, 0.3), aimed(0, -0.3), aimed(0.6), aimed(0, 0, 110), aimed(0, 0, -110)]) expect(r.outcome).toBe("whiff");
 });
 
-it("사람이 칠 때 손 떼기의 홈런 비율은 위로 휘두르기와 비슷하고, 잘 휘두르는 쪽을 넘지 못한다", () => {
-  const share = (seed: number, sd: number, hit: (p: Pitch, ms: number, gauss: () => number) => { outcome: string } | null) => {
-    const r = rng(seed);
+it("휘는 공의 도착점은 다가올수록 제자리로 온다", () => {
+  const off = [0, 0.5, 1].map((k) => Math.hypot(...guess(mid, k * mid.plateSec * 1000, [0.3, 0.2]).map((v, i) => v - [mid.plateX, mid.plateY][i])));
+  expect(off[0]).toBeGreaterThan(off[1]);
+  expect(off[2]).toBeCloseTo(0);
+});
+
+it("사람이 칠 때 두 방식의 홈런 비율이 비슷하고, 조준 실력이 결과를 가른다", () => {
+  const pitches = Array.from({ length: 40 }, (_, i) => makePitches(i + 1, C)).flat();
+  const share = (hit: (p: Pitch, gauss: () => number) => { outcome: string } | null) => {
+    const r = rng(3);
     const gauss = () => (r() + r() + r() + r() + r() + r() - 3) * 1.414;
-    const all = Array.from({ length: 40 }, (_, i) => makePitches(i + 1, C)).flat().map((p) => hit(p, gauss() * sd, gauss));
-    return all.filter((x) => x?.outcome === "homerun").length / all.length;
+    return pitches.filter((p) => hit(p, gauss)?.outcome === "homerun").length / pitches.length;
   };
-  // 손 떼기는 때만 맞추면 되므로 덜 어긋난다고 본다
-  const off = share(3, 20, (p, ms) => lift(0.9, ms, p));
-  const tap = share(3, 20, (p, ms) => lift(0, ms, p));
-  const human = share(3, 28, (p, ms, g) => swipe({ p, ms: ms - 8, deg: g() * 12, speed: Math.max(1.2, 4.5 + g() * 1.5), pull: Math.max(0.1, 0.6 + g() * 0.2) }));
-  const expert = share(3, 20, (p, ms) => swipe({ p, ms: ms - 8, speed: 6 }));
-  console.log("홈런 비율", { tap, off, human, expert });
-  expect(tap).toBeLessThan(off);
-  expect(off).toBeGreaterThan(0.04);
-  expect(off).toBeLessThan(human * 1.25);
-  expect(off).toBeLessThan(expert * 0.6);
+  const aim = (cm: number, ms: number) => share((p, g) => aimed((g() * cm) / 100, (g() * cm) / 100, g() * ms, p));
+  const swiped = share((p, g) => swipe({ p, ms: g() * 28 - 8, deg: g() * 12, speed: Math.max(1.2, 4.5 + g() * 1.5), pull: Math.max(0.1, 0.6 + g() * 0.2) }));
+  const [good, usual, rough] = [aim(2, 12), aim(6, 28), aim(10, 40)];
+  expect(Math.abs(usual - swiped)).toBeLessThan(0.06);
+  expect(good).toBeGreaterThan(usual * 2);
+  expect(rough).toBeLessThan(usual * 0.6);
 });

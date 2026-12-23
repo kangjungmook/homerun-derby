@@ -7,7 +7,7 @@ import * as audio from "./audio";
 import * as api from "./api";
 import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
-import { again, letGo, makeSwing, readSwing, track, type Touch } from "./gesture";
+import { again, aimSwing, guess, makeSwing, readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
@@ -29,7 +29,7 @@ import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type Real
 import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
 import { hotCells, slugger } from "./sim/save";
 import { playEnd, playStart } from "./play-log";
-import { cost, FLICK_PX, flickOff, release, shakeOf } from "./throwing";
+import { bend, cost, FLICK_PX, flickOff, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
 const cfg = structuredClone(CONFIG);
@@ -80,6 +80,8 @@ let cheerTo = 0;
 let pressed = false;
 let gauge = { x: 0, y: 0, h: 0 }; // 당기기 게이지의 자리 (px)
 let full = false; // 이번에 끝까지 당겼는가
+const spotAt = { x: 0, y: 0.8 }; // 동그라미의 자리 (m)
+const bends: Partial<Record<Pitch["type"], [number, number]>> = {}; // 구종마다 휘는 양
 /** 이보다 더 당겨도 달라지지 않는 거리 (m) */
 const DEEPEST = CONFIG.input.levelPull + CONFIG.input.liftMax / CONFIG.input.liftPerM;
 
@@ -375,7 +377,7 @@ function newGame(id: string | null = null, given?: number) {
   inputs = [];
   results = [];
   streak = 0;
-  drill = id || real || rush || load("drilled", false) ? 0 : PRACTICE.length;
+  drill = id || real || rush || load(drillKey(), false) ? 0 : PRACTICE.length;
   ui.mode(real ? "real" : rush ? "rush" : "alone");
   if (rush) ui.clock(clock);
   ui.hint(true);
@@ -391,6 +393,7 @@ function ready() {
   scene.fx.clear();
   setCheer(0);
   if (!pressed) [aim.x, aim.y] = cfg.input.aimStart;
+  [spotAt.x, spotAt.y] = cfg.input.aimStart;
   scene.follow(false);
   scene.hideBall();
   ui.clear();
@@ -844,7 +847,7 @@ function endNinth() {
 function finish(r: SwingResult, to: "flight" | "miss", now: number) {
   debug?.swing(r);
   if (!isDuel && drill) {
-    if (!--drill) save("drilled", true);
+    if (!--drill) save(drillKey(), true);
     phase = to;
     t0 = now;
     return;
@@ -909,6 +912,11 @@ bindInput(canvas, {
       aim.y = clamp(aim.y - dy * k, cfg.duel.aimY);
       return;
     }
+    if (aiming()) {
+      const k = scene.metersPerPx() * cfg.input.aimGain * settings.aim;
+      spotAt.x = clamp(spotAt.x + dx * k, cfg.input.aimX);
+      spotAt.y = clamp(spotAt.y - dy * k, cfg.input.aimY);
+    }
     touch(x, y, stamp);
     hitBall();
   },
@@ -938,30 +946,36 @@ function touch(px: number, py: number, stamp: number) {
 /** 이 폰에서 화면과 터치가 늦는 만큼 (ms). 치면서 조금씩 맞춰진다 */
 let lag = 0;
 /** 휘두를 때와 손을 뗄 때는 늦는 만큼이 달라 따로 기억한다 */
-const lagKey = () => (settings.way === "off" ? "lagOff" : "lag");
+const lagKey = () => (settings.way === "aim" ? "lagAim" : "lag");
+/** 치는 법마다 처음 한 번씩 연습 공을 준다 */
+const drillKey = () => (settings.way === "aim" ? "drilledAim" : "drilled");
 const readLag = () => void (lag = clamp(Number(load(lagKey(), cfg.input.latencyMs)) || 0, [0, cfg.input.maxLatencyMs]));
 
 /** 지금 배트를 휘두를 수 있는가 */
 const batting = () => !watched && (phase === "stand" || phase === "windup" || phase === "pitch");
 
+/** 동그라미를 맞추고 떼는 방식으로 치는 중인가 */
+const aiming = () => settings.way === "aim" && batting();
+
 /** 손가락을 위로 휘둘렀으면 스윙한다. 공이 오기 전에는 몇 번이든 휘두를 수 있다. lifted: 손을 뗀 시각, key: 스페이스바를 누른 시각 */
 function hitBall(lifted?: number, key?: number) {
   if (!batting() || swing) return;
-  const off = settings.way === "off";
+  const own = settings.way === "aim" && key === undefined; // 스페이스바는 어느 방식이든 공을 따라가 친다
+  if (own && (lifted === undefined || phase !== "pitch")) return; // 던지기 전에는 손을 떼도 스윙이 아니다
   const f = key !== undefined ? { at: key, deg: 0, speed: cfg.swing.fullSpeed * 0.75, pull: cfg.input.levelPull }
-    : !off ? readSwing(path, cfg, lifted !== undefined)
-    : lifted !== undefined ? letGo(path, lifted, cfg) : null;
+    : own ? { at: lifted!, deg: 0, speed: 0, pull: 0 }
+    : readSwing(path, cfg, lifted !== undefined);
   if (!f) return;
-  if (off && key === undefined && phase !== "pitch" && path[0].y - Math.min(...path.map((p) => p.y)) < cfg.input.commit) return; // 공을 던지기 전에 톡 누른 것은 스윙이 아니다
   if (air) f.at = Math.max(f.at, air + cfg.input.recoverMs); // 배트를 다 거두기 전에 휘두르면 그만큼 늦다
   const at = f.at - t0 - lag;
+  const swingAt = (ms: number) => (own ? aimSwing(current!, spotAt.x, spotAt.y, ms, cfg) : makeSwing(current!, { ...f, at: ms }, cfg));
   if (phase !== "pitch" || again(current!, at, cfg)) {
-    if (phase === "pitch" && at >= 0) missed = makeSwing(current!, { ...f, at }, cfg);
+    if (phase === "pitch" && at >= 0) missed = swingAt(at);
     air = f.at;
     path = path.slice(-1);
     return audio.whoosh();
   }
-  swing = makeSwing(current!, { ...f, at }, cfg);
+  swing = swingAt(at);
   [aim.x, aim.y] = [swing.x / 1000, swing.y / 1000];
   if (isDuel) {
     match!.answer(swing);
@@ -984,9 +998,10 @@ function cock(now: number): number {
   if (air && left > 0) return left > 0.4 ? u : -1;
   const p = path.at(-1);
   if (!pressed || !p || watched) return -1;
+  if (settings.way === "aim") return -1.7; // 누르고 있으면 배트를 당겨 놓는다
   const load = clamp((Math.max(...path.map((q) => q.y)) - p.y) / 0.6, [0, 1]);
   const low = Math.min(...path.filter((q) => q.t > now - 250).map((q) => q.y), p.y);
-  const pushed = phase === "pitch" && settings.way !== "off" ? clamp((p.y - low) / cfg.input.commit, [0, 1]) : 0;
+  const pushed = phase === "pitch" ? clamp((p.y - low) / cfg.input.commit, [0, 1]) : 0;
   return -(1 + load) * (1 - pushed * 0.5);
 }
 
@@ -1039,8 +1054,12 @@ function update(now: number, gap: number) {
   scene.watchRunners(real && phase === "flight" && !opened);
   scene.setAim(aim.x, aim.y, watched ? ["aim", "sent", "windup", "pitch"].includes(phase) : !swing && ["idle", "stand", "windup", "pitch"].includes(phase) || (phase === "miss" && minor()), phase === "aim");
   const loading = batting() && pressed && !swing && path.length > 0;
-  scene.setSwipe(batting() && (loading || swing) ? path.filter((p) => p.t > path.at(-1)!.t - 160) : null);
-  const drawn = loading && !(air && now - air < cfg.input.recoverMs) ? Math.min(1, (Math.max(...path.map((p) => p.y)) - path.at(-1)!.y) / DEEPEST) : 0;
+  scene.setSwipe(settings.way !== "aim" && batting() && (loading || swing) ? path.filter((p) => p.t > path.at(-1)!.t - 160) : null);
+  const own = aiming() && !swing;
+  scene.setSpot(own ? [spotAt.x, spotAt.y] : null, pressed);
+  const u = own && phase === "pitch" ? (ms - lag) / (current!.plateSec * 1000) : 2;
+  scene.setGoal(u < 1.12 ? guess(current!, Math.max(0, ms), bends[current!.type] ??= bend(current!.type)) : null, Math.max(1, 1 + 1.7 * (1 - u)));
+  const drawn = settings.way !== "aim" && loading && !(air && now - air < cfg.input.recoverMs) ? Math.min(1, (Math.max(...path.map((p) => p.y)) - path.at(-1)!.y) / DEEPEST) : 0;
   ui.pull(drawn > 0.04 ? drawn : null, gauge);
   if (drawn === 1 && !full) buzz(10);
   full ||= drawn === 1;

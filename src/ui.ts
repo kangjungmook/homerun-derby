@@ -44,9 +44,17 @@ export interface TurnNote {
 export const perfect = (r: SwingResult) =>
   r.solid && Math.abs(r.timingMs ?? 99) <= 12 && r.launchDeg >= 10 && r.launchDeg <= 40;
 
+/** 동그라미가 공과 딱 겹쳐도 공을 띄우려고 배트가 이만큼 밑으로 지난다 (m) */
+const AIM_LIFT = (CONFIG.input.liftMax / CONFIG.swing.launchDegPerMiss) * CONFIG.swing.whiffHeight;
+
 function advice(r: SwingResult): string {
-  if (r.timingMs === null) return settings.way === "off" ? "누르고 있다가 손을 떼면 됩니다" : "아래로 당겼다가 위로 휘두르면 됩니다";
+  if (r.timingMs === null) return settings.way === "aim" ? "바깥 원이 겹칠 때 손을 떼면 됩니다" : "아래로 당겼다가 위로 휘두르면 됩니다";
   const t = Math.round(r.timingMs);
+  if (settings.way === "aim" && Math.abs(t) <= 40 && r.missX !== null && r.missY !== null && !r.solid) {
+    const up = r.missY - AIM_LIFT;
+    if (Math.abs(up) > 0.02) return up > 0 ? "동그라미가 공보다 낮았습니다" : "동그라미가 공보다 높았습니다";
+    if (Math.abs(r.missX) > 0.08) return "동그라미가 공 옆으로 벗어났습니다";
+  }
   if (r.outcome === "whiff" && Math.abs(t) <= 40 && r.missY !== null) {
     return "스트라이크존을 벗어난 공입니다";
   }
@@ -423,7 +431,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       word.append(Object.assign(document.createElement("small"), { textContent: gain.filter(Boolean).join("  ") }));
     },
     hint(on: boolean) {
-      $("hint").innerHTML = settings.way === "off" ? "누른 채 아래로 당기고 <br />공이 올 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
+      $("hint").innerHTML = settings.way === "aim" ? "누른 채 주황 동그라미를 점에 맞추고 <br />바깥 원이 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
       $("hint").hidden = !on;
     },
     duel(d: Duel, turn: string, done: Outcome[], total: number) {

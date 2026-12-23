@@ -9,10 +9,15 @@ export const ICON = {
   /** 홈플레이트 */
   home: line("M5 4h14v8.5l-7 7.5-7-7.5z"),
   back: line("M15 5l-7 7 7 7"),
-  /** 치는 법: 위로 긋기, 손 떼기 */
-  swipe: line("M12 20V5M6.5 10.5L12 5l5.5 5.5"),
-  lift: line("M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0-6.8 0M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0"),
   lock: line("M8 11V8a4 4 0 0 1 8 0v3M6 11h12v9H6z"),
   close: line("M6 6l12 12M18 6L6 18"),
   check: line("M5 13l5 5 9-11"),
+};
+
+/** 치는 법을 손가락까지 보여 주는 움직이는 그림. 움직임은 style.css의 demo-* */
+const demo = (kind: string, inner: string) =>
+  `<svg class="demo ${kind}" viewBox="0 0 120 96" aria-hidden="true"><rect class="box" x="38" y="14" width="44" height="50" rx="2" />${inner}<g class="finger"><circle r="9" /><circle class="tap" r="14" /></g></svg>`;
+export const DEMO = {
+  up: demo("up", `<path class="arrow" d="M60 84V34M50 44L60 34L70 44" /><circle class="ball" cx="60" cy="38" r="5" />`),
+  aim: demo("aim", `<circle class="ring" cx="70" cy="32" r="12" /><circle class="ball" cx="70" cy="32" r="5" /><circle class="mine" cx="70" cy="32" r="12" />`),
 };

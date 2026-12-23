@@ -2,7 +2,7 @@ import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
-import { ICON } from "./icons";
+import { DEMO, ICON } from "./icons";
 import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
@@ -80,10 +80,10 @@ const MODE: Record<Pick, [string, string]> = {
   boss: ["도장깨기", ""],
 };
 
-/** 치는 법: 이름, 설명, 그림 */
+/** 치는 법: 이름, 설명, 움직이는 그림 */
 const WAY: Record<Exclude<Way, "">, [string, string, string]> = {
-  up: ["위로 휘두르기", "아래로 당겼다가 위로 긋습니다. 힘과 방향까지 조절합니다", ICON.swipe],
-  off: ["손 떼면 스윙", "누르고 있다가 공이 올 때 손을 떼면 칩니다. 치기 쉽지만 힘은 약합니다", ICON.lift],
+  up: ["위로 휘두르기", "아래로 당겼다가 공이 올 때 위로 긋습니다", DEMO.up],
+  aim: ["조준하고 떼기", "동그라미를 공에 맞추고, 원이 겹칠 때 손을 떼면 칩니다", DEMO.aim],
 };
 
 interface Actions {
@@ -149,9 +149,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <div class="levels foes" data-id="foes" role="radiogroup" aria-label="투수">
           ${BOSSES.map((b, i) => `<label><input type="radio" name="foe" value="${i}" aria-label="${b.name}" /><span></span></label>`).join("")}
         </div>
-        <div class="levels ways" data-id="ways" role="radiogroup" aria-label="치는 법">
-          ${Object.entries(WAY).map(([k, [name, , icon]]) => `<label><input type="radio" name="way" value="${k}" /><span>${icon}${name}</span></label>`).join("")}
-        </div>
+        <button type="button" class="how" data-id="how"><i data-id="howArt"></i><span><b data-id="howName"></b><small data-id="howNote"></small></span><em>변경</em></button>
         <p class="note later" data-id="more">새 난이도는 나중에 출시됩니다</p>
         <button class="go" data-id="start"></button>
       </div>
@@ -218,7 +216,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <section data-s="settings" hidden><div class="sheet">
       ${head("설정", `data-go="home"`)}
       <label class="row">소리 크기<input type="range" min="0" max="1" step="0.05" data-k="volume" /></label>
-      <label class="row">던질 때 조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
+      <label class="row">조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
@@ -228,7 +226,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="way" hidden><div class="sheet">
       ${head("치는 법을 고르세요", `data-go="home"`)}
-      ${Object.entries(WAY).map(([k, [name, note, icon]]) => `<button type="button" class="way" data-way="${k}">${icon}<span><b>${name}</b><small>${note}</small></span></button>`).join("")}
+      ${Object.entries(WAY).map(([k, [name, note, art]]) => `<button type="button" class="way" data-way="${k}">${art}<span><b>${name}</b><small>${note}</small></span></button>`).join("")}
       <p class="note later">첫 화면에서 다시 바꿀 수 있습니다</p>
     </div></section>
     <section data-s="install" hidden><div class="sheet">
@@ -338,6 +336,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
+    if (s === "way") for (const b of box.querySelectorAll<HTMLElement>("[data-way]")) b.ariaCurrent = String(b.dataset.way === settings.way);
     if (s === "rank" || s === "bat") on.look(s, -1);
     else look();
     purse();
@@ -478,7 +477,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
     save("settings", settings);
     on.changed();
   };
-  for (const i of box.querySelectorAll<HTMLInputElement>("[name=way]")) i.addEventListener("change", () => setWay(i.value as Way));
   /** 처음 칠 때 한 번만 치는 법을 묻고, 고르면 하려던 경기로 바로 간다 */
   let then = () => {};
   const choosing = (go: () => void) => {
@@ -486,6 +484,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     then = go;
     show("way");
   };
+  $("how").addEventListener("click", () => {
+    then = () => show("home");
+    show("way");
+  });
   for (const b of box.querySelectorAll<HTMLElement>("[data-way]"))
     b.addEventListener("click", () => {
       setWay(b.dataset.way as Way);
@@ -493,8 +495,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
 
   function home() {
-    $("ways").hidden = mode === "save"; // 던지는 경기에서는 치지 않는다
-    for (const i of box.querySelectorAll<HTMLInputElement>("[name=way]")) i.checked = i.value === (settings.way || "up");
+    $("how").hidden = mode === "save"; // 던지는 경기에서는 치지 않는다
+    const [name, note, art] = WAY[settings.way || "up"];
+    $("howName").textContent = name;
+    $("howNote").textContent = note;
+    if ($("howArt").dataset.way !== name) [$("howArt").dataset.way, $("howArt").innerHTML] = [name, art];
     const real = mode === "real";
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode], [name=level]")) i.checked = i.value === mode || i.value === level;
     const now = Math.min(BOSSES.length, load("beaten", 0));

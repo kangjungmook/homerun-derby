@@ -69,12 +69,19 @@ export function readSwing(path: Touch[], c: Config, lifted = false): Flick | nul
 }
 
 /**
- * 누르고 있다가 손을 떼는 스윙. 떼는 순간 배트가 공에 닿는다. 당긴 만큼 세지고 뜨며, 당기지 않으면 넘기기 어렵다.
- * 힘과 방향이 흔들릴 일이 없는 대신 끝까지 당겨도 힘이 약하다. 사람이 칠 때의 홈런 비율이 위로 휘두르기와 비슷하도록 맞춘 값이다
+ * 동그라미를 공이 올 자리에 맞추고 손을 떼는 스윙. x와 y는 동그라미의 자리 (m).
+ * 정확히 겹치면 알맞게 뜨고, 위아래로 벗어나면 구르거나 높이 뜬다. 손가락의 떨림은 절반만 친다
  */
-export function letGo(path: Touch[], at: number, c: Config): Flick {
-  const I = c.input;
-  const pull = path.length ? Math.max(0, path[0].y - Math.min(...path.map((p) => p.y))) : 0;
-  const k = Math.min(1, pull / I.levelPull);
-  return { at, deg: 0, speed: c.swing.fullSpeed * (0.68 + 0.1 * k), pull: I.levelPull + (k * I.liftMax) / I.liftPerM };
+export function aimSwing(pitch: Pitch, x: number, y: number, at: number, c: Config): SwingInput {
+  const [I, S] = [c.input, c.swing];
+  const missX = (pitch.plateX - x) * I.aimMiss;
+  const missY = (pitch.plateY - y) * I.aimMiss + (I.liftMax / S.launchDegPerMiss) * S.whiffHeight;
+  const mm = (v: number, [lo, hi]: number[]) => Math.round(within(v, lo, hi) * 1000);
+  return { t: Math.max(0, Math.round(at * 10)), x: mm(pitch.plateX - missX, I.aimX), y: mm(pitch.plateY - missY, I.aimY), a: 0, s: Math.round(S.fullSpeed * I.aimPower * 1000) };
+}
+
+/** 지금까지의 공만 보고 짐작한 도착점. 휘는 공은 다가올수록 제자리로 꺾인다. bend는 투수 쪽에서 본 [오른쪽, 아래] m */
+export function guess(pitch: Pitch, ms: number, bend: [number, number]): [number, number] {
+  const left = 1 - within(ms / (pitch.plateSec * 1000), 0, 1);
+  return [pitch.plateX + bend[0] * left * left, pitch.plateY + bend[1] * left * left];
 }
