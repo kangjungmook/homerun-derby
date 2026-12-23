@@ -87,7 +87,7 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .menu header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .back { display: grid; place-items: center; width: 44px; min-height: 44px; margin-left: -8px; }
 /* 위: 나와 내 기록, 설정 */
-.hud { position: absolute; z-index: 1; left: var(--side); right: var(--side); top: calc(var(--top) + 12px); display: flex; align-items: center; gap: 8px; }
+.hud { position: absolute; z-index: 2; left: var(--side); right: var(--side); top: calc(var(--top) + 12px); display: flex; align-items: center; gap: 8px; }
 /* 맨 위의 공지. 닫으면 다시 나오지 않는다 */
 .notice { position: absolute; z-index: 1; left: var(--side); right: var(--side); top: calc(var(--top) + 8px); display: grid; grid-template-columns: 1fr 44px; border-radius: 10px; background: var(--text); color: var(--ink); }
 .notice button { min-height: 44px; color: inherit; }
@@ -150,9 +150,27 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .plan li { padding: 12px 0; border-top: 1px solid var(--tile); }
 .later { margin-top: 8px; text-align: center; }
 
-/* 이름 칸은 뒤에 보이는 배트 다섯 자루와 줄이 맞고, 배트를 눌러도 골라진다 */
-.bats { display: grid; grid-template-columns: repeat(5, 1fr); margin-bottom: 16px; }
-.bats input { top: auto; height: calc(100% + 46vh); }
+/* 이름 칸은 뒤에 보이는 배트와 줄이 맞고, 옆으로 밀면 배트도 밀린다. 칸이 배트 위까지 뻗어 있어 배트를 눌러도 골라진다 */
+.bats { --up: 100vh; display: grid; grid-auto-flow: column; grid-auto-columns: calc(100% / 4.6); margin: calc(-1 * var(--up)) calc(-1 * var(--side)) 8px; overflow: auto hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
+.bats label { padding-top: var(--up); }
+.bats small { display: flex; align-items: center; gap: 3px; font: 600 0.875rem / 1.2 var(--num); }
+/* 코인 */
+.coin { display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%; background: oklch(0.82 0.14 85); box-shadow: inset 0 0 0 0.12em oklch(0.7 0.13 75), inset 0 0 0 0.24em oklch(0.88 0.11 90); vertical-align: -0.12em; }
+.hud .purse { display: flex; align-items: center; gap: 6px; width: auto; padding: 0 4px; font-size: var(--fs-m); }
+.purse b { font: 700 1.375rem / 1 var(--num); }
+.hud .link { width: auto; filter: none; }
+.using { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 64px; margin-top: 16px; font-weight: 700; }
+.using > * { margin: 0; flex: none; }
+.bats input:checked + span::after { bottom: 0; }
+.using .ic { width: 22px; height: 22px; color: var(--clay); }
+[data-id="buy"]:disabled { opacity: 1; color: var(--muted); font: 700 var(--fs-m) / 1.3 var(--body); letter-spacing: 0; }
+[data-id="buy"]:disabled::before { background: var(--tile); }
+[data-id="buy"] .coin { margin-right: 8px; box-shadow: inset 0 0 0 0.12em oklch(0.6 0.12 70), inset 0 0 0 0.24em oklch(0.88 0.11 90); }
+.pay li { display: flex; justify-content: space-between; color: var(--text); }
+.pay b { display: flex; align-items: center; gap: 6px; font: 700 1.25rem / 1 var(--num); }
+.coins { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--fs-s); color: var(--muted); }
+.coins .coin { font-size: 1.375rem; }
+.coins b { color: var(--text); font: 800 1.75rem / 1 var(--num); }
 .bats span { position: relative; display: grid; place-items: center; min-height: 44px; color: var(--muted); border-radius: 12px; font-size: var(--fs-s); font-weight: 700; white-space: nowrap; }
 .about { min-height: 2.8em; }
 .gauges { display: block; margin-top: 4px; }
@@ -379,7 +397,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
 /* 키가 작은 폰: 큰 글자와 여백을 줄여 선수와 공을 덜 가린다 */
 @media (max-height: 700px) and (orientation: portrait) {
   .lead { margin-bottom: 12px; }
-  .go { min-height: 56px; margin-top: 12px; }
+  .go, .using { min-height: 56px; margin-top: 12px; }
   .hello img { width: 44px; height: 44px; margin-bottom: 4px; border-radius: 12px; }
   .tabs button { min-height: 54px; }
   .sheet, .call, .end { padding-bottom: calc(var(--bottom) + 8px); }
@@ -389,7 +407,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   figure canvas { height: 80px; }
   #ui:has(.call.full:not([hidden])) .exit { display: none; }
 }
-@media (max-height: 560px) and (orientation: portrait) { .menu .sheet::before { height: 72px; } }
+@media (max-height: 560px) and (orientation: portrait) { .menu .sheet::before { height: 72px; } .pay li { padding: 8px 0; } .menu [data-s="bat"] .about { min-height: 0; } .using, .menu [data-id="buy"] { min-height: 48px; margin-top: 8px; } .gauges div { min-height: 24px; } .hud .link { padding: 0 12px; } }
 @media (max-width: 340px) { .bar { gap: 4px; } .picker { padding-inline: 8px; } .types { gap: 2px; } .types span { letter-spacing: -0.05em; } }
 /* 가로로 눕힌 폰: 판을 오른쪽에 세워 경기장을 비워 둔다 */
 @media (max-height: 520px) and (orientation: landscape) {
@@ -422,7 +440,19 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .tabs button { min-height: 50px; }
   .sheet { padding-top: 12px; }
   [data-s="rank"] .sheet { max-height: 100%; }
-  .bats input { height: 100%; }
+  .bats { --up: 0px; margin-top: 0; }
+  .using, .menu [data-id="buy"] { min-height: 44px; margin-top: 0; padding-block: 4px; }
+  .menu [data-s="bat"] h2, .menu [data-s="earn"] h2 { font-size: 1.5rem; }
+  .menu [data-s="bat"] header { margin: 0; }
+  .menu [data-s="bat"] .hud { padding-top: 0; }
+  .menu [data-s="bat"] .sheet { padding-block: 0; }
+  .menu [data-s="bat"] .gauges { margin: 0; }
+  .menu [data-s="bat"] .gauges div { min-height: 22px; }
+  .bats { margin-bottom: 0; }
+  .menu [data-s="bat"] .about { font-size: var(--fs-s); }
+  .menu [data-s="bat"] .about { min-height: 0; }
+  .pay li { padding: 4px 0; }
+  .coins { margin-top: 4px; }
   .call, .end { max-height: 100%; padding-top: 12px; padding-bottom: calc(var(--bottom) + 8px); overflow-y: auto; touch-action: pan-y; scrollbar-width: none; }
   .end, .picker { top: 0; padding-top: 12px; overflow-y: auto; }
   .picker { pointer-events: auto; }

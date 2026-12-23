@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { BatKind, Config } from "../config";
+import type { BatId } from "../coins";
+import type { Config } from "../config";
 import { createBats, createRack } from "./bat";
 import { oklch } from "./color";
 import { createFielders } from "./fielders";
@@ -351,13 +352,13 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     if (view === "bat") {
       // 꽂이가 이름 칸(.bats) 위의 빈 곳을 채우고, 배트마다 제 이름 바로 위에 서게 한다
       const side = h <= 520 && w > h;
-      const row = document.querySelector(".bats")!.getBoundingClientRect();
-      const tall = (1.06 / (side ? 1 : row.top / h)); // m, 화면 위아래로 보이는 길이
+      const cell = document.querySelector(".bats span")!.getBoundingClientRect();
+      const tall = (1.17 / (side ? 1 : cell.top / h)); // m, 화면 위아래로 보이는 길이
       const v = VIEWS.bat;
       const away = (tall * fit) / (2 * Math.tan((v.fov * Math.PI) / 360));
-      camera.position.copy(v.pos.set(0, -59.01 - tall / 2, away));
+      camera.position.copy(v.pos.set(0, -58.9 - tall / 2, away));
       look.copy(v.look.set(0, v.pos.y, 0));
-      rack.space(side ? 0.16 : ((row.width / 5) * tall) / h, away);
+      rack.space((cell.width * tall) / h, away);
     }
   };
   new ResizeObserver(resize).observe(canvas);
@@ -616,12 +617,14 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       }
     },
     /** 배트를 바꿔 든다 */
-    useBat(kind: BatKind) {
-      const { geometry, material } = batOf(kind);
+    useBat(id: BatId) {
+      const { geometry, material } = batOf(id);
       bat.geometry = heldBat.geometry = geometry;
       bat.material = heldBat.material = material;
-      rack.pick(kind);
+      rack.pick(id);
     },
+    /** 사기 전에 꽂이에서 살펴본다 */
+    peekBat: (id: BatId) => rack.pick(id),
     /** 슬로모션 동안 맞은 곳으로 다가간다. null이면 놓는다 */
     closeUp: (p: THREE.Vector3 | null) => void (near = p),
     /** 맞는 순간 공이 눌린 정도 (0~1) */
@@ -640,7 +643,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       stadium.tick(time);
       stadium.crowd.uBall.value.copy(following ? ball.position : FAR);
       act(dt);
-      rack.tick(dt, time, drifting);
+      if (view === "bat") {
+        const row = document.querySelector(".bats")!;
+        rack.tick(dt, time, drifting, (row.scrollLeft + row.clientWidth / 2) / row.firstElementChild!.clientWidth - 0.5);
+      }
       if (following) {
         // 눈높이를 벗어나면 1인칭 팔과 배트는 치운다. 그 자리에 타자가 서 있다
         if (camera.position.y > 2.4) own.visible = false;

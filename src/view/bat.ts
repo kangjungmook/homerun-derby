@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { BAT_IDS, kindOf, type BatId } from "../coins";
 import { BATS, type BatKind } from "../config";
 import { oklch } from "./color";
 
@@ -14,15 +15,27 @@ type Look = {
   handle: Lch;
   tape: Lch;
   mark: Lch;
+  /** 금속처럼 비친다 */
+  shiny?: boolean;
 };
 const STANDARD = [[0.42, 0.0163], [0.52, 0.0232], [0.62, 0.0298], [0.72, 0.0328], [0.8, 0.0331], [0.836, 0.0318]];
 /** 손에 쥐었을 때와 고르는 화면에서 한눈에 다르게 보이도록 배트마다 색을 달리한다 */
-const LOOK: Record<BatKind, Look> = {
+const KIND: Record<BatKind, Look> = {
   standard: { barrel: STANDARD, cup: true, body: [0.72, 0.1, 70], grain: [0.5, 0.09, 55], handle: [0.72, 0.1, 70], tape: [0.24, 0.012, 60], mark: [0.24, 0.03, 45] },
   light: { barrel: [[0.42, 0.0158], [0.52, 0.0215], [0.62, 0.0272], [0.72, 0.0302], [0.8, 0.0306], [0.832, 0.0292]], cup: true, body: [0.87, 0.045, 85], grain: [0.68, 0.065, 70], handle: [0.42, 0.09, 255], tape: [0.93, 0.008, 90], mark: [0.38, 0.1, 257] },
   heavy: { barrel: [[0.42, 0.0172], [0.52, 0.0252], [0.62, 0.0318], [0.72, 0.0338], [0.82, 0.0339], [0.856, 0.0325]], cup: true, body: [0.27, 0.025, 40], grain: [0.19, 0.02, 40], handle: [0.68, 0.1, 65], tape: [0.24, 0.012, 60], mark: [0.82, 0.11, 85] },
   torpedo: { barrel: [[0.42, 0.0192], [0.5, 0.0272], [0.58, 0.0326], [0.65, 0.0338], [0.72, 0.0318], [0.79, 0.0264], [0.834, 0.0222]], cup: false, body: [0.42, 0.13, 28], grain: [0.3, 0.1, 25], handle: [0.72, 0.1, 70], tape: [0.24, 0.012, 60], mark: [0.94, 0.012, 90] },
-  metal: { barrel: STANDARD, cup: false, body: [0.86, 0.008, 250], grain: [0.7, 0.01, 250], handle: [0.3, 0.02, 260], tape: [0.24, 0.012, 60], mark: [0.66, 0.19, 42] },
+  metal: { barrel: STANDARD, cup: false, body: [0.86, 0.008, 250], grain: [0.7, 0.01, 250], handle: [0.3, 0.02, 260], tape: [0.24, 0.012, 60], mark: [0.66, 0.19, 42], shiny: true },
+};
+const LOOK: Record<BatId, Look> = {
+  ...KIND,
+  blossom: { ...KIND.light, body: [0.86, 0.07, 5], grain: [0.78, 0.09, 5], handle: [0.55, 0.13, 5], tape: [0.95, 0.01, 5], mark: [0.48, 0.15, 5] },
+  melon: { ...KIND.standard, body: [0.62, 0.15, 142], grain: [0.5, 0.12, 145], handle: [0.6, 0.19, 22], tape: [0.24, 0.012, 60], mark: [0.97, 0.01, 90] },
+  wave: { ...KIND.standard, body: [0.42, 0.11, 250], grain: [0.35, 0.1, 255], handle: [0.93, 0.02, 230], tape: [0.93, 0.008, 90], mark: [0.97, 0.01, 230] },
+  bolt: { ...KIND.torpedo, body: [0.27, 0.05, 275], grain: [0.2, 0.04, 275], handle: [0.86, 0.17, 95], tape: [0.24, 0.012, 60], mark: [0.88, 0.17, 95] },
+  flame: { ...KIND.heavy, body: [0.24, 0.02, 30], grain: [0.18, 0.02, 30], handle: [0.5, 0.18, 30], tape: [0.24, 0.012, 60], mark: [0.97, 0.03, 90] },
+  galaxy: { ...KIND.light, body: [0.25, 0.09, 295], grain: [0.2, 0.07, 285], handle: [0.6, 0.14, 310], tape: [0.24, 0.012, 60], mark: [0.9, 0.06, 310] },
+  gold: { ...KIND.heavy, body: [0.82, 0.14, 85], grain: [0.7, 0.13, 75], handle: [0.27, 0.03, 40], tape: [0.24, 0.012, 60], mark: [0.32, 0.06, 50], shiny: true },
 };
 const TAPE = [0.032, 0.29]; // m, 테이프를 감은 구간
 
@@ -44,9 +57,93 @@ function shape({ barrel, cup }: Look) {
   return { g, long };
 }
 
+type Pen = { g: CanvasRenderingContext2D; css: (c: Lch, a?: number) => string; y: (m: number) => number; W: number; at: (i: number) => number };
+/** 코인으로 여는 배트의 그림. 손잡이 위(0.42m)부터 끝까지, 둘레로 이어지게 그린다 */
+const DECO: Partial<Record<BatId, (p: Pen) => void>> = {
+  blossom({ g, css, y, W, at }) {
+    for (let i = 0; i < 46; i++) {
+      g.save();
+      g.translate(at(i) * W, y(0.43 + at(i * 3 + 1) * 0.42));
+      g.rotate(i);
+      g.scale(0.7 + at(i + 4) * 0.7, 1.2 * (0.7 + at(i + 4) * 0.7)); // 둘레 쪽으로 눌려 보이는 만큼 세로를 늘린다
+      g.fillStyle = css(i % 3 ? [0.97, 0.02, 5] : [0.7, 0.15, 5], 0.95);
+      for (let k = 0; k < 5; k++) {
+        g.rotate((Math.PI * 2) / 5);
+        g.beginPath();
+        g.ellipse(0, -7, 4.5, 7, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+    }
+  },
+  melon({ g, css, y, W }) {
+    g.strokeStyle = css([0.3, 0.09, 148]);
+    g.lineWidth = 15;
+    g.lineJoin = "round";
+    for (let i = 0; i <= 6; i++) {
+      g.beginPath();
+      for (let k = 0; k <= 40; k++) g.lineTo((i * W) / 6 + (k % 2 ? 6 : -6), y(0.42 + k * 0.012));
+      g.stroke();
+    }
+  },
+  wave({ g, css, y, W }) {
+    const tones: Lch[] = [[0.52, 0.12, 240], [0.63, 0.12, 225], [0.75, 0.1, 210], [0.96, 0.02, 220]];
+    for (let i = 0; i < 12; i++) {
+      g.strokeStyle = css(tones[i % 4]);
+      g.lineWidth = i % 4 === 3 ? 6 : 13;
+      g.beginPath();
+      for (let x = 0; x <= W; x += 4) g.lineTo(x, y(0.44 + i * 0.036) + Math.sin((x / W) * Math.PI * 6 + i) * 9);
+      g.stroke();
+    }
+  },
+  bolt({ g, css, y, W }) {
+    g.fillStyle = css([0.88, 0.17, 95]);
+    for (const x of [0, W / 2, W]) for (const m of [0.46, 0.75]) {
+      const [cx, cy] = [x, y(m)];
+      g.beginPath();
+      for (const [a, b] of [[10, -74], [-22, 8], [-3, 8], [-12, 74], [22, -12], [4, -12]]) g.lineTo(cx + a, cy + b);
+      g.fill();
+    }
+  },
+  flame({ g, css, y, W }) {
+    const layers: [Lch, number][] = [[[0.55, 0.21, 30], 1], [[0.7, 0.19, 48], 0.72], [[0.87, 0.16, 90], 0.42]];
+    for (const [c, k] of layers) {
+      g.fillStyle = css(c);
+      g.beginPath();
+      g.moveTo(0, y(0.42));
+      for (let i = 0; i < 8; i++) {
+        const tip = 0.42 + (i % 2 ? 0.3 : 0.2) * k;
+        g.quadraticCurveTo(((i + 0.1) * W) / 8, y(0.42 + 0.1 * k), ((i + 0.55) * W) / 8, y(tip));
+        g.quadraticCurveTo(((i + 0.8) * W) / 8, y(0.42 + 0.12 * k), ((i + 1) * W) / 8, y(0.42 + 0.03 * k));
+      }
+      g.lineTo(W, y(0.42));
+      g.fill();
+    }
+  },
+  galaxy({ g, css, y, W, at }) {
+    for (let i = 0; i < 7; i++) {
+      const [x, m] = [at(i) * W, y(0.46 + i * 0.06)];
+      for (const wrap of [-W, 0, W]) {
+        const f = g.createRadialGradient(x + wrap, m, 0, x + wrap, m, 80);
+        f.addColorStop(0, css(i % 2 ? [0.62, 0.2, 340] : [0.6, 0.15, 260], 0.75));
+        f.addColorStop(1, css(i % 2 ? [0.62, 0.2, 340] : [0.6, 0.15, 260], 0));
+        g.fillStyle = f;
+        g.fillRect(0, m - 80, W, 160);
+      }
+    }
+    for (let i = 0; i < 170; i++) {
+      g.fillStyle = css([0.98, 0.02, 90], 0.5 + at(i + 2) * 0.5);
+      g.beginPath();
+      g.arc(at(i) * W, y(0.42 + at(i * 5 + 3) * 0.44), 0.7 + at(i + 9) ** 4 * 3.4, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+};
+
 /** 나뭇결, 테이프, 색띠, 상표. 가로가 둘레, 세로가 길이다 */
-function paint(kind: BatKind, long: number) {
-  const L = LOOK[kind];
+function paint(id: BatId, long: number) {
+  const L = LOOK[id];
+  const kind = kindOf(id);
   const [W, H] = [256, 1024];
   const c = document.createElement("canvas");
   [c.width, c.height] = [W, H];
@@ -61,11 +158,11 @@ function paint(kind: BatKind, long: number) {
   band(0, long, css(L.body));
   // 난수 대신 황금비로 흩뿌려 언제나 같은 무늬가 나온다
   const at = (i: number) => (i * 0.618034) % 1;
-  for (let i = 0; i < (metal ? 160 : 90); i++) {
+  for (let i = 0; i < (L.shiny ? 160 : 90); i++) {
     const x0 = at(i) * W;
-    const sway = metal ? 0 : 5 + at(i + 7) * 7;
-    g.strokeStyle = css(L.grain, metal ? 0.12 : 0.1 + at(i + 3) * 0.32);
-    g.lineWidth = metal ? 1 : 0.6 + at(i + 5) * 1.8;
+    const sway = L.shiny ? 0 : 5 + at(i + 7) * 7;
+    g.strokeStyle = css(L.grain, L.shiny ? 0.12 : 0.1 + at(i + 3) * 0.32);
+    g.lineWidth = L.shiny ? 1 : 0.6 + at(i + 5) * 1.8;
     for (const wrap of [-W, 0, W]) {
       g.beginPath();
       for (let k = 0; k <= 32; k++) g.lineTo(x0 + wrap + Math.sin(k * 0.22 + x0 * 0.05) * sway, (k / 32) * H);
@@ -73,13 +170,14 @@ function paint(kind: BatKind, long: number) {
     }
   }
   // 넓은 결이 산처럼 겹치는 판목 무늬
-  if (!metal) for (let i = 0; i < 9; i++) {
+  if (!L.shiny && !DECO[id]) for (let i = 0; i < 9; i++) {
     g.strokeStyle = css(L.grain, 0.3);
     g.lineWidth = 1.6;
     g.beginPath();
     g.ellipse(W * 0.02, y(0.62), 6 + i * 5, 60 + i * 34, 0, 0, Math.PI * 2);
     g.stroke();
   }
+  DECO[id]?.({ g, css, y, W, at });
   const dip = metal ? 0.44 : 0.4;
   if (L.handle !== L.body && L.handle.join() !== L.body.join()) {
     g.globalAlpha = metal ? 1 : 0.88;
@@ -121,6 +219,11 @@ function paint(kind: BatKind, long: number) {
     g.lineWidth = 3;
     g.beginPath();
     g.ellipse(0, 0, 92, 31, 0, 0, Math.PI * 2);
+    if (DECO[id]) { // 그림 위에서도 상표가 읽히게 바탕을 깐다
+      g.fillStyle = css(L.body);
+      g.fill();
+      g.fillStyle = css(L.mark);
+    }
     g.stroke();
     g.font = `800 38px "Barlow Condensed", sans-serif`;
     g.fillText("DERBY", 0, 2);
@@ -159,22 +262,22 @@ function stadiumGlow(renderer: THREE.WebGLRenderer) {
 
 export function createBats(renderer: THREE.WebGLRenderer) {
   let glow = stadiumGlow(renderer);
-  const made = new Map<BatKind, { geometry: THREE.BufferGeometry; material: THREE.MeshPhysicalMaterial }>();
+  const made = new Map<BatId, { geometry: THREE.BufferGeometry; material: THREE.MeshPhysicalMaterial }>();
   // 꺼졌던 3D 화면이 되살아나면 그려 둔 반사는 비어 있다
   renderer.domElement.addEventListener("webglcontextrestored", () => {
     glow = stadiumGlow(renderer);
     for (const b of made.values()) b.material.envMap = glow;
   });
   /** 배트의 모양과 겉면. 처음 쓸 때 한 번만 만든다 */
-  return (kind: BatKind) => {
-    let b = made.get(kind);
+  return (id: BatId) => {
+    let b = made.get(id);
     if (!b) {
-      const { g, long } = shape(LOOK[kind]);
-      const metal = kind === "metal";
-      made.set(kind, b = {
+      const { g, long } = shape(LOOK[id]);
+      const metal = LOOK[id].shiny;
+      made.set(id, b = {
         geometry: g,
         material: new THREE.MeshPhysicalMaterial({
-          map: paint(kind, long), envMap: glow, envMapIntensity: metal ? 1.1 : 0.7,
+          map: paint(id, long), envMap: glow, envMapIntensity: metal ? 1.1 : 0.7,
           metalness: metal ? 0.85 : 0, roughness: metal ? 0.3 : 0.5, clearcoat: metal ? 0.3 : 0.7, clearcoatRoughness: 0.18,
         }),
       });
@@ -183,8 +286,7 @@ export function createBats(renderer: THREE.WebGLRenderer) {
   };
 }
 
-const ORDER = Object.keys(BATS) as BatKind[];
-/** 더그아웃의 배트 꽂이. 다섯 자루를 나란히 세우고, 고른 배트만 앞으로 나와 천천히 돈다 */
+/** 더그아웃의 배트 꽂이. 이름 칸을 옆으로 밀면 배트도 함께 밀리고, 고른 배트만 앞으로 나와 천천히 돈다 */
 export function createRack(scene: THREE.Scene, batOf: ReturnType<typeof createBats>) {
   const rack = new THREE.Group();
   rack.position.set(0, -60, 0); // 경기장 아래, 다른 화면에는 보이지 않는 곳
@@ -208,13 +310,18 @@ export function createRack(scene: THREE.Scene, batOf: ReturnType<typeof createBa
   spotCanvas.width = spotCanvas.height = 128;
   const sg = spotCanvas.getContext("2d")!;
   const fade = sg.createRadialGradient(64, 64, 0, 64, 64, 64);
-  fade.addColorStop(0, "rgba(255,226,190,0.55)");
-  fade.addColorStop(1, "rgba(255,226,190,0)");
+  // 아주 옅은 색에 투명도를 주면 아이폰에서 초록 점이 생긴다. 검정에서 밝아지는 그림을 더해서 비춘다
+  fade.addColorStop(0, "rgb(92,82,70)");
+  fade.addColorStop(0.35, "rgb(66,59,50)");
+  fade.addColorStop(0.7, "rgb(24,21,18)");
+  fade.addColorStop(1, "rgb(0,0,0)");
   sg.fillStyle = fade;
   sg.fillRect(0, 0, 128, 128);
+  const spotMap = new THREE.CanvasTexture(spotCanvas);
+  spotMap.colorSpace = THREE.SRGBColorSpace;
   const spot = new THREE.Mesh(
     new THREE.PlaneGeometry(0.62, 1.25),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(spotCanvas), transparent: true, depthWrite: false, opacity: 0.6 }),
+    new THREE.MeshBasicMaterial({ map: spotMap, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
   );
   spot.position.set(0, 0.46, -0.15);
   const wood = new THREE.MeshLambertMaterial({ color: oklch(0.36, 0.05, 50) });
@@ -227,39 +334,35 @@ export function createRack(scene: THREE.Scene, batOf: ReturnType<typeof createBa
   rail(0.33, 0.035, -0.115, 0.06);
   rack.add(wall, spot);
 
-  let bats: THREE.Mesh[] = [];
+  const bats: THREE.Mesh[] = [];
   let [gap, away] = [0.15, 3];
   let picked = 0;
   return {
     group: rack,
-    pick(kind: BatKind) {
-      picked = ORDER.indexOf(kind);
-    },
-    show(on: boolean) {
-      rack.visible = on;
-      if (!on || bats.length) return;
-      bats = ORDER.map((k) => {
-        const { geometry, material } = batOf(k);
-        const m = new THREE.Mesh(geometry, material);
-        rack.add(m);
-        return m;
-      });
-    },
+    pick: (id: BatId) => void (picked = BAT_IDS.indexOf(id)),
+    show: (on: boolean) => void (rack.visible = on),
     /** 배트 사이의 간격과 카메라까지의 거리 (m). 화면의 이름 칸과 줄을 맞춘다 */
     space: (m: number, d: number) => void ([gap, away] = [m, d]),
-    tick(dt: number, time: number, turning: boolean) {
+    /** mid: 화면 가운데에 온 자리. 두 칸째와 세 칸째 사이면 1.5 */
+    tick(dt: number, time: number, turning: boolean, mid: number) {
       if (!rack.visible) return;
       const k = 1 - Math.exp(-dt * 9);
-      bats.forEach((b, i) => {
+      BAT_IDS.forEach((id, i) => {
+        if (!bats[i]) {
+          if (Math.abs(i - mid) > 4) return; // 가까이 왔을 때 만든다
+          const { geometry, material } = batOf(id);
+          rack.add(bats[i] = new THREE.Mesh(geometry, material));
+        }
+        const b = bats[i];
         const on = i === picked;
         b.position.z += ((on ? 0.14 : -0.05) - b.position.z) * k;
-        b.position.x = (i - 2) * gap * (1 - b.position.z / away); // 앞으로 나와도 이름 칸과 줄이 맞는다
+        b.position.x = (i - mid) * gap * (1 - b.position.z / away); // 앞으로 나와도 이름 칸과 줄이 맞는다
         b.position.y += ((on ? 0.03 : 0) - b.position.y) * k;
         const face = Math.PI / 2; // 상표가 앞을 본다
         if (on && turning) b.rotation.y = face + time * 0.7;
         else b.rotation.y += (face + Math.round((b.rotation.y - face) / Math.PI) * Math.PI - b.rotation.y) * k;
       });
-      spot.position.x += ((picked - 2) * gap - spot.position.x) * k;
+      spot.position.x = (picked - mid) * gap;
     },
   };
 }

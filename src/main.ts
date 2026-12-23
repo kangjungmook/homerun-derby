@@ -13,10 +13,11 @@ import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/c
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
 import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
-import { createMatch, type Match, type Mode } from "./match";
+import { duelBat, createMatch, type Match, type Mode } from "./match";
 import { REVIVE_MS, createMenu, keepBest, keepNinth, ninth, record } from "./menu";
 import { invite, isRoom, newRoom, openRoom, type Room } from "./net";
-import { bat, load, save, settings } from "./store";
+import { load, save, settings } from "./store";
+import { PAY, bat, earn, levelPay, skin } from "./coins";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
 import { createScene } from "./view/scene";
@@ -174,13 +175,15 @@ const menu = createMenu(root, {
   boss: challengeBoss,
   ranked(id, s) {
     real = false;
-    setLevel("normal");
+    setLevel("normal", duelBat(bat())); // 금속 배트는 랭킹전에서 못 쓴다. 고른 배트는 그대로 둔다
+    wield();
     newGame(id, s);
   },
   duel(m) {
     enter(newRoom(), 0, m);
   },
   changed: applySettings,
+  peek: (id) => scene.peekBat(id),
   look(v, foe) {
     scene.wear(foe, load("uniform", -1));
     scene.setAlone(v);
@@ -204,11 +207,12 @@ function setLevel(l: Level, b = held) {
 /** 이번 난이도의 원래 수치. 배트는 재계산하는 쪽에서 입힌다 */
 const levelRules = () => ({ pitch: { ...CONFIG.pitch, ...LEVELS[level].pitch }, swing: { ...CONFIG.swing, ...LEVELS[level].swing } });
 
+/** 쥔 배트를 화면에 보인다. 내 배트면 고른 겉모습으로 */
+const wield = () => scene.useBat(held === bat() ? skin() : held);
+
 function applySettings() {
-  if (bat() !== held) {
-    setLevel(level, bat());
-    scene.useBat(held);
-  }
+  if (bat() !== held) setLevel(level, bat());
+  wield();
   audio.volume(settings.volume);
   document.documentElement.classList.toggle("calm", settings.calm);
   scene.drift(!calm());
@@ -232,7 +236,7 @@ function toMenu(screen: "home" | "rank" = "home") {
   isDuel = real = false;
   foeAt = -1;
   setLevel(level, bat());
-  scene.useBat(held);
+  wield();
   scene.setRunners([false, false, false]);
   applySettings(); // 대결에서 상대 배트로 바뀌어 있을 수 있다
   swing = result = null;
@@ -266,7 +270,7 @@ function challengeBoss(n: number) {
   foeAt = n;
   real = true;
   setLevel("normal", bat());
-  scene.useBat(held);
+  wield();
   scene.wear(n, load("uniform", -1));
   newGame();
 }
@@ -280,6 +284,7 @@ function endBoss() {
   }
   const got = progress(s, b);
   ui.endBoss(s, won ? `${b.name}를 이겼습니다` : "아쉽게 졌습니다", GOAL[b.goal], `${got}/${b.need}`);
+  if (!adjusted()) pay([first ? ["투수 첫 승", PAY.boss] : won ? ["승리", PAY.win.easy] : ["끝까지 치기", PAY.play]]);
   const more = won && n + 1 < BOSSES.length;
   ui.after(
     [first ? "이 투수의 유니폼을 얻어 입었습니다" : won ? "" : `목표는 3아웃 안에 ${b.task}입니다`, more ? `다음은 ${BOSSES[n + 1].name}입니다` : first ? "다섯 투수를 모두 이겼습니다. 새 난이도는 나중에 출시됩니다" : ""].filter(Boolean).join(". "),
@@ -447,10 +452,9 @@ function nextTurn() {
   watched = watching();
   if (real && swap) notice = { text: `공수 교대. ${watched ? "이제 던질 차례입니다" : "이제 칠 차례입니다"}`, until: performance.now() + 3500 };
   const b = m.bats()[1 - p];
-  if (b !== held) {
-    setLevel("normal", b);
-    scene.useBat(b);
-  }
+  if (b !== held) setLevel("normal", b);
+  if (watched) scene.useBat(b);
+  else wield();
   ui.pass("");
   scene.setPlayers(p, watched ? "pitcher" : "batter");
   ready();
@@ -650,7 +654,11 @@ function windup(now: number) {
 }
 
 function next(now: number) {
-  if (isDuel) return duel.pitcher === null ? endDuel() : nextTurn();
+  if (isDuel) {
+    if (duel.pitcher !== null) return nextTurn();
+    endDuel();
+    return pay([duel.winner === match!.side() ? ["승리", PAY.duel] : ["끝까지 치기", PAY.play]]);
+  }
   if (real ? duel.pitcher !== null : results.length < cfg.pitch.count) return windup(now);
   phase = "done";
   scene.follow(false);
@@ -665,10 +673,14 @@ function next(now: number) {
   const tuned = adjusted();
   const g = tuned ? tally(results) : playGame(seed, inputs, { ...CONFIG, ...levelRules() }, held);
   ui.end(g, tuned);
+  if (!tuned) pay([["끝까지 치기", PAY.play], levelPay(level, g.homeRuns), ["랭킹전", run ? PAY.ranked : 0]]);
   if (run) return void report(run, inputs);
   const best = !tuned && keepBest(level, g.homeRuns, g.best);
   ui.after(best ? "이 난이도의 내 최고 기록입니다" : "", ["10구 다시 치기", () => newGame()], ["메뉴로", () => toMenu()]);
 }
+
+/** 한 판의 코인을 주고 끝 화면에 적는다 */
+const pay = (parts: [string, number][]) => ui.coins(earn(parts));
 
 /** 혼자 하는 실전이 끝났다 */
 function endNinth() {
@@ -676,6 +688,7 @@ function endNinth() {
   const won = s.winner === 1;
   const { streak, best } = adjusted() ? ninth(level) : keepNinth(level, won);
   ui.endReal(s, 1, true);
+  if (!adjusted()) pay([won ? ["승리", PAY.win[level]] : ["끝까지 치기", PAY.play]]);
   ui.after(
     won ? `${streak}연승. 다음은 ${streak}점 뒤진 채 시작합니다` : best ? `이 난이도 최고 ${best}연승` : "동점에서 다시 시작합니다",
     [won ? "다음 경기" : "다시 하기", () => newGame()], ["메뉴로", () => toMenu()],

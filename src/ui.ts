@@ -139,6 +139,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <p class="far" data-id="endBig"></p>
       <p class="note" data-id="endBest"></p>
       <ol data-id="list"></ol>
+      <p class="coins" data-id="coins" hidden><i class="coin"></i><b></b><span></span></p>
       <p class="note" data-id="endMsg" role="status"></p>
       <button type="button" class="go" data-id="again"></button>
       <button type="button" class="link other" data-id="other"></button>
@@ -288,7 +289,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("bso").hidden = m !== "real";
       $("exit").hidden = m === null;
       $("hint").hidden = m !== "alone";
-      $("end").hidden = $("pass").hidden = $("picker").hidden = true;
+      $("end").hidden = $("pass").hidden = $("picker").hidden = $("coins").hidden = true;
       $("net").textContent = "";
       this.cancel("");
       calmExit();
@@ -332,6 +333,12 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("other").textContent = other[0];
       $("other").hidden = !other[0];
       ($("again") as HTMLButtonElement).disabled = busy;
+    },
+    /** 이번 판에 받은 코인. 다음 판이 시작되면 치운다 */
+    coins(p: { total: number; why: string }) {
+      $("coins").hidden = false;
+      $("coins").querySelector("b")!.textContent = `+${p.total}`;
+      $("coins").querySelector("span")!.textContent = p.why;
     },
     /** 타석에 들어서는 타자의 자막. 이름이 없으면 치운다 */
     hitter(name: string, note = "") {
