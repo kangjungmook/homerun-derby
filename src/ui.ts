@@ -4,6 +4,7 @@ import { barrel, type Outcome, type SwingResult } from "./sim/contact";
 import { isStrike, type Duel, type Player } from "./sim/duel";
 import type { GameResult } from "./sim/game";
 import type { Real, RealTurn } from "./sim/inning";
+import { RUSH } from "./sim/rush";
 import { POWER } from "./sim/duel";
 import type { Pitch, PitchType } from "./sim/pitch";
 import { bend } from "./throwing";
@@ -101,6 +102,11 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <p class="team a"><span data-id="aName"></span> <b data-id="a"></b></p>
       <p class="mid"><span class="k" data-id="turn"></span><span class="pips" data-id="pips2"></span><span class="count" data-id="bso" hidden></span></p>
       <p class="team b"><b data-id="b"></b> <span data-id="bName"></span></p>
+    </header>
+    <header class="bar rush" data-id="rush" hidden>
+      <p><b data-id="rushPts">0</b><span>점</span></p>
+      <p class="clock" role="timer" aria-label="남은 시간"><b data-id="clock"></b><i><i></i></i></p>
+      <p><span data-id="rushRow"></span></p>
     </header>
     <button type="button" class="exit" data-id="exit" aria-label="나가기" hidden>${ICON.close}<span data-id="ask"></span></button>
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
@@ -319,13 +325,14 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("solo").textContent = `${Math.min(done.length + 1, total)}구 / ${total}구, 홈런 ${homeRuns}개, 최고 ${m(best)}`;
     },
     /** 어떤 판인지에 맞는 점수판만 보인다. null이면 메인 화면이라 모두 숨긴다 */
-    mode(m: "alone" | "duel" | "real" | null) {
+    mode(m: "alone" | "rush" | "duel" | "real" | null) {
+      $("rush").hidden = m !== "rush";
       $("solo").hidden = m !== "alone";
       $("duel").hidden = m !== "duel" && m !== "real";
       $("pips2").hidden = m === "real";
       $("bso").hidden = m !== "real";
       $("exit").hidden = m === null;
-      $("hint").hidden = m !== "alone";
+      $("hint").hidden = m !== "alone" && m !== "rush";
       $("end").hidden = $("pass").hidden = $("picker").hidden = $("coins").hidden = true;
       $("net").textContent = "";
       this.cancel("");
@@ -390,6 +397,30 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       if (v === null) return;
       el.style.cssText = `left:${at.x}px;top:${at.y}px;height:${at.h}px;--v:${v.toFixed(3)}`;
       el.classList.toggle("deep", v >= PULL_MARK);
+    },
+    /** 30초 더비의 점수와 이어지고 있는 홈런 */
+    rush(points: number, streak: number) {
+      $("rushPts").textContent = String(points);
+      $("rushRow").textContent = streak > 1 ? `${streak}연속` : "";
+    },
+    /** 남은 시간 (ms). more: 방금 늘었다 */
+    clock(ms: number, more = false) {
+      const el = $("clock").parentElement!;
+      const text = String(Math.ceil(ms / 1000));
+      if ($("clock").textContent !== text) $("clock").textContent = text;
+      el.classList.toggle("low", ms <= 5000);
+      el.style.setProperty("--v", Math.min(1, ms / (RUSH.startSec * 1000)).toFixed(3));
+      if (more) $("clock").animate([{ scale: 1.35 }, { scale: 1 }], 350);
+    },
+    /** 쉬지 않고 이어 치도록 결과판을 접고, 판정 문구에 얻은 것만 붙인다 */
+    quick(gain: string[]) {
+      $("call").hidden = $("call").classList.contains("miss");
+      $("more").hidden = $("fold").hidden = true;
+      $("call").classList.remove("full");
+      const word = $("pop").querySelector(".word");
+      if (!gain.length || !word) return;
+      word.querySelector("small")?.remove();
+      word.append(Object.assign(document.createElement("small"), { textContent: gain.filter(Boolean).join("  ") }));
     },
     hint: (on: boolean) => void ($("hint").hidden = !on),
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
@@ -655,6 +686,22 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       ]);
       $("end").hidden = false;
       $("exit").hidden = true;
+    },
+    /** 30초 더비의 결과 */
+    endRush(s: { points: number; homeRuns: number; longest: number; best: number; balls: number }) {
+      $("rush").hidden = $("exit").hidden = $("hint").hidden = $("call").hidden = true;
+      $("pop").replaceChildren();
+      faces("endVs", "");
+      $("end").classList.toggle("won", s.points > 0);
+      $("endHr").textContent = "시간 끝";
+      $("endBig").hidden = false;
+      $("endBig").textContent = `${s.points}점`;
+      $("endBest").textContent = `홈런 ${s.homeRuns}개, 공 ${s.balls}개`;
+      $("list").className = "two";
+      $("list").replaceChildren(...[s.longest > 1 ? `가장 많이 이어 친 홈런 ${s.longest}개` : "", s.best ? `최고 비거리 ${s.best.toFixed(1)}m` : ""].filter(Boolean)
+        .map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+      $("end").hidden = false;
+      $("again").focus({ preventScroll: true });
     },
     end(g: GameResult, adjusted: boolean) {
       $("end").hidden = false;
