@@ -4,6 +4,8 @@ let out: AudioNode;
 let sfx: GainNode; // 타격음은 관중보다 앞에 나오게 키운다
 let echo: GainNode; // 텅 빈 하늘과 관중석에서 돌아오는 메아리
 let noise: AudioBuffer;
+let master: GainNode | null = null;
+let loud = 1;
 let crowdGain: GainNode;
 let crowdTone: BiquadFilterNode;
 const MURMUR = 0.035;
@@ -15,8 +17,8 @@ export function setup(c: BaseAudioContext) {
   limiter.threshold.value = -8;
   limiter.ratio.value = 12;
   limiter.attack.value = 0.002;
-  const master = c.createGain();
-  master.gain.value = 0.8; // 리미터가 놓친 첫 순간도 1을 넘지 않게 한다
+  master = c.createGain();
+  master.gain.value = 0.8 * loud; // 리미터가 놓친 첫 순간도 1을 넘지 않게 한다
   limiter.connect(master).connect(c.destination);
   out = limiter;
   sfx = c.createGain();
@@ -65,6 +67,12 @@ export function setup(c: BaseAudioContext) {
     src.start();
     lfo.start();
   }
+}
+
+/** 0 = 무음, 1 = 기본 */
+export function volume(v: number) {
+  loud = v;
+  if (master) master.gain.value = 0.8 * v;
 }
 
 /** 사용자 터치 안에서 부른다 */

@@ -96,3 +96,17 @@ export const CONFIG = {
   },
 };
 export type Config = typeof CONFIG;
+
+export type Level = "easy" | "normal" | "hard";
+/** 혼자 하기의 난이도. 보통은 위 수치 그대로이고, 랭킹전은 언제나 보통으로 한다. */
+export const LEVELS: Record<Level, { pitch: Partial<Config["pitch"]>; swing: Partial<Config["swing"]> }> = {
+  easy: {
+    pitch: { warmupKmh: [72, 76, 80], startKmh: 84, endKmh: 100, targetHalfWidth: 0.14 },
+    swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.75 },
+  },
+  normal: { pitch: {}, swing: {} },
+  hard: {
+    pitch: { warmupKmh: [100, 106, 112], startKmh: 122, endKmh: 148, targetHalfWidth: 0.25 },
+    swing: { whiffMs: 58, whiffHeight: 0.092, whiffWidth: 0.24, sprayDegPerMs: 1.15 },
+  },
+};

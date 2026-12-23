@@ -330,6 +330,7 @@ function ledTexture() {
   c.height = 64;
   const g = c.getContext("2d")!;
   const t = new THREE.CanvasTexture(c);
+  let night = "NIGHT GAME";
   const draw = () => {
     g.fillStyle = "#191d25";
     g.fillRect(0, 0, 1024, 64);
@@ -338,7 +339,7 @@ function ledTexture() {
     g.fillStyle = "#e9b655";
     g.fillText("HOME RUN DERBY", 40, 35);
     g.fillStyle = "#cfd5de";
-    g.fillText("NIGHT GAME", 560, 35);
+    g.fillText(night, 560, 35, 300);
     g.fillStyle = "#e9b655";
     for (const x of [470, 880]) for (let i = 0; i < 3; i++) g.fillRect(x + i * 20, 22, 8, 22);
     g.fillStyle = "rgb(20 24 31 / 0.35)";
@@ -351,7 +352,7 @@ function ledTexture() {
   t.repeat.set(1 / 42, 1);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  return t;
+  return { map: t, say: (text: string) => { night = text; draw(); } };
 }
 
 /** 담장의 거리 숫자 */
@@ -439,6 +440,9 @@ function floodlights(park: Config["park"], scene: THREE.Scene) {
   }
 }
 
+export interface Hero { title: string; name: string; detail: string }
+const HANGUL = '"Barlow Condensed", system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
+
 function scoreboard(park: Config["park"], scene: THREE.Scene) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
@@ -460,18 +464,29 @@ function scoreboard(park: Config["park"], scene: THREE.Scene) {
     scene.add(leg);
   }
   let shown: [string[], string[]] = [["", "", ""], ["", "", ""]];
+  let hero: Hero | null = null; // 있으면 점수 대신 한 사람을 크게 띄운다
   const draw = () => {
     const [labels, values] = shown;
     g.fillStyle = "#1c2129";
     g.fillRect(0, 0, 1024, 448);
     g.fillStyle = "#303846";
     g.fillRect(0, 0, 1024, 96);
-    for (const x of [340, 680]) g.fillRect(x, 120, 4, 300);
+    if (!hero) for (const x of [340, 680]) g.fillRect(x, 120, 4, 300);
     g.textAlign = "center";
     g.fillStyle = "#dfe3e8";
     g.font = `700 72px ${DISPLAY}`;
     g.fillText("HOME RUN DERBY", 512, 73);
-    labels.forEach((s, i) => {
+    if (hero) {
+      g.fillStyle = "#c3cad4";
+      g.font = `700 52px ${HANGUL}`;
+      g.fillText(hero.title, 512, 164, 960);
+      g.fillStyle = "#f2bf5e";
+      g.font = `800 150px ${HANGUL}`;
+      g.fillText(hero.name, 512, 316, 960);
+      g.fillStyle = "#dfe3e8";
+      g.font = `700 60px ${HANGUL}`;
+      g.fillText(hero.detail, 512, 408, 960);
+    } else labels.forEach((s, i) => {
       g.fillStyle = "#a9b2bf";
       g.font = `600 56px ${DISPLAY}`;
       g.fillText(s, 170 + i * 342, 172);
@@ -486,9 +501,16 @@ function scoreboard(park: Config["park"], scene: THREE.Scene) {
     tex.needsUpdate = true;
   };
   void document.fonts?.load(`700 72px ${DISPLAY}`).then(draw);
-  return (labels: string[], values: string[]) => {
-    shown = [labels, values];
-    draw();
+  return {
+    board(labels: string[], values: string[]) {
+      hero = null;
+      shown = [labels, values];
+      draw();
+    },
+    hero(h: Hero) {
+      hero = h;
+      draw();
+    },
   };
 }
 
@@ -530,7 +552,7 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
     ribbon(park, UPPER.near - 0.02, UPPER.y0 - 2.4, UPPER.near - 0.02, UPPER.y0 - 2),
     ribbon(park, UPPER.near - 0.02, UPPER.y0 - 0.2, UPPER.near - 0.02, UPPER.y0 + 0.9),
   ]), flat(0.42, 0.012, 255));
-  add(ribbon(park, UPPER.near, UPPER.y0 - 2, UPPER.near, UPPER.y0 - 0.2), new THREE.MeshBasicMaterial({ map: led, side: THREE.DoubleSide }));
+  add(ribbon(park, UPPER.near, UPPER.y0 - 2, UPPER.near, UPPER.y0 - 0.2), new THREE.MeshBasicMaterial({ map: led.map, side: THREE.DoubleSide }));
   distanceSigns(park, scene);
   // 파울 폴
   const pole = new THREE.CylinderGeometry(0.12, 0.12, 16, 8);
@@ -542,14 +564,19 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
   const people = crowd(park);
   scene.add(people.mesh);
   floodlights(park, scene);
+  const screen = scoreboard(park, scene);
   return {
     crowd: people.mat.uniforms,
-    board: scoreboard(park, scene),
+    board: screen.board,
+    /** 전광판에 한 사람을 크게 띄운다 */
+    hero: screen.hero,
+    /** 관중석 띠 전광판의 문구 */
+    ribbon: led.say,
     /** 화면에 안 잡히는 시점에서는 관중을 그리지 않는다 */
     showCrowd: (on: boolean) => void (people.mesh.visible = on),
     tick(time: number) {
       people.mat.uniforms.uTime.value = time;
-      led.offset.x = (time * 0.02) % 1;
+      led.map.offset.x = (time * 0.02) % 1;
     },
   };
 }

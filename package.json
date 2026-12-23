@@ -7,7 +7,9 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "test": "vitest run"
+    "test": "vitest run",
+    "server": "rolldown supabase/functions/derby/index.ts --file dist-server/index.js --format esm --minify",
+    "server:check": "rolldown scripts/server-check.ts --file dist-server/check.js --format esm --platform node && node dist-server/check.js"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",

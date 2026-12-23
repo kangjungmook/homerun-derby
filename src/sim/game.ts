@@ -35,3 +35,11 @@ export function playGame(seed: number, inputs: (SwingInput | null)[], c: Config)
   for (const i of inputs) checkSwing(i, c);
   return tally(makePitches(seed, c).map((p, i) => resolveSwing(p, inputs[i], c)));
 }
+
+/** 판정에 쓰는 수치의 지문. 화면과 서버의 수치가 다르면 기록을 받지 않는다. */
+export function rulesOf(c: Config): number {
+  let h = 0;
+  for (const ch of JSON.stringify([c.physics, c.pitch, c.swing, c.park, c.input.aimX, c.input.aimY]))
+    h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  return h;
+}

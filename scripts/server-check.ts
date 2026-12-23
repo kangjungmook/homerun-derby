@@ -1,0 +1,33 @@
+// 배포된 랭킹 서버가 이 저장소의 규칙과 같은 결과를 내는지 확인한다: npm run server:check
+// 시험용 닉네임이 남으므로 끝난 뒤 players에서 지운다 (이름이 zz로 시작)
+import { CONFIG as C } from "../src/config";
+import { playGame, rulesOf } from "../src/sim/game";
+import { makePitches } from "../src/sim/pitch";
+const call = async (b: object) => {
+  const r = await fetch("https://taglvsjsbbxydyguidbs.supabase.co/functions/v1/derby", { method: "POST", headers: { apikey: "sb_publishable_0e33I6iouoQRvWZ_07RKBw_0bAVhPvg" }, body: JSON.stringify(b) });
+  return { s: r.status, ...(await r.json()) };
+};
+const ok = (name: string, pass: boolean, info: unknown = "") => { console.log(pass ? "통과" : "실패", name, info); if (!pass) process.exitCode = 1; };
+const rules = rulesOf(C);
+const id = "zz" + Math.random().toString(36).replace(/[^a-z]/g, "").slice(0, 5);
+for (const n of ["시1발", "운영자", "ㅅㅂ", "a", ""]) ok(`거절 ${n}`, (await call({ do: "name", name: n })).s === 400);
+const a = await call({ do: "name", name: id });
+ok("이름 만들기", !!a.token);
+const dup = await call({ do: "name", name: id.toUpperCase() });
+ok("중복 거절", dup.s === 400, dup.error);
+ok("이름 바꾸기", (await call({ do: "name", name: id + "b", token: a.token })).token === a.token);
+ok("이름 없이 시작 거절", (await call({ do: "start", rules })).s === 400);
+ok("다른 규칙 거절", (await call({ do: "start", rules: 1, token: a.token })).s === 400);
+const run = await call({ do: "start", rules, token: a.token });
+const inputs = makePitches(run.seed, C).map((p, i) => i === 4 ? null : ({ t: Math.round((p.plateSec * 1000 - 80 + (i - 5) * 7) * 10), x: Math.round(p.plateX * 1000), y: Math.round(p.plateY * 1000) - 15 + i * 3 }));
+ok("너무 빠른 기록 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs })).s === 400);
+await new Promise((r) => setTimeout(r, 15500));
+ok("망가진 입력 거절", (await call({ do: "finish", rules, token: a.token, run: run.run, inputs: [1] })).s === 400);
+ok("남의 판 거절", (await call({ do: "finish", rules, token: crypto.randomUUID(), run: run.run, inputs })).s === 400);
+// DB가 JSON으로 내보낼 때 소수 15자리에서 자르므로 그만큼만 비교한다
+const same = (v?: number) => v !== undefined && Math.abs(v - g.best) < 1e-9;
+const g = playGame(run.seed, inputs, C);
+const b = await call({ do: "finish", rules, token: a.token, run: run.run, inputs });
+ok("서버 재계산이 같다", b.me?.hr === g.homeRuns && same(b.me?.best), [b.me, g.homeRuns, g.best]);
+const again = await call({ do: "finish", rules, token: a.token, run: run.run, inputs: inputs.map(() => null) });
+ok("같은 판은 한 번만", same(again.me?.best), again.week);

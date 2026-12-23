@@ -37,9 +37,12 @@ function advice(r: SwingResult): string {
   return `타이밍이 ${Math.abs(t) > 40 ? "많이" : "조금"} ${t < 0 ? "빨랐습니다" : "늦었습니다"}`;
 }
 
-export function createUi(root: HTMLElement, onRestart: () => void) {
+/** 끝난 화면의 버튼: 글자와 누르면 할 일 */
+export type Act = [string, () => void];
+
+export function createUi(root: HTMLElement, onExit: () => void) {
   root.innerHTML = `
-    <header class="bar" data-id="solo">
+    <header class="bar" data-id="solo" hidden>
       <p class="big"><span class="k">홈런</span> <b data-id="hr"></b></p>
       <p class="mid"><span class="k" data-id="count"></span><span class="pips" data-id="pips"></span></p>
       <p class="big"><span class="k">최고</span> <b data-id="best"></b></p>
@@ -49,7 +52,8 @@ export function createUi(root: HTMLElement, onRestart: () => void) {
       <p class="mid"><span class="k" data-id="turn"></span><span class="pips" data-id="pips2"></span></p>
       <p class="team b"><b data-id="b"></b> <span>B</span></p>
     </header>
-    <p class="hint" data-id="hint">화면을 누른 채 움직여 조준하고<br />공이 올 때 손을 떼면 스윙합니다</p>
+    <button type="button" class="exit" data-id="exit" hidden>나가기</button>
+    <p class="hint" data-id="hint" hidden>화면을 누른 채 움직여 조준하고<br />공이 올 때 손을 떼면 스윙합니다</p>
     <div class="pop" data-id="pop" aria-live="polite"></div>
     <section class="call" data-id="call" hidden>
       <p class="note" data-id="note"></p>
@@ -68,8 +72,9 @@ export function createUi(root: HTMLElement, onRestart: () => void) {
       <h2 data-id="endHr"></h2>
       <p class="note" data-id="endBest"></p>
       <ol data-id="list"></ol>
-      <button type="button" data-id="again">10구 다시 치기</button>
-      <a class="other" data-id="other"></a>
+      <p class="note" data-id="endMsg" role="status"></p>
+      <button type="button" data-id="again"></button>
+      <button type="button" class="link other" data-id="other"></button>
     </section>
     <section class="end" data-id="pass" hidden>
       <h2 data-id="passName"></h2>
@@ -81,7 +86,24 @@ export function createUi(root: HTMLElement, onRestart: () => void) {
       <div class="types" role="radiogroup" aria-label="구종"></div>
     </section>`;
   const $ = (id: string) => root.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
-  $("again").addEventListener("click", onRestart);
+  let acts: [Act, Act] | null = null;
+  $("again").addEventListener("click", () => acts?.[0][1]());
+  $("other").addEventListener("click", () => acts?.[1][1]());
+  // 잘못 스쳐 판을 잃지 않게 두 번 눌러야 나간다
+  let asked = 0;
+  const calmExit = () => {
+    clearTimeout(asked);
+    asked = 0;
+    $("exit").textContent = "나가기";
+  };
+  $("exit").addEventListener("click", () => {
+    if (asked) {
+      calmExit();
+      return onExit();
+    }
+    $("exit").textContent = "한 번 더 누르면 나갑니다";
+    asked = window.setTimeout(calmExit, 2500);
+  });
   let type: PitchType = "fastball";
   const types = root.querySelector(".types")!;
   for (const [key, name] of Object.entries(PITCH_NAME) as [PitchType, string][]) {
@@ -135,11 +157,26 @@ export function createUi(root: HTMLElement, onRestart: () => void) {
       $("hr").textContent = String(homeRuns);
       $("best").textContent = m(best);
     },
+    /** 어떤 판인지에 맞는 점수판만 보인다. null이면 메인 화면이라 모두 숨긴다 */
+    mode(m: "alone" | "duel" | null) {
+      $("solo").hidden = m !== "alone";
+      $("duel").hidden = m !== "duel";
+      $("exit").hidden = m === null;
+      $("hint").hidden = m !== "alone";
+      $("end").hidden = $("pass").hidden = $("picker").hidden = true;
+      calmExit();
+    },
+    /** 끝난 화면의 안내와 버튼. busy면 첫 버튼을 잠근다 */
+    after(msg: string, again: Act, other: Act, busy = false) {
+      acts = [again, other];
+      $("endMsg").textContent = msg;
+      $("again").textContent = again[0];
+      $("other").textContent = other[0];
+      ($("again") as HTMLButtonElement).disabled = busy;
+    },
     hint: (on: boolean) => void ($("hint").hidden = !on),
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
       pips("pips2", total, done);
-      $("solo").hidden = true;
-      $("duel").hidden = false;
       $("a").textContent = String(d.score[0]);
       $("b").textContent = String(d.score[1]);
       $("turn").textContent = turn;
@@ -241,16 +278,13 @@ export function createUi(root: HTMLElement, onRestart: () => void) {
         li.textContent = `${PLAYER[p]} 타석: 홈런 ${hr}개, 최고 ${m(best)}`;
         return li;
       }));
-      $("again").textContent = "다시 대결";
       $("end").hidden = false;
+      $("exit").hidden = true;
     },
-    other(text: string, href: string) {
-      $("other").textContent = text;
-      $("other").setAttribute("href", href);
-    },
-    end(g: GameResult | null, adjusted: boolean) {
-      $("end").hidden = !g;
-      if (!g) return;
+    end(g: GameResult, adjusted: boolean) {
+      $("end").hidden = false;
+      $("exit").hidden = $("hint").hidden = true;
+      $("list").classList.remove("two");
       $("call").hidden = true;
       $("pop").replaceChildren();
       $("endHr").textContent = `홈런 ${g.homeRuns}개`;

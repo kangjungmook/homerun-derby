@@ -3,25 +3,31 @@ import "@fontsource/barlow-condensed/latin-700.css";
 import "./style.css";
 import { Vector3 } from "three";
 import * as audio from "./audio";
-import { CONFIG } from "./config";
+import * as api from "./api";
+import { CONFIG, LEVELS, type Level } from "./config";
 import { createDebug } from "./debug";
 import { bindInput } from "./input";
 import { resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { playDuel, throwDuel, type Duel, type PitchInput, type Turn } from "./sim/duel";
 import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
-import { createUi, perfect, PITCH_NAME, PLAYER, type TurnNote } from "./ui";
+import { createMenu, keepBest, record } from "./menu";
+import { settings } from "./store";
+import { createUi, perfect, PITCH_NAME, PLAYER, type Act, type TurnNote } from "./ui";
 import { createScene } from "./view/scene";
 import { standHeight } from "./view/stadium";
 import { fenceAt } from "./sim/flight";
 
 const params = new URLSearchParams(location.search);
 const cfg = structuredClone(CONFIG);
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const calm = () => settings.calm || reduced.matches;
 const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
 const scene = createScene(canvas, cfg);
-const ui = createUi(document.querySelector("#ui")!, () => newGame());
-const adjusted = () => JSON.stringify(cfg) !== JSON.stringify(CONFIG);
+const root = document.querySelector<HTMLElement>("#ui")!;
+const ui = createUi(root, () => toMenu());
+let base = JSON.stringify(cfg); // 이번 난이도의 원래 수치
+const adjusted = () => JSON.stringify(cfg) !== base;
 
 // 수치를 바꾸면 다음 공부터 적용된다
 let dirty = false;
@@ -30,8 +36,8 @@ const debug = params.get("debug") === "1"
   : null;
 
 // pass: 폰을 넘기는 중, aim: 투수가 코스를 잡는 중 (둘 다 1대1 대결에서만)
-type Phase = "idle" | "pass" | "aim" | "windup" | "pitch" | "flight" | "miss" | "done";
-let phase: Phase = "idle";
+type Phase = "menu" | "idle" | "pass" | "aim" | "windup" | "pitch" | "flight" | "miss" | "done";
+let phase: Phase = "menu";
 let t0 = 0; // 현재 단계가 시작된 시각 (ms)
 let seed = 0;
 let pitches: Pitch[] = [];
@@ -51,7 +57,10 @@ let cheerTo = 0;
 let pressed = false;
 let pressedAt = 0;
 
-const isDuel = params.get("duel") === "1";
+let isDuel = false;
+let level: Level = "normal";
+let run: string | null = null; // 랭킹전이면 서버가 준 판 번호
+let game = 0; // 늦게 온 서버 응답이 다음 판의 화면을 바꾸지 않게 한다
 let turns: Turn[] = [];
 let duel: Duel = playDuel([], cfg);
 let thrown: PitchInput | null = null;
@@ -90,21 +99,100 @@ function showScore(n: number) {
   scene.board(["BALL", "HR", "BEST"], [String(n), String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
 
-function newGame(start = true) {
+const menu = createMenu(root, {
+  solo(l) {
+    if (l !== level) setLevel(l);
+    newGame("solo");
+  },
+  ranked(id, s) {
+    setLevel("normal");
+    newGame("rank", id, s);
+  },
+  duel() {
+    setLevel("normal");
+    newGame("duel");
+  },
+  changed: applySettings,
+  board: showChampion,
+});
+
+function setLevel(l: Level) {
+  level = l;
+  // 디버그 슬라이더가 안쪽 객체를 붙들고 있으므로 묶음째 갈지 않고 값만 되돌린다
+  for (const [k, v] of Object.entries(structuredClone(CONFIG))) Object.assign(cfg[k as keyof typeof cfg], v);
+  Object.assign(cfg.pitch, LEVELS[l].pitch);
+  Object.assign(cfg.swing, LEVELS[l].swing);
+  base = JSON.stringify(cfg);
+}
+
+function applySettings() {
+  audio.volume(settings.volume);
+  document.documentElement.classList.toggle("calm", settings.calm);
+  scene.drift(!calm());
+}
+
+/** 지난주 1등을 전광판에 올린다. 아직 없으면 이번 주 선두를 올린다 */
+let hero = { title: "주간 랭킹전", name: "홈런 더비", detail: "첫 1등의 자리가 비어 있습니다" };
+function showChampion(b: api.Board) {
+  const r = b.champion ?? b.top[0];
+  if (r) {
+    hero = { title: b.champion ? "지난주 1등" : "이번 주 선두", name: r.name, detail: record(r) };
+    scene.ribbon(`${b.champion ? "지난주 1등" : "이번 주 선두"} ${r.name}`);
+  }
+  if (phase === "menu") scene.hero(hero);
+}
+
+function toMenu(screen: "home" | "rank" = "home") {
+  game++;
+  phase = "menu";
+  swing = result = null;
+  setCheer(0);
+  ui.mode(null);
+  ui.clear();
+  scene.fx.clear();
+  scene.setAlone("menu");
+  scene.follow(false);
+  scene.hideBall();
+  scene.hero(hero);
+  menu.show(screen);
+}
+
+/** 랭킹전 기록을 보내고 순위를 알린다 */
+async function report(id: string, sent: (SwingInput | null)[]) {
+  const mine = game;
+  const board: Act = ["순위 보기", () => toMenu("rank")];
+  const again: Act = ["다시 도전하기", () => void menu.challenge()];
+  ui.after("기록을 보내는 중입니다", again, board, true);
+  try {
+    const b = await api.finish(id, sent);
+    menu.take(b);
+    if (mine === game) ui.after(b.me ? `이번 주 ${b.me.rank}위. 내 최고 기록은 ${record(b.me)}` : "", again, board);
+  } catch (e) {
+    if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void report(id, sent)], board);
+  }
+}
+
+function newGame(mode: "solo" | "rank" | "duel", id: string | null = null, given?: number) {
+  game++;
+  isDuel = mode === "duel";
+  run = id;
+  audio.unlock();
   const fixed = params.get("seed");
-  seed = fixed && /^\d+$/.test(fixed) ? Number(fixed) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
+  seed = given ?? (fixed && /^\d+$/.test(fixed) ? Number(fixed) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
   pitches = makePitches(seed, cfg);
   debug?.seed(seed);
   inputs = [];
   results = [];
   streak = 0;
-  ui.end(null, false);
+  ui.mode(isDuel ? "duel" : "alone");
   if (isDuel) {
     turns = [];
     duel = playDuel([], cfg);
     toPitcher();
-  } else if (start) windup(performance.now());
-  else ready();
+  } else {
+    scene.setAlone("batter");
+    windup(performance.now() + 700); // 타석에 들어설 틈
+  }
 }
 
 function ready() {
@@ -174,6 +262,7 @@ function next(now: number) {
     scene.follow(false);
     scene.hideBall();
     setCheer(0);
+    ui.after("", ["다시 대결", () => newGame("duel")], ["메뉴로", () => toMenu()]);
     return ui.endDuel(duel);
   }
   if (results.length < cfg.pitch.count) return windup(now);
@@ -182,7 +271,13 @@ function next(now: number) {
   scene.hideBall();
   setCheer(0);
   // 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 도중에 수치를 바꾼 판은 재계산할 수 없다.
-  ui.end(adjusted() ? tally(results) : playGame(seed, inputs, cfg), adjusted());
+  showScore(results.length); // 마지막 공을 탭으로 넘겨도 점수판은 맞춘다
+  const tuned = adjusted();
+  const g = tuned ? tally(results) : playGame(seed, inputs, cfg);
+  ui.end(g, tuned);
+  if (run) return void report(run, inputs);
+  const best = !tuned && keepBest(level, g.homeRuns, g.best);
+  ui.after(best ? "이 난이도의 내 최고 기록입니다" : "", ["10구 다시 치기", () => newGame("solo")], ["메뉴로", () => toMenu()]);
 }
 
 function finish(r: SwingResult, to: "flight" | "miss", now: number) {
@@ -203,7 +298,7 @@ function finish(r: SwingResult, to: "flight" | "miss", now: number) {
 }
 
 /** 진동을 지원하는 폰에서만 (iOS 브라우저는 지원하지 않는다) */
-const buzz = (...ms: number[]) => void (!calm.matches && navigator.vibrate?.(ms));
+const buzz = (...ms: number[]) => void (settings.vibrate && !calm() && navigator.vibrate?.(ms));
 
 bindInput(canvas, {
   press(stamp) {
@@ -215,13 +310,13 @@ bindInput(canvas, {
   move(dx, dy) {
     if (phase === "aim") {
       // 투수는 홈을 마주 보므로 화면 오른쪽이 -x다
-      const k = scene.metersPerPx() * cfg.duel.aimGain;
+      const k = scene.metersPerPx() * cfg.duel.aimGain * settings.aim;
       aim.x = clamp(aim.x - dx * k, cfg.duel.aimX);
       aim.y = clamp(aim.y - dy * k, cfg.duel.aimY);
       return;
     }
     if (swing || (phase !== "windup" && phase !== "pitch")) return;
-    const k = scene.metersPerPx() * cfg.input.aimGain;
+    const k = scene.metersPerPx() * cfg.input.aimGain * settings.aim;
     aim.x = clamp(aim.x + dx * k, cfg.input.aimX);
     aim.y = clamp(aim.y - dy * k, cfg.input.aimY);
   },
@@ -260,7 +355,7 @@ function update(now: number) {
   if (isDuel && phase === "windup") scene.setPitcher(1 + (ms - windupMs) / cfg.flow.windupMs);
   if (isDuel && phase === "pitch") scene.setPitcher(1 + ms / cfg.flow.windupMs);
 
-  if (phase === "aim" || phase === "pass" || phase === "done") {
+  if (phase === "menu" || phase === "aim" || phase === "pass" || phase === "done") {
     scene.setBat(-1, 0, 0, 0, false);
     if (phase === "aim") {
       const D = cfg.duel;
@@ -275,7 +370,7 @@ function update(now: number) {
       t0 = now;
       if (isDuel) audio.whip();
       else audio.thump();
-      if (isDuel && !calm.matches) scene.fx.dust(new Vector3(0.5, 0.05, -cfg.pitch.distance - 0.2), 0.5);
+      if (isDuel && !calm()) scene.fx.dust(new Vector3(0.5, 0.05, -cfg.pitch.distance - 0.2), 0.5);
     }
   } else if (phase === "pitch") {
     const pitch = current!;
@@ -296,7 +391,7 @@ function update(now: number) {
           if (result.solid) audio.crack(best);
           else audio.thud();
           from = at(pitch.path, contact);
-          const stop = calm.matches ? 0 : cfg.flow.hitStopMs * (best ? 1.6 : result.solid ? 1 : 0.4);
+          const stop = calm() ? 0 : cfg.flow.hitStopMs * (best ? 1.6 : result.solid ? 1 : 0.4);
           landMs = landing(result);
           finish(result, "flight", t0 + contact + stop);
           scene.clearTrail();
@@ -304,7 +399,7 @@ function update(now: number) {
           ui.contact(result);
           ui.flight(result, landMs / 1000, turnNote());
           buzz(result.solid ? 35 : 12);
-          if (!calm.matches) {
+          if (!calm()) {
             scene.shake(best ? 0.034 : result.solid ? 0.02 : 0.006);
             scene.punch(best ? 0.14 : result.solid ? 0.08 : 0.02);
             scene.fx.hit(new Vector3(...from), best ? 1 : result.solid ? 0.6 : 0.12);
@@ -352,9 +447,9 @@ function update(now: number) {
       if (r.outcome === "homerun") {
         audio.fanfare();
         buzz(40, 60, 40, 60, 120);
-        if (!calm.matches) scene.lookUp(26);
-        if (!calm.matches) scene.fx.fireworks(scene.ballAt(), audio.boom);
-      } else if (!calm.matches) {
+        if (!calm()) scene.lookUp(26);
+        if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom);
+      } else if (!calm()) {
         const b = scene.ballAt();
         scene.fx.dust(b.clone().setY(0.05), 1.6, Math.hypot(b.x, b.z) > 30);
       }
@@ -404,7 +499,7 @@ requestAnimationFrame(function frame(now) {
   last = now;
   update(now);
   cheer += (cheerTo - cheer) * Math.min(1, gap / 250);
-  scene.setCheer(calm.matches ? 0 : cheer);
+  scene.setCheer(calm() ? 0 : cheer);
   scene.render(Math.min(gap, 50) / 1000);
   if (gap < 200) {
     frameSum += gap;
@@ -417,10 +512,11 @@ requestAnimationFrame(function frame(now) {
   requestAnimationFrame(frame);
 });
 
-if (isDuel) ui.other("혼자 10구 치기", location.pathname);
-else ui.other("둘이 번갈아 대결", `${location.pathname}?duel=1`);
-newGame(false);
+applySettings();
+reduced.addEventListener("change", applySettings);
+toMenu();
+void menu.refresh();
 
 // 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
 if (import.meta.env.DEV)
-  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, cfg, duel, turns, current, scene, still: () => (tuning = false) }) });
+  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, cfg, duel, turns, current, scene, seed, run, level, still: () => (tuning = false) }) });

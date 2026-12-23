@@ -8,11 +8,13 @@ import { buildStadium } from "./stadium";
 const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
 const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
 const HOME_FOV = 46;
-export type View = "batter" | "pitcher";
+export type View = "batter" | "pitcher" | "menu";
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
   batter: { pos: HOME_POS, look: HOME_LOOK, fov: HOME_FOV, near: 0.05 },
   pitcher: { pos: new THREE.Vector3(0, 10, -110), look: new THREE.Vector3(0.12, -0.5, 0), fov: 2.95, near: 5 },
+  // 메인 화면은 관중석에서 전광판을 바라본다
+  menu: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 14, -164), fov: 30, near: 0.5 },
 };
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
 const TRAIL = 22;
@@ -193,6 +195,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   let lift = 0; // 홈런 뒤 불꽃이 보이게 시선을 올리는 높이 (m)
   let pixelRatio = Math.min(devicePixelRatio, 2);
   let time = 0;
+  let drift = 0; // 메인 화면 카메라가 천천히 도는 시간 (s)
+  let drifting = true;
 
   const resize = () => {
     renderer.setPixelRatio(pixelRatio);
@@ -221,6 +225,17 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       batter.pose(BATTER);
       view = v;
     },
+    /** 메인 화면 또는 혼자 치는 타석: 선수들을 치우고 피칭머신을 둔다 */
+    setAlone(v: "batter" | "menu") {
+      machine.visible = true;
+      stadium.showCrowd(true);
+      pitcher.group.visible = batter.group.visible = catcher.group.visible = meter.visible = false;
+      view = v;
+      drift = 0;
+    },
+    drift: (on: boolean) => void (drifting = on),
+    hero: stadium.hero,
+    ribbon: stadium.ribbon,
     /** t: 0 준비, 1 공을 놓는 순간 */
     setPitcher(t: number) {
       const p = windupPose(t, RUBBER.x, RUBBER.z);
@@ -328,6 +343,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
         look.lerp(want, 1 - Math.exp(-dt * (lift ? 2.5 : 9)));
         camera.fov += (50 - camera.fov) * (1 - Math.exp(-dt * 2));
         camera.updateProjectionMatrix();
+      }
+      if (view === "menu") {
+        if (drifting) drift += dt;
+        camera.position.x = Math.sin(drift * 0.16) * 14;
       }
       camera.lookAt(look);
       if (punch > 0) {

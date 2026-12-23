@@ -1,0 +1,96 @@
+// 랭킹전 서버. 기록은 받지 않고, 준 시드와 받은 스윙 입력으로 처음부터 다시 계산한다.
+// 배포 파일 만들기: npm run server (dist-server/index.js)
+import { CONFIG } from "../../../src/config";
+import { nameKey, nameProblem } from "../../../src/name";
+import { playGame, rulesOf } from "../../../src/sim/game";
+import type { SwingInput } from "../../../src/sim/contact";
+
+declare const Deno: { env: { get(k: string): string | undefined }; serve(f: (r: Request) => Promise<Response>): void };
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const KEY = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!).default as string;
+const HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "apikey, content-type",
+  "Content-Type": "application/json",
+};
+/** 화면에 그대로 보여 줄 수 있는 거절 */
+class Refuse extends Error {}
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: HEADERS });
+
+async function db(path: string, method: string, body?: unknown) {
+  const r = await fetch(`${URL_}/rest/v1/${path}`, {
+    method, headers: { apikey: KEY, "Content-Type": "application/json", Prefer: "return=representation" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!r.ok) throw Object.assign(new Error(data.message), { code: data.code });
+  return data;
+}
+const board = (hash: string) => db("rpc/derby_board", "POST", { p_token: hash });
+
+async function sha(s: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function handle(q: Record<string, unknown>) {
+  const token = typeof q.token === "string" && /^[0-9a-f-]{36}$/.test(q.token) ? q.token : null;
+  const hash = token ? await sha(token) : "";
+  if (q.do === "board") return board(hash);
+
+  // ponytail: 닉네임을 대량으로 만드는 것은 막지 않는다. 악용이 보이면 로그인을 붙이거나 횟수를 제한한다
+  if (q.do === "name") {
+    const name = String(q.name ?? "").normalize("NFC");
+    const problem = nameProblem(name);
+    if (problem) throw new Refuse(problem);
+    const row = { name, name_key: nameKey(name) };
+    try {
+      const old = token ? await db(`players?token_hash=eq.${hash}`, "PATCH", row) : [];
+      if (old.length) return { token, name };
+      const fresh = crypto.randomUUID();
+      await db("players", "POST", { ...row, token_hash: await sha(fresh) });
+      return { token: fresh, name };
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") throw new Refuse("이미 다른 사람이 쓰는 닉네임입니다");
+      throw e;
+    }
+  }
+
+  if (q.rules !== rulesOf(CONFIG)) throw new Refuse("새 버전이 나왔습니다. 화면을 새로고침해 주세요");
+  if (q.do === "start") {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    const run = await db("rpc/derby_start", "POST", { p_token: hash, p_seed: seed });
+    if (!run) throw new Refuse("닉네임을 먼저 정해 주세요");
+    return { run, seed };
+  }
+  if (q.do === "finish") {
+    if (typeof q.run !== "string" || !/^[0-9a-f-]{36}$/.test(q.run) || !Array.isArray(q.inputs)) throw new Refuse("잘못된 기록입니다");
+    const [run] = await db(`runs?id=eq.${q.run}&select=seed,started_at,finished_at,players!inner(token_hash)&players.token_hash=eq.${hash}`, "GET");
+    if (!run) throw new Refuse("시작한 기록이 없는 판입니다");
+    if (!run.finished_at) {
+      const took = Date.now() - Date.parse(run.started_at);
+      if (took < 15_000 || took > 3_600_000) throw new Refuse("한 판에 걸린 시간이 맞지 않아 기록하지 않았습니다");
+      const inputs = (q.inputs as (SwingInput | null)[]).map((i) => i && { t: i.t, x: i.x, y: i.y });
+      let g;
+      try { g = playGame(run.seed, inputs, CONFIG); } catch { throw new Refuse("잘못된 기록입니다"); }
+      const now = new Date().toISOString();
+      const week = await db("rpc/derby_week", "POST", { at: now });
+      await db(`runs?id=eq.${q.run}&finished_at=is.null`, "PATCH", { finished_at: now, week, inputs, home_runs: g.homeRuns, best: g.best });
+    }
+    return board(hash);
+  }
+  throw new Refuse("알 수 없는 요청입니다");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: HEADERS });
+  try {
+    const text = await req.text();
+    if (req.method !== "POST" || text.length > 5000) return reply({ error: "잘못된 요청입니다" }, 400);
+    return reply(await handle(JSON.parse(text)));
+  } catch (e) {
+    if (e instanceof Refuse) return reply({ error: e.message }, 400);
+    console.error(e);
+    return reply({ error: "서버에 문제가 생겼습니다. 잠시 뒤 다시 해 주세요" }, 500);
+  }
+});

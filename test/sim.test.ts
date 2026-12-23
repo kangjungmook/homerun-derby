@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFIG as C } from "../src/config";
+import { CONFIG as C, LEVELS } from "../src/config";
 import { launch, resolveSwing, type SwingInput } from "../src/sim/contact";
 import { flyHit } from "../src/sim/flight";
 import { playGame } from "../src/sim/game";
@@ -153,5 +153,32 @@ describe("재현성", () => {
     for (const [file, code] of Object.entries(src))
       expect((code as string).replace(/\/\/.*|\/\*[\s\S]*?\*\//g, ""), file)
         .not.toMatch(/Math\.(sin|cos|tan|atan2?|exp|log|pow|hypot|random)|\*\*|Date\.|performance|three/);
+  });
+});
+
+describe("난이도", () => {
+  /** 타이밍 ±60ms, 높이 ±6cm로 고르게 흩어진 스윙이 담장을 넘는 비율 */
+  const rate = (l: keyof typeof LEVELS) => {
+    const c = { ...C, pitch: { ...C.pitch, ...LEVELS[l].pitch }, swing: { ...C.swing, ...LEVELS[l].swing } };
+    let hr = 0, hit = 0, n = 0, far = 0;
+    for (let seed = 0; seed < 12; seed++)
+      for (const p of makePitches(seed, c))
+        for (let ms = -60; ms <= 60; ms += 15)
+          for (let dy = -0.06; dy <= 0.06; dy += 0.03) {
+            const r = resolveSwing(p, swing(p, ms, 0, dy), c);
+            n++;
+            if (r.flight) hit++;
+            if (r.outcome === "homerun") hr++;
+            far = Math.max(far, r.distance);
+          }
+    return { hr: hr / n, hit: hit / n, far };
+  };
+  it("쉬울수록 잘 맞고 잘 넘어가며, 어려워도 비거리가 튀지 않는다", () => {
+    const [e, n, h] = [rate("easy"), rate("normal"), rate("hard")];
+    console.log("난이도", e, n, h);
+    expect(e.hr).toBeGreaterThan(n.hr);
+    expect(n.hr).toBeGreaterThan(h.hr);
+    expect(h.hr).toBeGreaterThan(0.05);
+    expect(h.far).toBeLessThan(155);
   });
 });
