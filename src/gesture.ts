@@ -1,78 +1,64 @@
 import type { Config } from "./config";
 import type { SwingInput } from "./sim/contact";
+import type { Pitch } from "./sim/pitch";
 
 /** 손가락이 지나간 자리. t는 ms, x와 y는 홈플레이트 면 위의 위치 (m) */
 export interface Touch { t: number; x: number; y: number }
 
 const KEEP = 1200; // ms
-const LATEST = 50; // ms, 빠르기와 방향은 공에 닿기 직전 이만큼만 본다
 
+/** 처음 누른 자리(path[0])는 오래돼도 남긴다. 얼마나 당겼는지는 거기서부터 잰다 */
 export function track(path: Touch[], p: Touch): void {
   const last = path.at(-1);
   // 멈춰 있는 동안에는 이벤트가 오지 않는다. 움직이기 직전까지 그 자리에 있었다고 적는다
   if (last && p.t - last.t > 25) path.push({ ...last, t: p.t - 16 });
   path.push(p);
-  while (path[0].t < p.t - KEEP) path.shift();
+  while (path.length > 2 && path[1].t < p.t - KEEP) path.splice(1, 1);
 }
 
-/** 밀기 시작한 높이(m)에서 나올 배트와 공의 상하 차이. 아래에서 시작할수록 공 밑을 올려친다 */
-function undercut(low: number, plateY: number, c: Config): number {
-  const I = c.input;
-  const drop = I.midY - low + I.heightShare * (plateY - I.midY);
-  const most = c.swing.whiffHeight * 0.95;
-  return Math.max(-most, Math.min(most, (drop - I.levelDrop) * I.liftGain));
+const within = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * 스윙 하나. at은 배트가 공 자리를 지나는 때 (ms, 공이 투수 손을 떠난 때가 0), deg는 민 방향, pull은 당긴 거리 (m).
+ * 배트는 공 쪽으로 반쯤 따라가므로 타이밍이 결과를 가르고, 존을 벗어난 공일수록 따라가지 못한다
+ */
+export function makeSwing(pitch: Pitch, at: number, deg: number, speed: number, pull: number, c: Config): SwingInput {
+  const [I, S, Z] = [c.input, c.swing, c.zone];
+  const { plateX: x, plateY: y } = pitch;
+  const late = within((at - pitch.plateSec * 1000) / S.whiffMs, -1, 1);
+  // 깊이 당기면 띄우고 얕게 당기면 깎는다. 이르면 공 위를 덮어 구르고, 늦으면 밑을 스쳐 뜬다. 높은 공은 뜨기 쉽다
+  const lift = within((pull - I.levelPull) * I.liftPerM, -I.liftMax, I.liftMax) + late * I.lateLift + (y - I.midY) * I.heightLift;
+  const missY = (lift / S.launchDegPerMiss) * S.whiffHeight + (y - within(y, Z.low, Z.high)) * I.chase;
+  const missX = x * (1 - I.follow) + (x - within(x, -Z.halfWidth, Z.halfWidth)) * I.chase;
+  const mm = (v: number, [lo, hi]: number[]) => Math.round(within(v, lo, hi) * 1000);
+  return {
+    t: Math.max(0, Math.round(at * 10)),
+    x: mm(x - missX, I.aimX),
+    y: mm(y - missY, I.aimY),
+    a: Math.round(within(deg, -S.maxAimDeg, S.maxAimDeg) * 10),
+    s: Math.round(Math.min(speed * I.power, 20) * 1000),
+  };
 }
 
 /**
- * 아래로 모았다가 위로 밀어, 손가락이 공 높이를 지나는 순간을 스윙으로 읽는다.
- * path의 t는 공이 투수 손을 떠난 때가 0이다. lifted: 손을 막 뗐다. 공 바로 앞에서 튕기듯 뗀 것도 친 것으로 본다
+ * 아래로 모았다가 위로 휘두르기 시작한 순간을 스윙으로 읽는다. 화면 어디서 휘두르든 같다.
+ * path의 t는 공이 투수 손을 떠난 때가 0이다. lifted: 손을 막 뗐다. 짧게 튕긴 것도 친 것으로 본다
  */
-export function readSwing(path: Touch[], plateY: number, c: Config, lifted = false): SwingInput | null {
+export function readSwing(path: Touch[], pitch: Pitch, c: Config, lifted = false): SwingInput | null {
   const I = c.input;
   const b = path.at(-1);
-  const a = path.at(-2);
-  if (!a || !b) return null;
-  // 공보다 위에서(또는 바로 밑에서) 밀기 시작했으면 공 위를 휘두른 것이다
-  const base = Math.min(...path.filter((p) => p.t >= b.t - 250).map((p) => p.y));
-  const over = base > plateY - I.minPush;
-  let hit: Touch;
-  if (over) {
-    if (!(a.y < base + I.overPush && b.y >= base + I.overPush)) return null;
-    hit = b;
-  } else if (a.y < plateY && b.y >= plateY) {
-    const f = (plateY - a.y) / (b.y - a.y);
-    hit = { t: a.t + (b.t - a.t) * f, x: a.x + (b.x - a.x) * f, y: plateY };
-  } else if (lifted && b.y < plateY) {
-    const from = path.find((p) => p.t >= b.t - LATEST)!;
-    const wait = ((plateY - b.y) * (b.t - from.t)) / (b.y - from.y);
-    if (!(wait > 0 && wait <= I.flickMs)) return null;
-    hit = { t: b.t + wait, x: b.x + ((b.x - from.x) * wait) / (b.t - from.t), y: plateY };
-  } else return null;
-
-  // 미는 동작이 시작된 곳까지 거슬러 간다
-  let low = hit;
-  let start = hit;
-  for (let i = path.length - 1; i >= 0; i--) {
-    const p = path[i];
-    if (p.t >= hit.t || p === hit) continue;
-    if (p.y > low.y + 0.015) break;
-    if (p.y < low.y) low = p;
-    if (p.t >= hit.t - LATEST && p.y <= start.y) start = p;
-  }
-  if (start === hit) start = low;
-  const sec = (hit.t - start.t) / 1000;
-  const [dx, dy] = [hit.x - start.x, hit.y - start.y];
-  const speed = sec > 0 ? Math.hypot(dx, dy) / sec : 0;
-  if (speed < I.minSpeed || hit.t < 0) return null;
-
-  const mm = (v: number, [lo, hi]: number[]) => Math.round(Math.min(hi, Math.max(lo, v)) * 1000);
-  const most = c.swing.maxAimDeg;
-  const angle = Math.max(-most, Math.min(most, (Math.atan2(dx, dy) * 180) / Math.PI));
-  return {
-    t: Math.round(hit.t * 10),
-    x: mm(hit.x, I.aimX),
-    y: mm(over ? plateY + c.swing.whiffHeight * 1.2 : plateY - undercut(low.y, plateY, c), I.aimY),
-    a: Math.round(angle * 10),
-    s: Math.round(Math.min(speed, 20) * 1000),
-  };
+  if (!b) return null;
+  // 손을 천천히 옮기던 구간은 빼고, 빠르게 올라가기 시작한 곳을 찾는다
+  const recent = path.filter((p) => p.t >= b.t - 250);
+  const gain = (p: Touch) => b.y - p.y - (I.minSpeed * (b.t - p.t)) / 1000;
+  const low = recent.reduce((a, p) => (gain(p) >= gain(a) ? p : a));
+  const rise = b.y - low.y;
+  if (gain(low) <= 0 || rise < (lifted ? I.commit / 2 : I.commit)) return null;
+  const at = low.t + I.swingMs;
+  if (at < 0) return null;
+  // 빠르기는 마지막 30ms에서 잰다. 손가락은 휘두르는 동안 점점 빨라진다
+  const from = recent.find((p) => p.t >= Math.max(low.t, b.t - 30) && p !== b) ?? low;
+  const speed = Math.hypot(b.x - from.x, b.y - from.y) / Math.max(0.004, (b.t - from.t) / 1000);
+  const deg = (Math.atan2(b.x - low.x, rise) * 180) / Math.PI;
+  return makeSwing(pitch, at, deg, speed, Math.max(...path.map((p) => p.y)) - low.y, c);
 }

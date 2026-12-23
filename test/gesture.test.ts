@@ -2,74 +2,86 @@ import { expect, it } from "vitest";
 import { CONFIG as C } from "../src/config";
 import { readSwing, track, type Touch } from "../src/gesture";
 import { resolveSwing } from "../src/sim/contact";
+import { realSwing } from "../src/sim/inning";
 import { rng } from "../src/sim/math";
-import { throwPitch } from "../src/sim/pitch";
+import { throwPitch, type Pitch } from "../src/sim/pitch";
 
-const p = throwPitch("fastball", 110, 0.1, 0.8, C);
-const plate = p.plateSec * 1000;
-/** low까지 당겨 멈췄다가, 공이 올 때(ms만큼 어긋나게) speed로 deg 방향을 향해 민다. 60Hz로 읽는다 */
-function swipe({ low = 0.4, ms = 0, dx = 0, speed = 6, deg = 0, stop = 9 } = {}) {
+const mid = throwPitch("fastball", 110, 0.05, 0.8, C);
+/** 아무 데서나 pull만큼 당겨 멈췄다가, ms만큼 어긋나게 speed까지 빨라지며 deg 방향으로 휘두른다. 60Hz로 읽는다 */
+function swipe({ p = mid as Pitch, pull = 0.9, ms = 0, speed = 6, deg = 0, x = 0, y = 0.8, stop = 9, phase = 0, c = C } = {}) {
   const path: Touch[] = [];
+  const start = p.plateSec * 1000 + ms - C.input.swingMs;
+  track(path, { t: start - 1500, x, y });
+  track(path, { t: start - 1450, x, y: y - pull });
   const [ux, uy] = [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)];
-  const need = ((p.plateY - low) / uy / speed) * 1000;
-  track(path, { t: plate - 900, x: 0, y: 0.8 });
-  track(path, { t: plate - 850, x: 0, y: low });
-  for (let t = 0; ; t += 16.7) {
-    const d = (speed * (t - need)) / 1000; // 공까지 남은 거리
-    track(path, { t: plate + ms - need + t, x: p.plateX + dx + d * ux, y: p.plateY + d * uy });
-    const at = path.at(-1)!;
-    const s = readSwing(path, p.plateY, C) ?? (at.y > stop ? readSwing(path, p.plateY, C, true) : null);
-    if (s) return resolveSwing(p, s, C);
-    if (at.y > 1.4 || at.y > stop) return null;
+  for (let t = phase; t < 700; t += 16.7) {
+    const s = t / 1000;
+    const d = Math.min(stop, s < 0.04 ? (speed * s * s) / 0.08 : speed * (s - 0.02)); // 40ms 동안 빨라진다
+    track(path, { t: start + t, x: x + d * ux, y: y - pull + d * uy });
+    const hit = readSwing(path, p, c) ?? (d >= stop ? readSwing(path, p, c, true) : null);
+    if (hit) return resolveSwing(p, hit, c);
+    if (d >= stop) return null;
   }
+  return null;
 }
 
-it("제때 공을 지나면 맞고, 민 방향으로 날아간다", () => {
+it("제때 휘두르면 화면 어디서든 똑같이 맞고, 민 방향으로 날아간다", () => {
   const r = swipe()!;
-  expect(Math.abs(r.timingMs!)).toBeLessThan(1);
-  expect(Math.abs(r.missX!)).toBeLessThan(0.005);
+  expect(Math.abs(r.timingMs!)).toBeLessThan(17);
   expect(r.outcome).toBe("homerun");
-  expect(swipe({ deg: -25 })!.sprayDeg).toBeCloseTo(-25, 0);
-  expect(swipe({ deg: 25 })!.sprayDeg).toBeCloseTo(25, 0);
-  expect(swipe({ deg: 55 })!.outcome).toBe("foul");
+  expect(swipe({ x: -0.6, y: 0.3 })).toEqual(r);
+  expect(swipe({ deg: -25 })!.sprayDeg - r.sprayDeg).toBeCloseTo(-25, 0);
+  expect(swipe({ deg: 58 })!.outcome).toBe("foul");
 });
 
-it("얕게 당기면 낮게, 깊게 당기면 높게 뜬다", () => {
-  expect([0.65, 0.55, 0.4, 0.1].map((low) => swipe({ low })!.outcome)).toEqual(["grounder", "liner", "homerun", "fly"]);
+it("깊이 당겨도 높이 뜨기만 하지 않는다", () => {
+  const deg = [0.1, 0.6, 0.9, 1.4].map((pull) => swipe({ pull })!.launchDeg);
+  expect(deg[0]).toBeLessThan(deg[1]);
+  expect(deg[1]).toBeLessThan(deg[2]);
+  expect(deg[3]).toBeLessThan(32);
 });
 
-it("빠르게 밀수록 세게 맞는다", () => {
-  const v = [1.5, 3, 6, 9].map((speed) => swipe({ speed })!.exitKmh);
+it("빠르게 휘두를수록 세게 맞고, 천천히 움직이면 스윙이 아니다", () => {
+  const v = [1.6, 3, 5].map((speed) => swipe({ speed })!.exitKmh);
   expect(v[0]).toBeLessThan(v[1]);
   expect(v[1]).toBeLessThan(v[2]);
-  expect(v[3]).toBeCloseTo(v[2], 0);
+  expect(swipe({ speed: 0.6 })).toBeNull();
 });
 
-it("때나 자리가 크게 어긋나면 헛스윙이고, 천천히 움직이면 스윙이 아니다", () => {
-  expect(swipe({ ms: 100 })!.outcome).toBe("whiff");
-  expect(swipe({ dx: 0.35 })!.outcome).toBe("whiff");
-  expect(swipe({ speed: 0.5 })).toBeNull();
-  expect(swipe({ low: 0.79 })).toMatchObject({ outcome: "whiff" }); // 공보다 위를 휘둘렀다
+it("때가 크게 어긋나거나 존을 크게 벗어난 공은 헛스윙이다", () => {
+  expect(swipe({ ms: 110 })!.outcome).toBe("whiff");
+  expect(swipe({ ms: -110 })!.outcome).toBe("whiff");
+  expect(swipe({ p: throwPitch("slider", 110, 0.42, 0.8, C) })!.outcome).toBe("whiff");
+  expect(swipe({ p: throwPitch("curve", 100, 0, 0.3, C) })!.outcome).toBe("whiff");
+  expect(swipe({ p: throwPitch("fastball", 110, 0.22, 0.6, C) })!.outcome).not.toBe("whiff");
 });
 
-it("공 바로 앞에서 튕기듯 떼도 친 것으로 본다", () => {
-  expect(swipe({ stop: 0.6 })!.outcome).toBe("homerun");
-  expect(swipe({ stop: 0.45, speed: 1.5 })).toBeNull();
+it("짧게 튕기고 떼도 친 것으로 본다", () => {
+  expect(swipe({ stop: 0.1 })!.flight).not.toBeNull();
+  expect(swipe({ stop: 0.04 })).toBeNull();
 });
 
-it("사람처럼 손이 흔들려도 결과가 골고루 나온다", () => {
+/** 손이 사람처럼 흔들릴 때의 결과 비율. sd는 타이밍의 흔들림 (ms) */
+function spread(sd: number, c = C) {
   const r = rng(5);
   const gauss = () => (r() + r() + r() + r() + r() + r() - 3) * 1.414;
-  const count: Record<string, number> = {};
-  const N = 1500;
+  const n: Record<string, number> = { take: 0, whiff: 0, foul: 0, grounder: 0, liner: 0, fly: 0, homerun: 0 };
+  const N = 600;
   for (let i = 0; i < N; i++) {
-    const s = swipe({ low: 0.42 + gauss() * 0.09, ms: gauss() * 35, dx: gauss() * 0.07, deg: gauss() * 12, speed: Math.max(1.5, 4.5 + gauss() * 1.5) });
-    const k = s?.outcome ?? "take";
-    count[k] = (count[k] ?? 0) + 1;
+    const p = throwPitch("fastball", 100 + r() * 28, (r() - 0.5) * 0.4, 0.64 + r() * 0.34, c);
+    const s = swipe({ p, c, pull: Math.max(0.1, 0.6 + gauss() * 0.2), ms: gauss() * sd - 8, deg: gauss() * 12, speed: Math.max(1.2, 4.5 + gauss() * 1.5), phase: r() * 16.7 });
+    n[s?.outcome ?? "take"] += 1 / N;
   }
-  console.log("밀어 치기 분포", count);
-  expect(count.homerun / N).toBeGreaterThan(0.06);
-  expect(count.homerun / N).toBeLessThan(0.18);
-  expect(count.whiff / N).toBeGreaterThan(0.03);
-  expect((count.take ?? 0) / N).toBeLessThan(0.02);
+  return Object.fromEntries(Object.entries(n).map(([k, v]) => [k, Math.round(v * 100)]));
+}
+it("사람처럼 흔들려도 골고루 나오고, 뜬공으로 쏠리지 않는다", () => {
+  const real = { ...C, swing: realSwing(C.swing, C, "standard") };
+  const [a, good, bad, nine] = [spread(35), spread(20), spread(55), spread(35, real)];
+  console.log("보통", a, "\n잘 침", good, "\n서툼", bad, "\n실전", nine);
+  expect(a.take).toBeLessThan(2);
+  expect(a.homerun).toBeGreaterThan(8);
+  expect(a.homerun).toBeLessThan(20);
+  expect(good.homerun).toBeGreaterThan(a.homerun);
+  expect(bad.whiff).toBeGreaterThan(a.whiff);
+  for (const n of [a, nine]) expect(n.fly).toBeLessThan(n.liner + n.grounder);
 });

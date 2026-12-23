@@ -1,5 +1,5 @@
 import * as api from "./api";
-import { BATS, CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
+import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { ICON } from "./icons";
 import type { Mode } from "./match";
@@ -86,9 +86,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       </div>
     </section>
     <section data-s="bat" hidden><div class="sheet">
-      ${head("배트")}
-      <p class="note">타구 최고는 130km/h 직구를 한가운데 맞혔을 때입니다</p>
       <div class="bats" role="radiogroup" aria-label="배트"></div>
+      ${head(`<span data-id="batName"></span>`)}
+      <p class="about" data-id="batNote"></p>
+      <dl class="gauges" data-id="gauges"></dl>
+      <button class="go" data-go="home">이 배트 쓰기</button>
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
       ${head("랭킹전")}
@@ -194,7 +196,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     box.scrollTop = 0;
-    on.look(s === "rank" ? "rank" : mode);
+    on.look(s === "rank" || s === "bat" ? s : mode);
     if (s === "home" || s === "settings") home();
     if (s !== "login") closePrompt();
     if (s !== "name") pending = "";
@@ -212,23 +214,37 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
   }
 
-  for (const k of Object.keys(BAT) as BatKind[]) {
+  const spec = (k: BatKind) => {
     const s = swingWith(CONFIG.swing, k);
+    return { exit: s.restitution * 119 + (1 + s.restitution) * s.batKmh, speed: s.batKmh, ease: s.whiffMs }; // 130km/h 직구를 한가운데 맞혔을 때의 타구 속도
+  };
+  /** 고른 배트의 이름과 성능. 막대는 다섯 자루 가운데 어디쯤인지를 보인다 */
+  function batCard(k: BatKind) {
+    $("batName").textContent = BAT[k][0];
+    $("batNote").textContent = BAT[k][1];
+    const all = (Object.keys(BAT) as BatKind[]).map(spec);
+    const bar = (name: string, key: keyof ReturnType<typeof spec>, text: string) => {
+      const v = all.map((s) => s[key]);
+      const [lo, hi] = [Math.min(...v), Math.max(...v)];
+      return `<div><dt>${name}</dt><dd><i style="--v:${(0.25 + (0.75 * (spec(k)[key] - lo)) / (hi - lo)).toFixed(2)}"></i></dd><dd>${text}</dd></div>`;
+    };
+    const s = spec(k);
+    $("gauges").innerHTML = bar("타구 힘", "exit", `${s.exit.toFixed(0)}km/h`) + bar("스윙 속도", "speed", `${s.speed.toFixed(0)}km/h`)
+      + bar("맞히기", "ease", s.ease > 80 ? "쉬움" : s.ease < 70 ? "어려움" : "보통");
+  }
+  for (const k of Object.keys(BAT) as BatKind[]) {
     const label = document.createElement("label");
     const i = Object.assign(document.createElement("input"), { type: "radio", name: "bat", value: k, checked: k === bat() });
+    i.setAttribute("aria-label", BAT[k][0]);
     i.addEventListener("change", () => {
       save("bat", k);
-      home();
+      batCard(k);
       on.changed();
     });
-    const t = document.createElement("span");
-    const line = (tag: string, text: string) => t.append(Object.assign(document.createElement(tag), { textContent: text }));
-    line("b", BAT[k][0]);
-    line("small", BAT[k][1]);
-    line("small", `${BATS[k].grams}g, 스윙 ${s.batKmh.toFixed(0)}km/h, 타구 최고 ${(s.restitution * 119 + (1 + s.restitution) * s.batKmh).toFixed(0)}km/h`);
-    label.append(i, t);
+    label.append(i, Object.assign(document.createElement("span"), { textContent: BAT[k][0].replace(" 배트", "") }));
     box.querySelector(".bats")!.append(label);
   }
+  batCard(bat());
 
   const choose = (m: Mode) => {
     mode = m;

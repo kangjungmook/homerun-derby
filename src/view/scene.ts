@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { BatKind, Config } from "../config";
+import { createBats, createRack } from "./bat";
 import { oklch } from "./color";
 import { createFielders } from "./fielders";
 import { batterEnter, batterIdle, batterLoop, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
@@ -12,8 +13,8 @@ import { buildStadium } from "./stadium";
 const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
 const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
 const HOME_FOV = 46;
-/** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, rank 전광판 */
-export type Backdrop = "derby" | "real" | "rank";
+/** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, rank 전광판, bat 배트 꽂이 */
+export type Backdrop = "derby" | "real" | "rank" | "bat";
 export type View = "batter" | "pitcher" | "enter" | Backdrop;
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
@@ -24,6 +25,7 @@ const VIEWS = {
   derby: { pos: new THREE.Vector3(1.75, 0.55, 2.3), look: new THREE.Vector3(-0.95, 0.55, -0.2), fov: 46, near: 0.05 },
   real: { pos: new THREE.Vector3(1.6, 1, -15.2), look: new THREE.Vector3(0.45, 1.02, -19.6), fov: 29, near: 0.05 },
   rank: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 14, -164), fov: 30, near: 0.5 },
+  bat: { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, near: 0.05 },
 };
 const HITTERS = ["7", "8", "10", "25", "3", "13", "22", "34", "5"]; // 타순대로의 등번호
 const SKINS = [0.67, 0.6, 0.71, 0.52, 0.66, 0.63, 0.69, 0.57, 0.65];
@@ -31,28 +33,6 @@ const FIT_ASPECT = 390 / 844; // 좌우 폭을 맞춘 기준 화면
 const SWEET = 0.68; // m, 노브에서 배트 중심까지
 const TRAIL = 44;
 const FAR = new THREE.Vector3(0, -999, 0);
-
-/** [노브에서의 거리에 따른 반지름, 높이]와 몸통색. 모두 노브가 원점, +y로 뻗는다 */
-const HANDLE = [[0, 0], [0.026, 0], [0.026, 0.018], [0.0125, 0.035], [0.0125, 0.285], [0.0128, 0.295], [0.0135, 0.34], [0.02, 0.45]];
-const BARREL = [[0.031, 0.6], [0.033, 0.7], [0.032, 0.82], [0.02, 0.85], [0, 0.852]];
-const BAT_LOOK: Record<BatKind, { barrel: number[][]; color: [number, number, number]; shine: number }> = {
-  standard: { barrel: BARREL, color: [0.7, 0.085, 70], shine: 60 },
-  light: { barrel: [[0.029, 0.6], [0.0305, 0.7], [0.03, 0.82], [0.018, 0.85], [0, 0.848]], color: [0.83, 0.05, 85], shine: 40 },
-  heavy: { barrel: [[0.032, 0.58], [0.0335, 0.7], [0.0335, 0.84], [0.022, 0.87], [0, 0.872]], color: [0.38, 0.06, 45], shine: 90 },
-  torpedo: { barrel: [[0.032, 0.56], [0.0335, 0.64], [0.0325, 0.7], [0.027, 0.78], [0.021, 0.83], [0.012, 0.848], [0, 0.852]], color: [0.6, 0.1, 55], shine: 60 },
-  metal: { barrel: BARREL, color: [0.78, 0.012, 250], shine: 160 },
-};
-function batGeometry(kind: BatKind) {
-  const profile = [...HANDLE, ...BAT_LOOK[kind].barrel];
-  const g = new THREE.LatheGeometry(profile.map(([x, h]) => new THREE.Vector2(x, h)), 24);
-  const pos = g.getAttribute("position");
-  const wood = oklch(...BAT_LOOK[kind].color);
-  const tape = oklch(0.27, 0.012, 60);
-  const colors = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) (pos.getY(i) < 0.29 ? tape : wood).toArray(colors, i * 3);
-  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  return g;
-}
 
 function ballTexture() {
   const c = document.createElement("canvas");
@@ -118,11 +98,11 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   let big = 0; // 타구를 쫓는 동안 1. 멀리 간 공이 사람이나 담장만 해 보이지 않게 줄이고, 대신 꼬리로 보이게 한다
   const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * (0.0052 - 0.0015 * big) * Math.min(1, camera.fov / HOME_FOV)) / R);
 
-  const bat = new THREE.Mesh(
-    batGeometry("standard"), new THREE.MeshPhongMaterial({ vertexColors: true, specular: oklch(0.5, 0.02, 80), shininess: 60 }),
-  );
+  const batOf = createBats(renderer);
+  const bat = new THREE.Mesh(batOf("standard").geometry, batOf("standard").material);
   scene.add(bat);
   const heldBat = new THREE.Mesh(bat.geometry, bat.material);
+  const rack = createRack(scene, batOf);
   batter.group.add(heldBat);
   // 1인칭으로 보이는 타자의 장갑과 팔
   const skin = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -295,6 +275,17 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     if (h <= 520 && w > h && view !== "batter" && view !== "enter") camera.setViewOffset(w, h, Math.min(w * 0.46, 400) / 2, 0, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    if (view === "bat") {
+      // 꽂이가 이름 칸(.bats) 위의 빈 곳을 채우고, 배트마다 제 이름 바로 위에 서게 한다
+      const side = h <= 520 && w > h;
+      const row = document.querySelector(".bats")!.getBoundingClientRect();
+      const tall = (1.06 / (side ? 1 : row.top / h)); // m, 화면 위아래로 보이는 길이
+      const v = VIEWS.bat;
+      const away = (tall * fit) / (2 * Math.tan((v.fov * Math.PI) / 360));
+      camera.position.copy(v.pos.set(0, -59.01 - tall / 2, away));
+      look.copy(v.look.set(0, v.pos.y, 0));
+      rack.space(side ? 0.16 : ((row.width / 5) * tall) / h, away);
+    }
   };
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -328,6 +319,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       if (v !== view) drift = 0;
       rival = null;
       view = v;
+      rack.show(v === "bat");
       resize();
     },
     /** 다음 타자(타순 0~8)가 걸어 들어온다. show면 카메라가 등 뒤에서 지켜본다 */
@@ -528,9 +520,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     },
     /** 배트를 바꿔 든다 */
     useBat(kind: BatKind) {
-      bat.geometry.dispose();
-      bat.geometry = heldBat.geometry = batGeometry(kind);
-      bat.material.shininess = BAT_LOOK[kind].shine;
+      const { geometry, material } = batOf(kind);
+      bat.geometry = heldBat.geometry = geometry;
+      bat.material = heldBat.material = material;
+      rack.pick(kind);
     },
     /** 슬로모션 동안 맞은 곳으로 다가간다. null이면 놓는다 */
     closeUp: (p: THREE.Vector3 | null) => void (near = p),
@@ -550,6 +543,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       stadium.tick(time);
       stadium.crowd.uBall.value.copy(following ? ball.position : FAR);
       act(dt);
+      rack.tick(dt, time, drifting);
       if (following) {
         // 눈높이를 벗어나면 1인칭 팔과 배트는 치운다. 그 자리에 타자가 서 있다
         if (camera.position.y > 2.4) for (const o of [bat, ...palms.flatMap((p) => [p.m, p.a])]) o.visible = false;
@@ -574,7 +568,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       }
       if (view !== "batter" && view !== "pitcher") {
         if (drifting) drift += dt;
-        camera.position.x = VIEWS[view].pos.x + (view === "rank" ? Math.sin(drift * 0.16) * 14 : Math.sin(drift * 0.4) * 0.12);
+        camera.position.x = VIEWS[view].pos.x + (view === "bat" ? 0 : view === "rank" ? Math.sin(drift * 0.16) * 14 : Math.sin(drift * 0.4) * 0.12);
       }
       camera.lookAt(look);
       if (punch > 0) {

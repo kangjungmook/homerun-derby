@@ -96,11 +96,17 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .tabs small:empty { display: none; }
 .soon { font-weight: 700; }
 
-.bats { max-height: 58vh; margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
-.bats label { display: block; margin-bottom: 8px; }
-.bats span { display: grid; gap: 0; padding: 8px 16px; border-radius: 16px; background: var(--tile); }
-.bats small { font-size: var(--fs-s); }
-.bats input:checked + span { background: var(--text); color: var(--ink); }
+/* 이름 칸은 뒤에 보이는 배트 다섯 자루와 줄이 맞고, 배트를 눌러도 골라진다 */
+.bats { display: grid; grid-template-columns: repeat(5, 1fr); margin-bottom: 16px; }
+.bats input { top: auto; height: calc(100% + 46vh); }
+.bats span { display: grid; place-items: center; min-height: 44px; color: var(--muted); font-size: var(--fs-s); font-weight: 700; white-space: nowrap; background: linear-gradient(var(--clay), var(--clay)) bottom / 0 4px no-repeat; transition: background-size 0.18s ease-out; }
+.bats input:checked + span { color: var(--text); background-size: 100% 4px; }
+.about { min-height: 2.8em; }
+.gauges { display: block; margin-top: 4px; }
+.gauges div { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 12px; min-height: 28px; font-size: var(--fs-s); }
+.gauges dt { color: var(--muted); }
+.gauges dd { margin: 0; font-weight: 700; text-align: right; }
+.gauges i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(var(--clay), var(--clay)) left / calc(var(--v) * 100%) 100% no-repeat var(--line); transition: background-size 0.25s ease-out; }
 ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; margin: 16px 0 0; font: 600 var(--fs-m) / 1.4 "Barlow Condensed", var(--body); }
 .ranks { display: block; max-height: 40vh; margin: 12px 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .ranks li { display: grid; grid-template-columns: 32px 1fr auto 72px; gap: 8px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); }
@@ -318,7 +324,8 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .menu section { justify-content: flex-start; }
   .mine { position: static; padding: 12px 16px 0; }
   .sheet { padding-top: 12px; }
-  .bats, .ranks { max-height: none; }
+  .ranks { max-height: none; }
+  .bats input { height: 100%; }
   .art { width: 40px; height: 40px; }
   .call, .end { max-height: 100%; padding-top: 12px; padding-bottom: calc(var(--bottom) + 8px); overflow-y: auto; touch-action: pan-y; scrollbar-width: none; }
   .end, .picker { top: 0; padding-top: 12px; overflow-y: auto; }

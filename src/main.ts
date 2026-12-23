@@ -7,7 +7,7 @@ import * as audio from "./audio";
 import * as api from "./api";
 import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
-import { readSwing, track, type Touch } from "./gesture";
+import { makeSwing, readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
@@ -16,7 +16,7 @@ import { makePitches, type Pitch } from "./sim/pitch";
 import { createMatch, type Match, type Mode } from "./match";
 import { createMenu, keepBest, keepNinth, ninth, record } from "./menu";
 import { invite, isRoom, newRoom, openRoom, type Room } from "./net";
-import { bat, load, settings } from "./store";
+import { bat, load, save, settings } from "./store";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
 import { createScene } from "./view/scene";
@@ -50,6 +50,9 @@ let t0 = 0; // 현재 단계가 시작된 시각 (ms)
 let seed = 0;
 let pitches: Pitch[] = [];
 let inputs: (SwingInput | null)[] = [];
+/** 처음 하는 사람이 먼저 쳐 보는, 기록에 넣지 않는 느린 공 */
+const PRACTICE = makePitches(7, { ...CONFIG, pitch: { ...CONFIG.pitch, ...LEVELS.easy.pitch } }).slice(0, 3);
+let drill = 0; // 남은 연습 공
 let results: SwingResult[] = [];
 let swing: SwingInput | null = null;
 let result: SwingResult | null = null;
@@ -144,7 +147,7 @@ function showScore(n: number) {
   }
   const g = tally(results);
   ui.score(results.map((r) => r.outcome), cfg.pitch.count, g.homeRuns, g.best);
-  scene.board(["BALL", "HR", "BEST"], [`${n}/${cfg.pitch.count}`, String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
+  scene.board(["BALL", "HR", "BEST"], [drill ? "연습" : `${n}/${cfg.pitch.count}`, String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
 
 const menu = createMenu(root, {
@@ -253,6 +256,7 @@ function newGame(id: string | null = null, given?: number) {
   inputs = [];
   results = [];
   streak = 0;
+  drill = id || real || load("drilled", false) ? 0 : PRACTICE.length;
   ui.mode(real ? "real" : "alone");
   ui.hint(true);
   if (real) ui.names("상대", "나");
@@ -588,7 +592,11 @@ function windup(now: number) {
   dirty = false;
   ready();
   if (!isDuel && stepIn(now)) return;
-  if (!isDuel) current = real ? comPitch(seed, inning(), cfg) : pitches[results.length];
+  if (!isDuel) current = real ? comPitch(seed, inning(), cfg) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
+  if (!isDuel && drill) {
+    ui.hint(true);
+    ui.say(`연습 공 ${PRACTICE.length + 1 - drill}/${PRACTICE.length}`);
+  }
   if (watched) scene.setMeter(current!.plateX, current!.plateY, null); // 포수가 공이 올 곳에 미트를 댄다
   phase = "windup";
   t0 = now;
@@ -628,8 +636,14 @@ function endNinth() {
 }
 
 function finish(r: SwingResult, to: "flight" | "miss", now: number) {
-  inputs.push(swing);
   debug?.swing(r);
+  if (!isDuel && drill) {
+    if (!--drill) save("drilled", true);
+    phase = to;
+    t0 = now;
+    return;
+  }
+  inputs.push(swing);
   results.push(r);
   if (isDuel) {
     if (!watched && match!.log.length === turns.length) {
@@ -706,11 +720,16 @@ function touch(px: number, py: number, stamp: number) {
   track(path, { t: stamp, x, y });
 }
 
-/** 손가락이 공 자리를 지났으면 스윙한다 */
-function hitBall(lifted = false) {
+/** 이 폰에서 화면과 터치가 늦는 만큼 (ms). 치면서 조금씩 맞춰진다 */
+let lag = clamp(Number(load("lag", cfg.input.latencyMs)) || 0, [0, cfg.input.maxLatencyMs]);
+
+/** 손가락을 위로 휘둘렀으면 스윙한다. key: 스페이스바를 누른 시각 */
+function hitBall(lifted = false, key?: number) {
   if (phase !== "pitch" || swing || watched) return;
-  const from = t0 + cfg.input.latencyMs;
-  swing = readSwing(path.map((p) => ({ ...p, t: p.t - from })), current!.plateY, cfg, lifted);
+  const from = t0 + lag;
+  swing = key !== undefined
+    ? key > from ? makeSwing(current!, key - from, 0, cfg.swing.fullSpeed * 0.75, cfg.input.levelPull, cfg) : null
+    : readSwing(path.map((p) => ({ ...p, t: p.t - from })), current!, cfg, lifted);
   if (!swing) return;
   [aim.x, aim.y] = [swing.x / 1000, swing.y / 1000];
   if (isDuel) {
@@ -718,18 +737,23 @@ function hitBall(lifted = false) {
     tell();
   }
   result = resolveSwing(current!, swing, cfg);
+  if (Math.abs(result.timingMs!) < 100) save("lag", lag = clamp(lag + result.timingMs! * 0.12, [0, cfg.input.maxLatencyMs]));
   ui.hint(false);
 }
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" || e.repeat || phase !== "pitch") return;
+  e.preventDefault();
+  hitBall(false, performance.now());
+});
 
-/** 배트를 모은 정도와 밀어 나간 정도를 배트의 자세로 바꾼다 (-2 끝까지 모음, -1 준비, 0 공에 닿음) */
+/** 배트를 모은 정도를 배트의 자세로 바꾼다 (-2 끝까지 모음, -1 준비, 0 공에 닿음) */
 function cock(now: number): number {
   const p = path.at(-1);
   if (!pressed || !p || watched) return -1;
-  const load = clamp((cfg.input.midY - p.y) / 0.6, [0, 1]);
+  const load = clamp((Math.max(...path.map((q) => q.y)) - p.y) / 0.6, [0, 1]);
   const low = Math.min(...path.filter((q) => q.t > now - 250).map((q) => q.y), p.y);
-  const pushed = phase === "pitch" && p.y > low ? clamp((p.y - low) / Math.max(0.05, current!.plateY - low), [0, 1]) : 0;
-  aim.x = clamp(p.x, [-0.4, 0.4]);
-  return -(1 + load) * (1 - pushed);
+  const pushed = phase === "pitch" ? clamp((p.y - low) / cfg.input.commit, [0, 1]) : 0;
+  return -(1 + load) * (1 - pushed * 0.5);
 }
 
 // 버튼을 누를 때와 소리 크기를 바꿀 때 짧게 소리를 낸다. 첫 화면부터 소리가 켜진다
@@ -837,7 +861,7 @@ function update(now: number, gap: number) {
           if (result.solid) audio.crack(best, held === "metal");
           else audio.thud();
           from = at(pitch.path, contact);
-          const stop = calm() ? 0 : cfg.flow.hitStopMs * (best ? 1.6 : result.solid ? 1 : 0.4);
+          const stop = calm() ? 0 : cfg.flow.hitStopMs * (best ? 2 : result.solid ? 1.3 : 0.2);
           if (watched) {
             // 중계처럼 홈 쪽 카메라로 바꿔 타구를 쫓는다
             scene.setMeter(0, 0, null);
@@ -856,10 +880,10 @@ function update(now: number, gap: number) {
           scene.clearTrail();
           if (!watched) ui.contact(result);
           ui.flight(result, landMs / 1000, pitch);
-          buzz(result.solid ? 35 : 12);
+          buzz(best ? 60 : result.solid ? 35 : 8);
           if (!calm()) {
-            scene.shake(best ? 0.034 : result.solid ? 0.02 : 0.006);
-            scene.punch(best ? 0.14 : result.solid ? 0.08 : 0.02);
+            scene.shake(best ? 0.04 : result.solid ? 0.025 : 0.003);
+            scene.punch(best ? 0.16 : result.solid ? 0.1 : 0);
             scene.fx.hit(new Vector3(...from), best ? 1 : result.solid ? 0.6 : 0.12);
           }
           return;

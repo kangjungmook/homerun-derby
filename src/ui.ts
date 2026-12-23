@@ -40,11 +40,10 @@ export const perfect = (r: SwingResult) =>
   r.solid && Math.abs(r.timingMs ?? 99) <= 12 && r.launchDeg >= 10 && r.launchDeg <= 40;
 
 function advice(r: SwingResult): string {
-  if (r.timingMs === null) return "아래로 당겼다가 위로 밀면 스윙합니다";
+  if (r.timingMs === null) return "아래로 당겼다가 위로 휘두르면 됩니다";
   const t = Math.round(r.timingMs);
   if (r.outcome === "whiff" && Math.abs(t) <= 40 && r.missY !== null) {
-    if (r.missY < -0.08) return "공보다 위를 휘둘렀습니다. 더 아래로 당기세요";
-    return `공의 ${r.missX! > 0 ? "왼쪽" : "오른쪽"}을 지나갔습니다`;
+    return "스트라이크존을 벗어난 공입니다";
   }
   if (Math.abs(t) <= 12) return "타이밍이 정확했습니다";
   return `타이밍이 ${Math.abs(t) > 40 ? "많이" : "조금"} ${t < 0 ? "빨랐습니다" : "늦었습니다"}`;
@@ -109,7 +108,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <button type="button" class="exit" data-id="exit" aria-label="나가기" hidden>${ICON.close}<span data-id="ask"></span></button>
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
     <p class="net" data-id="net" role="status"></p>
-    <p class="hint" data-id="hint" hidden>누른 채 아래로 당겨 배트를 모으고 <br />공이 올 때 공을 지나 위로 쭉 미세요</p>
+    <p class="hint" data-id="hint" hidden>아래로 당겼다가 <br />공이 올 때 위로 휘두르세요</p>
     <section class="hitter" data-id="hitter" hidden><h2 data-id="hitName"></h2><p data-id="hitNote"></p></section>
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <figure class="pip" hidden><figcaption></figcaption></figure>
@@ -422,7 +421,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       const t = r.timingMs ?? 0;
       if (perfect(r)) pop("퍼펙트", "배트 중심에 맞았습니다", "gold");
       else if (r.solid) pop("정타", advice(r));
-      else if (Math.abs(t) > 12) pop(t < 0 ? "빨랐다" : "늦었다", advice(r), "dim");
+      else if (Math.abs(t) > 12) pop(`${Math.abs(t) > 40 ? "많이" : "조금"} ${t < 0 ? "빨랐다" : "늦었다"}`, "", "dim");
       else if (r.missX !== null && r.missX < -0.12) pop("먹힌 타구", "손잡이 쪽에 맞았습니다", "dim");
       else if (r.missX !== null && r.missX > 0.12) pop("끝에 맞음", "배트 끝에 걸렸습니다", "dim");
       else pop("빗맞음", "공의 중심을 벗어났습니다", "dim");
