@@ -11,6 +11,9 @@ const gsi = () => (window as unknown as { google?: { accounts: { id: Gsi } } }).
 /** 앱 안에서 열린 브라우저. 구글은 여기서 로그인을 막는다 */
 export const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER|DaumApps|; wv\)/i.test(navigator.userAgent);
 
+/** 카카오톡에서 폰의 기본 브라우저로 여는 주소. 카카오톡이 아니면 빈 글자 */
+export const outside = () => (/KAKAOTALK/i.test(navigator.userAgent) ? `kakaotalk://web/openExternal?url=${encodeURIComponent(location.href)}` : "");
+
 let loading: Promise<void> | null = null;
 /** 저절로 뜬 로그인 창을 닫는다 */
 export const closePrompt = () => gsi()?.cancel();

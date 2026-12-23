@@ -1,6 +1,6 @@
 import * as api from "./api";
 import { BATS, CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
-import { closePrompt, googleButton, inApp } from "./google";
+import { closePrompt, googleButton, inApp, outside } from "./google";
 import { ICON } from "./icons";
 import type { Mode } from "./match";
 import { nameProblem } from "./name";
@@ -157,7 +157,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
     if (inApp) {
       return el.replaceChildren(
-        note("구글은 카카오톡이나 인스타그램 안에서 로그인을 막습니다. 주소를 복사해 Safari나 Chrome에서 열면 로그인할 수 있습니다"),
+        ...(outside() ? [Object.assign(document.createElement("button"), { type: "button", className: "go", textContent: "브라우저로 열기", onclick: () => void (location.href = outside()) })] : []),
+        note("구글이 이 앱 안에서는 로그인을 막습니다. Safari나 Chrome에서 열면 로그인할 수 있습니다"),
         link("주소 복사", (b) => void navigator.clipboard.writeText(location.origin).then(() => (b.textContent = "복사했습니다"), () => (b.textContent = location.host))),
       );
     }
@@ -188,8 +189,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
 
   function show(s: Screen) {
-    // 처음 온 사람에게 한 번 묻는다. 구글이 로그인을 막는 앱 안에서는 바로 메뉴로 간다
-    if (s === "home" && GOOGLE_CLIENT && !inApp && !load("google", false) && !load("guest", false)) s = "login";
+    // 처음 온 사람에게 한 번 묻는다
+    if (s === "home" && GOOGLE_CLIENT && !load("google", false) && !load("guest", false)) s = "login";
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     box.scrollTop = 0;
