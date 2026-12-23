@@ -139,7 +139,7 @@ export const CONFIG = {
 export type Config = typeof CONFIG;
 
 /** 구글 로그인의 공개용 클라이언트 ID. 비어 있으면 로그인을 숨긴다. 바꾸면 서버도 다시 배포한다 */
-export const GOOGLE_CLIENT = "";
+export const GOOGLE_CLIENT = "1096482282070-b8plofcemak98g398vr88p1aeu06vgi8.apps.googleusercontent.com";
 
 export type BatKind = "standard" | "light" | "heavy" | "torpedo" | "metal";
 /**
