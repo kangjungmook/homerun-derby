@@ -76,7 +76,7 @@ export function resolveSwing(pitch: Pitch, input: SwingInput | null, c: Config):
     : launchDeg < 21 ? "liner"
     : "fly";
   return {
-    ...seen, outcome, solid: quality >= S.solid && outcome !== "foul",
+    ...seen, outcome, solid: outcome === "homerun" || (quality >= S.solid && outcome !== "foul"),
     exitKmh, launchDeg, sprayDeg, backspin, distance: flight.distance, flight,
   };
 }

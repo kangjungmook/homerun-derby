@@ -1,4 +1,5 @@
 import "./style.css";
+import * as audio from "./audio";
 import { CONFIG } from "./config";
 import { bindInput } from "./input";
 import { resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
@@ -35,6 +36,12 @@ let cheerTo = 0;
 let pressed = false;
 const aim = { x: 0, y: 0 };
 
+function setCheer(level: number) {
+  if (level === cheerTo) return;
+  cheerTo = level;
+  audio.crowd(level);
+}
+
 const DT = cfg.physics.dt * 1000;
 const clamp = (v: number, [lo, hi]: number[]) => Math.min(hi, Math.max(lo, v));
 
@@ -67,7 +74,7 @@ function newGame(start = true) {
 function ready() {
   swing = result = null;
   swung = landed = false;
-  cheerTo = 0;
+  setCheer(0);
   if (!pressed) [aim.x, aim.y] = cfg.input.aimStart;
   scene.follow(false);
   scene.hideBall();
@@ -86,7 +93,7 @@ function next(now: number) {
   phase = "done";
   scene.follow(false);
   scene.hideBall();
-  cheerTo = 0;
+  setCheer(0);
   // 화면에 보인 결과가 아니라 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다
   ui.end(playGame(seed, inputs, cfg), adjusted());
 }
@@ -101,6 +108,7 @@ function finish(r: SwingResult, to: "flight" | "miss", now: number) {
 bindInput(canvas, {
   press() {
     pressed = true;
+    audio.unlock();
     if (phase === "idle") windup(performance.now());
   },
   move(dx, dy) {
@@ -111,6 +119,7 @@ bindInput(canvas, {
   },
   release(stamp, heldMs) {
     pressed = false;
+    audio.unlock(); // 터치는 손을 뗄 때만 소리를 허용하는 브라우저가 있다
     if (phase === "pitch" && !swing) {
       const t = Math.round((stamp - t0 - cfg.input.latencyMs) * 10);
       if (t < 0) return;
@@ -123,7 +132,8 @@ bindInput(canvas, {
   },
 });
 
-addEventListener("visibilitychange", () => {
+document.addEventListener("visibilitychange", () => {
+  audio.pause(document.hidden);
   // 화면을 벗어났다 오면 던지던 공은 처음부터 다시 던진다
   if (!document.hidden && (phase === "windup" || phase === "pitch")) windup(performance.now());
 });
@@ -138,6 +148,7 @@ function update(now: number) {
     if (phase === "windup" && ms >= cfg.flow.windupMs) {
       phase = "pitch";
       t0 = now;
+      audio.thump();
     }
   } else if (phase === "pitch") {
     const pitch = pitches[results.length];
@@ -150,6 +161,8 @@ function update(now: number) {
       if (ms >= contact && !swung) {
         swung = true;
         if (result.flight) {
+          if (result.solid) audio.crack();
+          else audio.thud();
           from = at(pitch.path, contact);
           const stop = calm.matches ? 0 : cfg.flow.hitStopMs * (result.solid ? 1 : 0.4);
           landMs = landing(result);
@@ -158,6 +171,7 @@ function update(now: number) {
           scene.clearTrail();
           return;
         }
+        audio.whoosh();
       }
       if (ms > Math.max(contact, plate) + 200) {
         finish(result, "miss", now);
@@ -183,8 +197,8 @@ function update(now: number) {
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260);
     if (ms > 180) scene.follow(true);
     if (ms > 250 && !landed) ui.call(r, false);
-    if (r.outcome === "homerun" && ms > 700) cheerTo = 1;
-    else if (r.solid && ms > 500) cheerTo = 0.3;
+    if (r.outcome === "homerun" && ms > 700) setCheer(1);
+    else if (r.solid && ms > 500) setCheer(0.3);
     if (ms >= landMs && !landed) {
       landed = true;
       ui.call(r, true);
