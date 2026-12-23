@@ -158,8 +158,13 @@ function stadiumGlow(renderer: THREE.WebGLRenderer) {
 }
 
 export function createBats(renderer: THREE.WebGLRenderer) {
-  const glow = stadiumGlow(renderer);
+  let glow = stadiumGlow(renderer);
   const made = new Map<BatKind, { geometry: THREE.BufferGeometry; material: THREE.MeshPhysicalMaterial }>();
+  // 꺼졌던 3D 화면이 되살아나면 그려 둔 반사는 비어 있다
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    glow = stadiumGlow(renderer);
+    for (const b of made.values()) b.material.envMap = glow;
+  });
   /** 배트의 모양과 겉면. 처음 쓸 때 한 번만 만든다 */
   return (kind: BatKind) => {
     let b = made.get(kind);

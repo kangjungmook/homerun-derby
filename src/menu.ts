@@ -3,6 +3,9 @@ import { trackEntry } from "./entry-analytics";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { ICON } from "./icons";
+import derbyArt from "./assets/mode-derby.webp";
+import realArt from "./assets/mode-real.webp";
+import bossArt from "./assets/mode-boss.webp";
 import type { Mode } from "./match";
 import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
@@ -41,8 +44,16 @@ export function keepNinth(level: Level, won: boolean): Ninth {
   return now;
 }
 
+/** 3D 화면이 꺼져 저절로 다시 연 뒤 이 시간(ms) 안에는 또 열지 않고, 로그인 화면도 건너뛴다 */
+export const REVIVE_MS = 15000;
+
 /** 첫 화면에서 고르는 경기 */
 type Pick = Mode | "boss";
+const MODE: Record<Pick, [string, string]> = {
+  derby: ["홈런 더비", "공 10개를 담장 너머로 날립니다"],
+  real: ["실전 야구", "9회말 공격에서 역전합니다"],
+  boss: ["도장깨기", ""],
+};
 
 interface Actions {
   solo(level: Level, mode: Mode): void;
@@ -58,15 +69,15 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "rank" | "soon" | "name" | "settings" | "leave";
+type Screen = "login" | "home" | "bat" | "rank" | "soon" | "club" | "name" | "settings" | "leave";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
   box.className = "menu";
   box.hidden = true;
   const head = (title: string, back = "") => `<header>${back && `<button type="button" class="back" ${back} aria-label="뒤로">${ICON.back}</button>`}<h2>${title}</h2></header>`;
-  const tile = (k: Pick, name: string, sub: string) =>
-    `<label><input type="radio" name="mode" value="${k}" /><span>${ICON[k]}<b>${name}</b><small>${sub}</small><i>${ICON.check}</i></span></label>`;
+  const tile = (k: Pick, art: string) =>
+    `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span></label>`;
   box.innerHTML = `
     <section data-s="login" hidden><div class="sheet hello">
       <img src="/icon-192.png" alt="" width="72" height="72" />
@@ -82,12 +93,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
       </div>
       <div class="sheet">
-        <div class="foe" data-id="foe">
-          <h2 data-id="foeName"></h2><p data-id="foeNote"></p>
+        <div class="lead">
+          <h2 data-id="title"></h2><p data-id="about"></p>
+          <p class="top" data-id="top"><b></b><small></small></p>
           <button type="button" class="link" data-id="wear"></button>
         </div>
         <div class="modes" role="radiogroup" aria-label="경기 방식">
-          ${tile("derby", "홈런 더비", "10구 멀리 치기")}${tile("real", "실전 야구", "9회말 역전")}${tile("boss", "도장깨기", "투수 5명 이기기")}
+          ${tile("derby", derbyArt)}${tile("real", realArt)}${tile("boss", bossArt)}
         </div>
         <div class="levels" data-id="levels" role="radiogroup" aria-label="난이도">
           ${Object.entries(LEVEL).map(([k, name]) => `<label><input type="radio" name="level" value="${k}" /><span>${name}</span></label>`).join("")}
@@ -95,6 +107,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <div class="levels foes" data-id="foes" role="radiogroup" aria-label="투수">
           ${BOSSES.map((b, i) => `<label><input type="radio" name="foe" value="${i}" aria-label="${b.name}" /><span></span></label>`).join("")}
         </div>
+        <p class="note later" data-id="more">새 난이도는 나중에 출시됩니다</p>
         <button class="go" data-id="start"></button>
       </div>
     </section>
@@ -119,6 +132,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <p class="soon">실전 야구 랭킹전은 준비 중입니다</p>
       <p class="note">열리면 9회말을 몇 번 연속으로 이기는지 겨룹니다</p>
       <button class="go" data-id="toDerby">홈런 더비 랭킹전 하기</button>
+    </div></section>
+    <section data-s="club" hidden><div class="sheet">
+      ${head("구단")}
+      <p class="soon">구단은 준비 중입니다</p>
+      <ul class="plan">
+        <li>구단을 만들고 친구를 초대합니다</li>
+        <li>단원들의 홈런을 모아 구단끼리 겨룹니다</li>
+        <li>우리 구단 색 유니폼을 함께 입습니다</li>
+      </ul>
     </div></section>
     <section data-s="name" hidden><div class="sheet">
       ${head("닉네임", `data-id="nameBack"`)}
@@ -152,6 +174,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <nav class="tabs" aria-label="메뉴">
       <button type="button" data-go="home">${ICON.home}홈</button>
       <button type="button" data-go="rank" data-id="rank">${ICON.rank}랭킹전<small data-id="tag"></small></button>
+      <button type="button" data-go="club">${ICON.club}구단</button>
       <button type="button" data-go="bat">${ICON.bat}배트</button>
       <button type="button" data-id="duel">${ICON.duel}친구랑</button>
     </nav>`;
@@ -165,7 +188,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   let beaten = -1; // 지금까지 이긴 수
   let level: Level = load<string>("level", "normal") in LEVEL ? load<Level>("level", "normal") : "normal";
   let back: Screen = "home"; // 닉네임 화면에서 돌아갈 곳
-  let guest = false; // 이번에는 로그인 없이 하기로 했는가
+  let guest = Date.now() - load("revived", 0) < REVIVE_MS; // 이번에는 로그인 없이 하기로 했는가
   let pending = ""; // 닉네임을 정하면 이을 구글 증표
 
   /** 로그인 칸: 이어져 있으면 로그아웃, 앱 안의 브라우저면 나가는 법, 아니면 구글 버튼 */
@@ -235,7 +258,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.hidden = false;
     // 탭은 오가는 화면에서만 보인다. 설정처럼 들어갔다 나오는 화면은 뒤로 버튼을 쓴다
     const tab = s === "soon" ? "rank" : s;
-    box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "bat"].includes(tab);
+    box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
     if (s === "rank" || s === "bat") on.look(s, -1);
@@ -329,31 +352,35 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (now !== beaten) foe = Math.min(beaten = now, BOSSES.length - 1); // 한 명을 이기면 다음 투수를 고른 채로 둔다
     const boss = mode === "boss";
     $("levels").hidden = boss;
-    $("foes").hidden = $("foe").hidden = !boss;
+    $("foes").hidden = $("more").hidden = !boss;
     box.querySelectorAll<HTMLInputElement>("[name=foe]").forEach((i, n) => {
       i.checked = n === foe;
       i.disabled = n > beaten;
       i.nextElementSibling!.innerHTML = n > beaten ? ICON.lock : n < beaten ? ICON.check : String(n + 1);
     });
     const b = BOSSES[foe];
-    $("foeName").textContent = b.name;
-    $("foeNote").textContent = b.note;
-    $("wear").hidden = foe >= beaten;
+    $("title").textContent = boss ? b.name : MODE[mode][0];
+    $("about").textContent = boss ? b.note : MODE[mode][1];
+    $("wear").hidden = !boss || foe >= beaten;
     $("wear").textContent = load("uniform", -1) === foe ? "내 옷 입기" : "이 유니폼 입기";
-    $("start").textContent = boss ? "도전하기" : real ? "실전 야구 시작" : "홈런 더비 시작";
+    $("start").textContent = boss ? "도전하기" : "경기 시작";
     if (boss) $("start").append(Object.assign(document.createElement("small"), { textContent: `3아웃 안에 ${b.task}` }));
     $("who").textContent = load("name", "") || "정하기";
     $<HTMLButtonElement>("who").disabled = !!load("name", "");
     $("quit").hidden = !load("token", "");
     // 메뉴는 어느 방식이든 같은 자리에 둔다. 실전 랭킹전이 열리면 이 표시만 뗀다
-    $("tag").textContent = real ? "준비 중" : latest?.me ? `${latest.me.rank}위` : "";
+    $("tag").textContent = real ? "준비 중" : "";
     $("rank").classList.toggle("off", real);
     const n = ninth(level);
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
-    $("mine").textContent = boss ? `투수 ${beaten}/${BOSSES.length}명 이김` : real
-      ? n.streak ? `${n.streak}연승 중` : n.best ? `최고 ${n.best}연승` : "아직 기록 없음"
-      : top ? `최고 ${top.best.toFixed(1)}m, 홈런 ${top.hr}개` : "아직 기록 없음";
+    $("mine").textContent = latest?.me ? `이번 주 랭킹 ${latest.me.rank}위` : load("google", false) ? "이번 주 기록 없음" : "로그인 안 함";
+    const [big, small] = boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real
+      ? n.streak ? [`${n.streak}연승`, "이어 가는 중"] : n.best ? [`${n.best}연승`, "내 최고"] : ["", ""]
+      : top ? [`${top.best.toFixed(1)}m`, `홈런 ${top.hr}개`] : ["", ""];
+    $("top").hidden = !big || !$("wear").hidden;
+    $("top").firstElementChild!.textContent = big;
+    $("top").lastElementChild!.textContent = small;
   }
 
   const cells = (el: HTMLElement, texts: string[]) => {

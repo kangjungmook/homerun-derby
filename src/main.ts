@@ -14,7 +14,7 @@ import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type 
 import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
 import { createMatch, type Match, type Mode } from "./match";
-import { createMenu, keepBest, keepNinth, ninth, record } from "./menu";
+import { REVIVE_MS, createMenu, keepBest, keepNinth, ninth, record } from "./menu";
 import { invite, isRoom, newRoom, openRoom, type Room } from "./net";
 import { bat, load, save, settings } from "./store";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
@@ -281,7 +281,7 @@ function endBoss() {
   ui.endBoss(s, won ? `${b.name}를 이겼습니다` : "아쉽게 졌습니다", GOAL[b.goal], `${got}/${b.need}`);
   const more = won && n + 1 < BOSSES.length;
   ui.after(
-    [first ? "이 투수의 유니폼을 얻어 입었습니다" : won ? "" : `목표는 3아웃 안에 ${b.task}입니다`, more ? `다음은 ${BOSSES[n + 1].name}입니다` : first ? "다섯 투수를 모두 이겼습니다" : ""].filter(Boolean).join(". "),
+    [first ? "이 투수의 유니폼을 얻어 입었습니다" : won ? "" : `목표는 3아웃 안에 ${b.task}입니다`, more ? `다음은 ${BOSSES[n + 1].name}입니다` : first ? "다섯 투수를 모두 이겼습니다. 새 난이도는 나중에 출시됩니다" : ""].filter(Boolean).join(". "),
     [more ? "다음 투수와 붙기" : "다시 붙기", () => challengeBoss(more ? n + 1 : n)], ["메뉴로", () => toMenu()],
   );
 }
@@ -839,6 +839,16 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+/** 폰은 뒤로 간 페이지의 3D 화면을 끄기도 한다. 돌아와도 되살아나지 않으면 페이지를 새로 연다 */
+const revive = () => void setTimeout(() => {
+  if (document.hidden || !scene.renderer.getContext().isContextLost() || Date.now() - load("revived", 0) < REVIVE_MS) return;
+  save("revived", Date.now());
+  location.reload();
+}, 1000);
+canvas.addEventListener("webglcontextlost", revive);
+document.addEventListener("visibilitychange", revive);
+addEventListener("pageshow", revive);
+
 function update(now: number, gap: number) {
   pace = 1;
   const ms = now - t0;
@@ -1126,6 +1136,7 @@ function tune(avg: number) {
 }
 
 requestAnimationFrame(function frame(now) {
+  requestAnimationFrame(frame); // 한 번 오류가 나도 화면이 멈추지 않게 먼저 부른다
   const gap = now - last;
   last = now;
   update(now, Math.min(gap, 100));
@@ -1140,7 +1151,6 @@ requestAnimationFrame(function frame(now) {
       frames = frameSum = 0;
     }
   }
-  requestAnimationFrame(frame);
 });
 
 window.boot?.(0.6);

@@ -25,7 +25,7 @@ const VIEWS = {
   // 타석으로 들어서는 타자의 등 뒤
   enter: { pos: new THREE.Vector3(-2.5, 1.45, 4.6), look: new THREE.Vector3(-0.85, 1.05, -1), fov: 40, near: 0.05 },
   derby: { pos: new THREE.Vector3(1.75, 0.55, 2.3), look: new THREE.Vector3(-0.95, 0.55, -0.2), fov: 46, near: 0.05 },
-  real: { pos: new THREE.Vector3(1.6, 1, -15.2), look: new THREE.Vector3(0.45, 1.02, -19.6), fov: 29, near: 0.05 },
+  real: { pos: new THREE.Vector3(1.6, 1, -15.2), look: new THREE.Vector3(0.5, 0.74, -19.6), fov: 27, near: 0.05 },
   rank: { pos: new THREE.Vector3(0, 7, 22), look: new THREE.Vector3(0, 7, -164), fov: 30, near: 0.5 },
   bat: { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, near: 0.05 },
 };
@@ -64,7 +64,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   const camera = new THREE.PerspectiveCamera(HOME_FOV, 1, 0.05, 900);
   const stadium = buildStadium(scene, cfg.park);
 
-  scene.add(new THREE.HemisphereLight(oklch(0.95, 0.01, 250), oklch(0.45, 0.04, 120), 1.9));
+  const sky = new THREE.HemisphereLight(oklch(0.95, 0.01, 250), oklch(0.45, 0.04, 120), 1.9);
+  scene.add(sky);
   const sun = new THREE.DirectionalLight(oklch(0.98, 0.01, 90), 2.2);
   sun.position.set(-4, 10, 6);
   scene.add(sun);
@@ -276,6 +277,60 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     });
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
+  };
+
+  // 첫 화면은 중계 카메라처럼 뒤를 흐리고 선수만 또렷하게 둔다. 뒤를 4분의 1 크기로 그려 흐린 뒤 크게 펴고, 그 위에 선수를 그린다
+  let behind = new THREE.FramebufferTexture(1, 1);
+  const lens = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, uniforms: { uMap: { value: behind }, uAspect: { value: 1 }, uBlur: { value: 1 } },
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `varying vec2 vUv; uniform sampler2D uMap; uniform float uAspect, uBlur;
+      void main() {
+        if (uBlur < 0.5) { vec2 q = vUv - vec2(0.5, 0.66); gl_FragColor = vec4(texture2D(uMap, vUv).rgb * (1.08 - 1.1 * dot(q, q)), 1.0); return; }
+        vec3 sum = vec3(0.0); float all = 0.0;
+        for (float i = 0.0; i < 90.0; i++) {
+          float a = i * 2.39996, r = sqrt((i + 0.5) / 90.0) * 0.015;
+          vec3 c = texture2D(uMap, vUv + vec2(cos(a) / uAspect, sin(a)) * r).rgb;
+          float w = 1.0 + 9.0 * pow(max(c.r, max(c.g, c.b)), 6.0); // 조명은 동그랗게 번진다
+          sum += c * w; all += w;
+        }
+        gl_FragColor = vec4(sum / all, 1.0);
+      }`,
+  }));
+  lens.frustumCulled = false;
+  const KEY = { derby: [5, 5, 0.6], real: [4, 4.5, 4.5] } as const; // 선수를 옆에서 비추는 조명탑
+  const drawPortrait = (who: THREE.Object3D, key: readonly [number, number, number]) => {
+    const { width: w, height: h } = renderer.domElement;
+    const [sw, sh] = [Math.ceil(w / 4), Math.ceil(h / 4)];
+    if (behind.image.width !== sw || behind.image.height !== sh) {
+      behind.dispose();
+      behind = new THREE.FramebufferTexture(sw, sh);
+      behind.minFilter = behind.magFilter = THREE.LinearFilter;
+      lens.material.uniforms.uMap.value = behind;
+      lens.material.uniforms.uAspect.value = w / h;
+    }
+    who.visible = false;
+    renderer.setViewport(0, 0, sw / pixelRatio, sh / pixelRatio);
+    renderer.render(scene, camera);
+    renderer.copyFramebufferToTexture(behind);
+    lens.material.uniforms.uBlur.value = 1;
+    renderer.render(lens, camera);
+    renderer.copyFramebufferToTexture(behind);
+    lens.material.uniforms.uBlur.value = 0;
+    renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
+    renderer.render(lens, camera);
+    who.visible = true;
+    for (const o of [who, sky, sun]) o.traverse((c) => c.layers.enable(1));
+    const [day, at] = [[sky.intensity, sun.intensity], sun.position.clone()];
+    [sky.intensity, sun.intensity] = [1.6, 4];
+    sun.position.set(...key);
+    renderer.autoClear = false;
+    camera.layers.set(1);
+    renderer.render(scene, camera);
+    camera.layers.set(0);
+    renderer.autoClear = true;
+    [sky.intensity, sun.intensity] = day;
+    sun.position.copy(at);
   };
 
   let fit = 1;
@@ -648,7 +703,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
         route.instanceMatrix.needsUpdate = true;
       }
       fx.tick(time, camera, renderer.domElement.height);
-      renderer.render(scene, camera);
+      if (view === "derby") drawPortrait(batter.group, KEY.derby);
+      else if (view === "real") drawPortrait(pitcher.group, KEY.real);
+      else renderer.render(scene, camera);
       drawPips(dt);
     },
   };
