@@ -17,7 +17,8 @@ import { duelBat, createBot, createMatch, type Match, type Mode } from "./match"
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record } from "./menu";
 import { invite, isRoom, newRoom, openRoom, type Room } from "./net";
 import { load, save, settings } from "./store";
-import { climb, gap, standing, TIERS, tierOf, tierPay } from "./rank";
+import { gains, goesOn, playRanked, points } from "./sim/ranked";
+import { climb, gap, pt, standing, TIERS, tierOf, tierPay } from "./rank";
 import { PAY, bat, earn, levelPay, skin } from "./coins";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
@@ -186,9 +187,14 @@ function showScore(n: number) {
   // 랭킹전이면 지금 기록이 몇 위인지, 누구를 쫓는지 알린다
   if (run) {
     const b = menu.latest();
-    const { rank, up } = standing(g.homeRuns, g.best, b?.top ?? [], b?.me?.name ?? null);
-    ui.net(!b || !g.homeRuns ? "" : rank === 1 ? "지금 1위 기록입니다" : `지금 ${rank ? `${rank}위` : "50위 아래"}${up ? `. 바로 위 ${up.name} 홈런 ${up.hr}개` : ""}`, false);
-  } else ui.net("");
+    const total = points(results);
+    const { rank, up } = standing(total, b?.top ?? [], b?.me?.name ?? null);
+    const more = n > cfg.pitch.count;
+    if (results.length < n && n >= cfg.pitch.count) ui.net(more ? "보너스 공. 넘기면 계속 칩니다" : "마지막 공. 넘기면 계속 칩니다");
+    else     ui.net(!b || !total ? "" : rank === 1 ? "지금 1위 점수입니다" : `지금 ${rank ? `${rank}위` : "50위 아래"}${up ? `. 바로 위 ${up.name} ${pt(up.pts)}` : ""}`);
+    return scene.board(["BALL", "HR", "SCORE"], [more ? `+${n - cfg.pitch.count}` : `${n}/${cfg.pitch.count}`, String(g.homeRuns), String(total)]);
+  }
+  ui.net("");
   scene.board(["BALL", "HR", "BEST"], [drill ? "연습" : `${n}/${cfg.pitch.count}`, String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
 
@@ -296,17 +302,17 @@ async function report(id: string, sent: (SwingInput | null)[]) {
     const me = b.me;
     if (!me) return void (mine === game && ui.after("", again, board));
     // 등급 코인은 이번 주에 처음 오른 등급까지만 준다
-    const { tier, k, left } = climb(me.hr);
+    const { tier, k, left } = climb(me.top);
     const paid = load("tierPaid", { week: "", tier: 0 });
     const got = paid.week === b.week ? paid.tier : 0;
     const coin = tierPay(tier, got);
     if (coin) earn([["새 단계", coin]]);
     if (tier > got || paid.week !== b.week) save("tierPaid", { week: b.week, tier: Math.max(tier, got) });
     if (mine !== game) return;
-    const up = tier > (was ? tierOf(was.hr) : 0);
+    const up = tier > (was ? tierOf(was.top) : 0);
     ui.climb({ rank: me.rank, was: was?.rank ?? null, tier, up, k, pay: coin, note: left ? `${TIERS[tier + 1].name}까지 홈런 ${left}개` : "가장 높은 단계입니다" });
     if (up || (was && me.rank < was.rank)) audio.fanfare();
-    ui.after(`${gap(me, b.top)}. 이번 주 최고 ${record(me)}`, again, board);
+    ui.after(`${gap(me, b.top)}. 이번 주 최고 ${pt(me.pts)}`, again, board);
   } catch (e) {
     if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void report(id, sent)], board);
   }
@@ -645,7 +651,7 @@ function offer(now: number) {
   }
   offered = true;
   ui.hint(false);
-  const last = isDuel || real ? duel.pitcher === null : results.length >= cfg.pitch.count;
+  const last = isDuel || real ? duel.pitcher === null : run ? !goesOn(results, cfg.pitch.count) : results.length >= cfg.pitch.count;
   const text = last ? "결과 보기" : real ? "다음 타자" : "다음 공";
   if (!isDuel || saving) return ui.next(text);
   const [mine, theirs] = match!.passed(turns.length);
@@ -752,6 +758,7 @@ function judge(r: SwingResult, p: Pitch) {
 /** 결과판을 펴고 그 순간의 장면을 붙인다 */
 function reveal(p: Pitch) {
   ui.open();
+  ui.gain(run ? gains(results).at(-1)! : null);
   shoot(p);
 }
 function shoot(p = current!) {
@@ -796,6 +803,7 @@ function stood(now: number) {
 function windup(now: number) {
   if (dirty && !real && !rush) pitches = makePitches(seed, cfg);
   dirty = false;
+  if (run && results.length >= pitches.length) pitches = makePitches(seed, cfg, results.length + 1); // 보너스 공
   ready();
   if (!isDuel && stepIn(now)) return;
   if (!isDuel) current = real ? comPitch(seed, inning(), cfg, foe()) : rush ? rushPitch(seed, results.length, cfg) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
@@ -816,7 +824,7 @@ function next(now: number) {
     endDuel();
     return pay([duel.winner === match!.side() ? ["승리", PAY.duel] : ["끝까지 치기", PAY.play]]);
   }
-  if (real ? duel.pitcher !== null : rush ? clock > 0 : results.length < cfg.pitch.count) return windup(now);
+  if (real ? duel.pitcher !== null : rush ? clock > 0 : run ? goesOn(results, cfg.pitch.count) : results.length < cfg.pitch.count) return windup(now);
   phase = "done";
   const sum = tally(results);
   playEnd({ homers: sum.homeRuns, best: Math.min(300, sum.best), won: real ? duel.winner === 1 : null });
@@ -831,8 +839,8 @@ function next(now: number) {
   // 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 도중에 수치를 바꾼 판은 재계산할 수 없다.
   showScore(results.length); // 마지막 공을 탭으로 넘겨도 점수판은 맞춘다
   const tuned = adjusted();
-  const g = tuned ? tally(results) : playGame(seed, inputs, { ...CONFIG, ...levelRules() }, held);
-  ui.end(g, tuned);
+  const g = tuned ? tally(results) : (run ? playRanked : playGame)(seed, inputs, { ...CONFIG, ...levelRules() }, held);
+  ui.end(g, tuned, run ? gains(g.results) : null);
   if (!tuned) pay([["끝까지 치기", PAY.play], levelPay(level, g.homeRuns), ["랭킹전", run ? PAY.ranked : 0]]);
   if (run) return void report(run, inputs);
   const best = !tuned && keepBest(level, g.homeRuns, g.best);

@@ -8,7 +8,8 @@ export const PROJECT = "taglvsjsbbxydyguidbs";
 const ENDPOINT = `https://${PROJECT}.supabase.co/functions/v1/derby`;
 export const KEY = "sb_publishable_0e33I6iouoQRvWZ_07RKBw_0bAVhPvg"; // 공개용 키. 표에는 닿지 못한다
 
-export interface Rank { rank: number; name: string; hr: number; best: number }
+/** 이번 주에 점수가 가장 높은 한 판. top은 이번 주 한 판에 가장 많이 친 홈런이고 단계를 정한다 */
+export interface Rank { rank: number; name: string; pts: number; hr: number; best: number; top: number }
 export interface Board { week: string; name: string | null; top: Rank[]; me: Rank | null; champion: Rank | null }
 
 async function call<T>(body: object): Promise<T> {

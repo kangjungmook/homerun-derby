@@ -2,7 +2,8 @@
 // 배포 파일 만들기: npm run server (dist-server/index.js)
 import { CONFIG, GOOGLE_CLIENT, isBat } from "../../../src/config";
 import { nameKey, nameProblem } from "../../../src/name";
-import { playGame, rulesOf } from "../../../src/sim/game";
+import { rulesOf } from "../../../src/sim/game";
+import { playRanked } from "../../../src/sim/ranked";
 import type { SwingInput } from "../../../src/sim/contact";
 import { googleSub } from "./google";
 import { parseEntry } from "../../../src/entry-event";
@@ -113,10 +114,10 @@ async function handle(q: Record<string, unknown>) {
       const inputs = (q.inputs as (SwingInput | null)[]).map((i) => i && { t: i.t, x: i.x, y: i.y, a: i.a, s: i.s });
       if (!isBat(q.bat) || q.bat === "metal") throw new Refuse("랭킹전에서는 나무 배트만 쓸 수 있습니다");
       let g;
-      try { g = playGame(run.seed, inputs, CONFIG, q.bat); } catch { throw new Refuse("잘못된 기록입니다"); }
+      try { g = playRanked(run.seed, inputs, CONFIG, q.bat); } catch { throw new Refuse("잘못된 기록입니다"); }
       const now = new Date().toISOString();
       const week = await db("rpc/derby_week", "POST", { at: now });
-      await db(`runs?id=eq.${q.run}&finished_at=is.null`, "PATCH", { finished_at: now, week, inputs, bat: q.bat, home_runs: g.homeRuns, best: g.best });
+      await db(`runs?id=eq.${q.run}&finished_at=is.null`, "PATCH", { finished_at: now, week, inputs, bat: q.bat, home_runs: g.homeRuns, best: g.best, points: g.points });
     }
     return board(hash);
   }

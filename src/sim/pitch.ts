@@ -60,7 +60,8 @@ export function throwPitch(type: PitchType, kmh: number, tx: number, ty: number,
   return { type, kmh, ...fly(v, w, c, 60) };
 }
 
-export function makePitches(seed: number, c: Config): Pitch[] {
+/** n이 정해진 공보다 많으면 앞의 공은 그대로 두고 이어서 던진다. 더 던지는 공은 갈수록 빨라지다 멈춘다 */
+export function makePitches(seed: number, c: Config, n = c.pitch.count): Pitch[] {
   const rand = rng(seed);
   const P = c.pitch;
   const warm = P.warmupKmh.length;
@@ -70,10 +71,10 @@ export function makePitches(seed: number, c: Config): Pitch[] {
     const j = Math.floor(rand() * (i + 1));
     [bag[i], bag[j]] = [bag[j], bag[i]];
   }
-  return Array.from({ length: P.count }, (_, i) => {
+  return Array.from({ length: n }, (_, i) => {
     const warmup = i < warm;
     const type = warmup ? "fastball" : bag[(i - warm) % bag.length];
-    const ramp = (i - warm) / Math.max(1, P.count - warm - 1);
+    const ramp = Math.min(2, (i - warm) / Math.max(1, P.count - warm - 1));
     const base = warmup ? P.warmupKmh[i] : P.startKmh + (P.endKmh - P.startKmh) * ramp;
     const kmh = base * P.types[type].speed + (rand() - 0.5) * 3;
     const spread = warmup ? 0.5 : 1;

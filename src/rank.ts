@@ -7,14 +7,14 @@ export function timeLeft(week: string, now: number): string {
   return h > 24 ? `${Math.ceil(h / 24)}일 남음` : h > 0 ? `${h}시간 남음` : "곧 새로 시작";
 }
 
+export const pt = (n: number) => `${n.toLocaleString("ko")}점`;
+
 /** 바로 위 사람과의 차이. 순위표 밖이면 순위표 마지막 사람과 견준다 */
 export function gap(me: Rank, top: Rank[]): string {
   if (me.rank === 1) return "지금 1등입니다";
   const up = top[Math.min(me.rank - 1, top.length) - 1];
   if (!up) return "";
-  if (up.hr > me.hr) return `${up.rank}위와 홈런 ${up.hr - me.hr}개 차이`;
-  const m = up.best - me.best;
-  return m >= 0.05 ? `${up.rank}위와 비거리 ${m.toFixed(1)}m 차이` : `${up.rank}위와 같은 기록`;
+  return up.pts > me.pts ? `${up.rank}위와 ${pt(up.pts - me.pts)} 차이` : `${up.rank}위와 같은 점수`;
 }
 
 /** 등급. 이번 주 한 판에 친 가장 많은 홈런으로 정하고, 순위와 함께 월요일에 새로 시작한다. pay는 그 주에 처음 오를 때 받는 코인 */
@@ -35,12 +35,10 @@ export function climb(hr: number): { tier: number; k: number; left: number } {
   return next ? { tier, k: (hr - TIERS[tier].hr) / (next.hr - TIERS[tier].hr), left: next.hr - hr } : { tier, k: 1, left: 0 };
 }
 
-const above = (a: Rank, hr: number, best: number) => a.hr > hr || (a.hr === hr && a.best >= best);
-
-/** 치는 도중의 기록이면 몇 위인지, 바로 위는 누구인지. 순위표에 다 없는 자리면 rank가 null */
-export function standing(hr: number, best: number, top: Rank[], me: string | null): { rank: number | null; up: Rank | null } {
+/** 치는 도중의 점수면 몇 위인지, 바로 위는 누구인지. 순위표에 다 없는 자리면 rank가 null */
+export function standing(pts: number, top: Rank[], me: string | null): { rank: number | null; up: Rank | null } {
   const others = top.filter((r) => r.name !== me);
-  const n = others.filter((r) => above(r, hr, best)).length;
+  const n = others.filter((r) => r.pts >= pts).length;
   return { rank: n >= 50 ? null : n + 1, up: others[n - 1] ?? null };
 }
 

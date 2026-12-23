@@ -11,7 +11,8 @@ import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
 import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
-import { climb, gap, TIERS, tierOf, timeLeft } from "./rank";
+import { RANKED } from "./sim/ranked";
+import { climb, gap, pt, TIERS, tierOf, timeLeft } from "./rank";
 import { BAT_IDS, PAY, SHOP, bat, buy, coins, inShop, kindOf, owns, skin, type BatId } from "./coins";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
@@ -24,7 +25,7 @@ const BAT: Record<BatKind, [string, string]> = {
   torpedo: ["어뢰 배트", "몸쪽 공에 강하다. 배트 끝은 약하다"],
   metal: ["금속 배트", "나무보다 훨씬 멀리 간다. 랭킹전과 대결에서는 못 쓴다"],
 };
-export const record = (r: { hr: number; best: number }) => `홈런 ${r.hr}개, ${r.best.toFixed(1)}m`;
+export const record = (r: { pts: number; hr: number }) => `${pt(r.pts)}, 홈런 ${r.hr}개`;
 
 /** 난이도별 최고 기록: 홈런 수가 먼저, 같으면 비거리 */
 export function keepBest(level: Level, hr: number, best: number): boolean {
@@ -179,7 +180,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button type="button" class="go" data-go="home">경기하러 가기</button>
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
-      ${head(`랭킹전 <small data-id="left"></small>`)}
+      ${`<header><h2>랭킹전 <small data-id="left"></small></h2><button type="button" class="link" data-go="tiers">점수 보는 법</button></header>`}
       <ol class="podium" data-id="podium" aria-label="이번 주 1위부터 3위"></ol>
       <ol class="ranks" data-id="ranks" tabindex="0" aria-label="이번 주 4위부터"></ol>
       <button type="button" class="card" data-id="me" data-go="tiers"></button>
@@ -188,7 +189,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="google" hidden></div>
     </div></section>
     <section data-s="tiers" hidden><div class="sheet">
-      ${head("이번 주 단계", `data-go="rank"`)}
+      ${head("점수와 단계", `data-go="rank"`)}
+      <ul class="rules">
+        <li><b>123m</b>홈런 거리가<br />그대로 점수</li>
+        <li><b>+${RANKED.step}</b>이어 칠 때마다<br />${RANKED.cap}점까지 더</li>
+        <li><b>10구째</b>넘기면 한 공 더<br />실패할 때까지</li>
+      </ul>
       <div class="mytier" data-id="mytier"></div>
       <ol class="tiers" data-id="tiers">
         ${TIERS.map((t, i) => `<li class="t${i}">${badge(i)}<b>${t.name}</b><span>${t.hr ? `한 판에 홈런 ${t.hr}개` : "첫 도전"}</span><em>${t.pay ? `<i class="coin"></i>${t.pay}` : ""}</em></li>`).reverse().join("")}
@@ -537,7 +543,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const won = mode === "save" ? "연속 세이브" : "연승";
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
-    $("mine").textContent = latest?.me ? `이번 주 ${latest.me.rank}위, ${TIERS[tierOf(latest.me.hr)].name}` : load("google", false) ? "이번 주 기록 없음" : "로그인 안 함";
+    $("mine").textContent = latest?.me ? `이번 주 ${latest.me.rank}위, ${TIERS[tierOf(latest.me.top)].name}` : load("google", false) ? "이번 주 기록 없음" : "로그인 안 함";
     const fast = rushes()[level];
     const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
       ? n.streak ? [`${n.streak}${won}`, "이어 가는 중"] : n.best ? [`${n.best}${won}`, "내 최고"] : ["", ""]
@@ -553,8 +559,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   };
   const art = (html: string, cls = "") => Object.assign(document.createElement("i"), { innerHTML: html, className: cls });
   const row = (r: api.Rank) => {
-    const li = cells(document.createElement("li"), [String(r.rank), r.name, `${r.hr}개`, `${r.best.toFixed(1)}m`]);
-    li.insertBefore(art(badge(tierOf(r.hr), true)), li.children[1]);
+    const li = cells(document.createElement("li"), [String(r.rank), r.name, `홈런 ${r.hr}`, pt(r.pts)]);
+    li.insertBefore(art(badge(tierOf(r.top), true)), li.children[1]);
     li.classList.toggle("me", r.name === latest?.me?.name);
     return li;
   };
@@ -562,8 +568,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const step = (rank: number, r?: api.Rank) => {
     const li = document.createElement("li");
     li.className = `p${rank} ${r && r.name === latest?.me?.name ? "me" : ""}`;
-    if (r) li.append(...(rank === 1 ? [art(CROWN)] : []), art(badge(tierOf(r.hr))));
-    li.append(...cells(document.createElement("p"), r ? [r.name, `홈런 ${r.hr}개`, `${r.best.toFixed(1)}m`] : ["비어 있음"]).children);
+    if (r) li.append(...(rank === 1 ? [art(CROWN)] : []), art(badge(tierOf(r.top))));
+    li.append(...cells(document.createElement("p"), r ? [r.name, pt(r.pts), `홈런 ${r.hr}개`] : ["비어 있음"]).children);
     li.append(Object.assign(document.createElement("strong"), { textContent: String(rank), ariaLabel: `${rank}위` }));
     return li;
   };
@@ -581,7 +587,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("ranks").replaceChildren(...(rest.length ? rest.map(row) : [none(top.length ? "4위 자리가 비어 있습니다" : "아직 기록이 없습니다. 첫 기록을 남겨 보세요")]));
     const mine = $("ranks").querySelector<HTMLElement>(".me");
     if (mine) $("ranks").scrollTop = (($("ranks").clientHeight > 90 ? (mine.previousElementSibling as HTMLElement | null) : null) ?? mine).offsetTop - $("ranks").offsetTop; // 바로 위 사람부터 보인다
-    const { tier, k, left } = climb(me?.hr ?? 0);
+    const { tier, k, left } = climb(me?.top ?? 0);
     const card = $("me");
     const line = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
     const meter = art("", "meter");

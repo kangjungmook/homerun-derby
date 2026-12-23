@@ -29,10 +29,14 @@ export function checkSwing(i: SwingInput | null, c: Config): void {
     throw new Error("잘못된 스윙 입력");
 }
 
+export function checkSeed(seed: number): void {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("잘못된 시드");
+}
+
 /** 시드와 입력만으로 한 판을 다시 계산한다. 2단계에서 서버가 이 함수를 부른다. */
 export function playGame(seed: number, inputs: (SwingInput | null)[], base: Config, bat: BatKind = "standard"): GameResult {
   const c = { ...base, swing: swingWith(base.swing, bat) };
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("잘못된 시드");
+  checkSeed(seed);
   if (inputs.length !== c.pitch.count) throw new Error("입력 개수가 맞지 않음");
   for (const i of inputs) checkSwing(i, c);
   return tally(makePitches(seed, c).map((p, i) => resolveSwing(p, inputs[i], c)));

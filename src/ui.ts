@@ -11,7 +11,7 @@ import { bend } from "./throwing";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
 import { badge, ICON } from "./icons";
-import { TIERS } from "./rank";
+import { pt, TIERS } from "./rank";
 import { load, save, settings } from "./store";
 
 /** 지나간 공이 존의 어디였는지 */
@@ -128,7 +128,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <div class="pop" data-id="pop" aria-live="polite"></div>
     <section class="call" data-id="call" hidden>
       <header><h3 data-id="what"></h3><p data-id="note"></p></header>
-      <p class="far" data-id="far"><b data-id="dist"></b>m<span data-id="distK"></span></p>
+      <p class="far" data-id="far"><b data-id="dist"></b>m<span data-id="distK"></span><em data-id="gain" hidden></em></p>
       <p class="facts" data-id="stats"><span>타구 <b data-id="ev"></b>km/h</span><span>각도 <b data-id="la"></b>도</span><span>타이밍 <strong data-id="tim"></strong></span></p>
       <div class="more" data-id="more" hidden>
         <div class="timing" data-id="timing"><span>빠름</span><i><b></b></i><span>늦음</span></div>
@@ -736,7 +736,13 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("end").hidden = false;
       $("again").focus({ preventScroll: true });
     },
-    end(g: GameResult, adjusted: boolean) {
+    /** 랭킹전에서 이 공으로 얻은 점수. 얻지 못했거나 랭킹전이 아니면 숨긴다 */
+    gain(g: { far: number; bonus: number; chain: number } | null) {
+      $("gain").hidden = !g?.chain;
+      if (g?.chain) $("gain").textContent = `+${g.far + g.bonus}점${g.bonus ? ` (${g.chain}연속 +${g.bonus})` : ""}`;
+    },
+    /** won: 랭킹전이면 공마다 얻은 점수 */
+    end(g: GameResult, adjusted: boolean, won: { far: number; bonus: number }[] | null = null) {
       this.climb(null);
       this.net("");
       $("end").hidden = false;
@@ -750,6 +756,12 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("endBig").hidden = !g.best;
       $("endBig").textContent = `${g.best.toFixed(1)}m`;
       $("endBest").textContent = (g.best > 0 ? "최고 비거리" : "페어 타구가 없었습니다") + (adjusted ? " (수치 조정됨)" : "");
+      if (won) {
+        const [far, bonus] = won.reduce(([a, b], w) => [a + w.far, b + w.bonus], [0, 0]);
+        $("endBig").hidden = false;
+        $("endBig").textContent = pt(far + bonus);
+        $("endBest").textContent = bonus ? `거리 ${pt(far)}에 연속 홈런 ${pt(bonus)}을 더했습니다` : "";
+      }
       $("list").replaceChildren(...g.results.map((r) => {
         const li = document.createElement("li");
         const fair = r.flight && r.outcome !== "foul";

@@ -1,15 +1,14 @@
 import { expect, test } from "vitest";
 import { climb, gap, standing, tierOf, tierPay, timeLeft } from "../src/rank";
 
-const r = (rank: number, hr: number, best: number) => ({ rank, name: `n${rank}`, hr, best });
-const top = [r(1, 3, 130), r(2, 1, 121.5), r(3, 1, 110)];
+const r = (rank: number, pts: number) => ({ rank, name: `n${rank}`, pts, hr: 3, top: 3, best: 120 });
+const top = [r(1, 1400), r(2, 380), r(3, 250)];
 
 test("바로 위 사람과의 차이를 알린다", () => {
   expect(gap(top[0], top)).toBe("지금 1등입니다");
-  expect(gap(top[1], top)).toBe("1위와 홈런 2개 차이");
-  expect(gap(top[2], top)).toBe("2위와 비거리 11.5m 차이");
-  expect(gap(r(4, 1, 110), top)).toBe("3위와 같은 기록");
-  expect(gap(r(80, 0, 90), top)).toBe("3위와 홈런 1개 차이");
+  expect(gap(top[1], top)).toBe("1위와 1,020점 차이");
+  expect(gap(r(4, 250), top)).toBe("3위와 같은 점수");
+  expect(gap(r(80, 0), top)).toBe("3위와 250점 차이");
 });
 
 test("한국 시간 월요일 0시까지 남은 시간", () => {
@@ -32,9 +31,9 @@ test("등급 코인은 그 주에 아직 받지 않은 등급만 준다", () => 
 });
 
 test("치는 도중의 순위는 내 지난 기록을 빼고 센다", () => {
-  expect(standing(0, 0, top, null)).toEqual({ rank: 4, up: top[2] });
-  expect(standing(1, 115, top, null)).toEqual({ rank: 3, up: top[1] });
-  expect(standing(2, 100, top, "n1")).toEqual({ rank: 1, up: null });
-  const full = Array.from({ length: 50 }, (_, i) => r(i + 1, 5, 130 - i));
-  expect(standing(1, 100, full, null).rank).toBeNull();
+  expect(standing(0, top, null)).toEqual({ rank: 4, up: top[2] });
+  expect(standing(300, top, null)).toEqual({ rank: 3, up: top[1] });
+  expect(standing(500, top, "n1")).toEqual({ rank: 1, up: null });
+  const full = Array.from({ length: 50 }, (_, i) => r(i + 1, 900 - i));
+  expect(standing(100, full, null).rank).toBeNull();
 });
