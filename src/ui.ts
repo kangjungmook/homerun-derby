@@ -10,7 +10,8 @@ import type { Pitch, PitchType } from "./sim/pitch";
 import { bend } from "./throwing";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
-import { ICON } from "./icons";
+import { badge, ICON } from "./icons";
+import { TIERS } from "./rank";
 import { load, save, settings } from "./store";
 
 /** 지나간 공이 존의 어디였는지 */
@@ -144,6 +145,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     </section>
     <section class="end" data-id="end" hidden>
       <div class="vs" data-id="endVs"><p><span></span></p><strong></strong><p><span></span></p></div>
+      <div class="climb" data-id="climb" hidden></div>
       <h2 data-id="endHr"></h2>
       <p class="far" data-id="endBig"></p>
       <p class="note" data-id="endBest"></p>
@@ -392,6 +394,22 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("coins").querySelector("b")!.textContent = `+${p.total}`;
       $("coins").querySelector("span")!.textContent = p.why;
     },
+    /** 랭킹전을 마친 뒤 오른 순위와 등급. null이면 치운다 */
+    climb(c: { rank: number; was: number | null; tier: number; up: boolean; k: number; note: string; pay: number } | null) {
+      const el = $("climb");
+      el.hidden = !c;
+      $("end").classList.toggle("ranked", !!c);
+      if (!c) return;
+      const rise = c.was === null ? 0 : c.was - c.rank;
+      el.classList.toggle("up", c.up);
+      el.innerHTML = `${badge(c.tier)}<p><strong></strong><em></em></p><p class="t"><b></b><span></span></p><i class="meter" style="--v:${c.k}"></i><small></small>`;
+      const put = (sel: string, text: string) => void (el.querySelector(sel)!.textContent = text);
+      put("strong", `${c.rank}위`);
+      put("em", c.was === null ? "첫 순위" : rise > 0 ? `▲ ${rise}계단` : "");
+      put(".t b", TIERS[c.tier].name);
+      put(".t span", [c.up ? "새 단계" : "", c.pay ? `+${c.pay}코인` : ""].filter(Boolean).join(" "));
+      put("small", c.note);
+    },
     /** 타석에 들어서는 타자의 자막. 이름이 없으면 치운다 */
     hitter(name: string, note = "") {
       $("hitter").hidden = !name;
@@ -485,6 +503,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     /** me: 내 자리. solo: 혼자 하는 9회말 */
     endReal(s: Real, me: Player, solo = false) {
+      this.climb(null);
       $("call").hidden = true;
       $("pop").replaceChildren();
       const w = s.winner;
@@ -515,6 +534,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     /** 도장깨기의 결과. goal은 채운 만큼 */
     endBoss(s: Real, title: string, label: string, goal: string) {
+      this.climb(null);
       this.endReal(s, 1, true);
       $("endHr").textContent = title;
       $("endBig").textContent = goal;
@@ -686,6 +706,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     /** me: 이 판에서 내 자리 */
     endDuel(d: Duel, me: Player) {
+      this.climb(null);
       const w = d.winner;
       $("call").hidden = true;
       $("pop").replaceChildren();
@@ -700,6 +721,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     /** 30초 더비의 결과 */
     endRush(s: { points: number; homeRuns: number; longest: number; best: number; balls: number }) {
+      this.climb(null);
       $("rush").hidden = $("exit").hidden = $("hint").hidden = $("call").hidden = true;
       $("pop").replaceChildren();
       faces("endVs", "");
@@ -715,6 +737,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("again").focus({ preventScroll: true });
     },
     end(g: GameResult, adjusted: boolean) {
+      this.climb(null);
+      this.net("");
       $("end").hidden = false;
       $("exit").hidden = $("hint").hidden = true;
       $("list").className = "";

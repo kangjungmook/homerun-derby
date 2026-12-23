@@ -14,10 +14,64 @@ export const ICON = {
   check: line("M5 13l5 5 9-11"),
 };
 
-/** 치는 법을 손가락까지 보여 주는 움직이는 그림. 움직임은 style.css의 demo-* */
-const demo = (kind: string, inner: string) =>
-  `<svg class="demo ${kind}" viewBox="0 0 120 96" aria-hidden="true"><rect class="box" x="38" y="14" width="44" height="50" rx="2" />${inner}<g class="finger"><circle r="9" /><circle class="tap" r="14" /></g></svg>`;
-export const DEMO = {
-  up: demo("up", `<path class="arrow" d="M60 84V34M50 44L60 34L70 44" /><circle class="ball" cx="60" cy="38" r="5" />`),
-  aim: demo("aim", `<circle class="ring" cx="70" cy="32" r="12" /><circle class="ball" cx="70" cy="32" r="5" /><circle class="mine" cx="70" cy="32" r="12" />`),
+/** 치는 법을 세 칸으로 나눈 그림. 멈춘 채로도 뜻이 보인다. 색은 style.css의 .cut */
+const cut = (inner: string) => `<svg class="cut" viewBox="0 0 96 84" aria-hidden="true"><path class="dirt" d="M0 66Q48 50 96 66V84H0z" />${inner}</svg>`;
+/** 손끝이 (x, y)에 닿은 손. up이면 화면에서 뗀 손 */
+const hand = (x: number, y: number, up = false) =>
+  `${up ? "" : `<circle class="touch" cx="${x}" cy="${y}" r="10" />`}<path class="hand" transform="translate(${x} ${y}) rotate(-14)" d="M-5.5 2a5.5 5.5 0 0 1 11 0V16l10 2.6c4 1 5.5 4 4.8 8L18.5 40H-1L-12.5 26c-2.5-3.2 1.2-7.2 4.5-5l2.5 1.800z" />`;
+const ball = (x: number, y: number, r: number) =>
+  `<g transform="translate(${x} ${y}) scale(${r / 10})"><circle class="ball" r="10" /><path class="seam" d="M-6 -7.500q5 7.5 0 15M6 -7.500q-5 7.5 0 15" /></g>`;
+const arrow = (d: string) => `<path class="edge" d="${d}" /><path class="arrow" d="${d}" />`;
+export const CUTS = {
+  up: [
+    cut(arrow("M26 10V50M15 39L26 50L37 39") + hand(56, 38)),
+    cut(`<path class="trail" d="M46 0h4l12 30H34z" />` + ball(48, 28, 15) + hand(48, 60)),
+    cut(arrow("M26 56V14M14 26L26 14L38 26") + `<path class="trail" d="M50 44L74 10l10 10z" />` + ball(80, 14, 9) + hand(54, 40)),
+  ],
+  aim: [
+    cut(`<circle class="was" cx="22" cy="42" r="13" />` + arrow("M34 36L45 29M36 27L45 29L42 38") + ball(64, 24, 7) + `<circle class="mine" cx="64" cy="24" r="14" />` + hand(64, 48)),
+    cut(ball(42, 34, 7) + `<circle class="mine" cx="42" cy="34" r="13" /><circle class="ring" cx="42" cy="34" r="29" /><path class="in" d="M42 -2V10M38 6L42 10L46 6M6 34H18M14 30L18 34L14 38M78 34H66M70 30L66 34L70 38" />` + hand(76, 56)),
+    cut(`<path class="hit" d="M34 2V9M10 11L15 16M2 34H9M10 57L15 52M58 11L53 16M66 34H59" />` + ball(34, 34, 9) + `<circle class="mine" cx="34" cy="34" r="17" /><circle class="ring" cx="34" cy="34" r="20.5" />` + arrow("M82 40V14M74 22L82 14L90 22") + hand(66, 50, true)),
+  ],
 };
+
+let badges = 0; // 그라데이션의 이름이 배지끼리 겹치지 않게 센다
+const star = (x: number, y: number, r: number) =>
+  `M${Array.from({ length: 10 }, (_, i) => {
+    const a = (i * Math.PI) / 5, d = i % 2 ? r * 0.45 : r;
+    return `${(x + Math.sin(a) * d).toFixed(1)} ${(y - Math.cos(a) * d).toFixed(1)}`;
+  }).join("L")}z`;
+const both = (inner: string) => `<g>${inner}</g><g transform="matrix(-1 0 0 1 96 0)">${inner}</g>`;
+const bat = (deg: number) => `<path class="bat" transform="rotate(${deg} 48 46)" d="M46.4 63h3.2l-.3-10 2.7-17c.5-5.5-1.5-8-4-8s-4.5 2.5-4 8l2.7 17z" />`;
+/** 단계 배지. 깎은 금속 홈플레이트에 단계가 오를수록 방망이, 월계수, 날개, 왕관이 붙는다. small은 목록에 쓰는 판만 있는 배지. 색은 style.css의 .t0~.t5 */
+export function badge(tier: number, small = false): string {
+  const id = `bdg${badges++}`;
+  const wing = both(`<path class="wing" d="M72 24L95 10L91 26L72 37z" /><path class="wing w2" d="M72 36L91 29L86 42L72 48z" /><path class="wing w3" d="M71 48L85 45L78 56L64 60z" />`);
+  const laurel = both(Array.from({ length: 6 }, (_, i) => {
+    const a = ((100 + i * 17) * Math.PI) / 180;
+    return `<ellipse class="leaf" rx="7" ry="3.3" transform="translate(${(48 + Math.sin(a) * 34).toFixed(1)} ${(47 - Math.cos(a) * 36).toFixed(1)}) rotate(${100 + i * 17 - 35})" />`;
+  }).join(""));
+  const crown = `<path class="gold" d="M33 19L29 4L40 11L48 0L56 11L67 4L63 19z" /><circle class="gem" cx="48" cy="13" r="2.6" /><circle class="gem" cx="39" cy="14.5" r="1.8" /><circle class="gem" cx="57" cy="14.5" r="1.8" />`;
+  const mark = [
+    `<circle class="mark" cx="48" cy="44" r="11" /><path class="cutout" d="M41 36q6 8 0 16M55 36q-6 8 0 16" />`,
+    bat(42),
+    bat(42) + bat(-42),
+    `<path class="mark" d="M51 30h5v17h5v5h-5v7h-7v-7H35v-5zM49 38l-6 9h6z" />`,
+    `<path class="mark" d="${star(48, 45, 16)}" />`,
+    `<path class="mark" d="${star(48, 45, 16)}" /><path class="gem" d="M48 39l5 6-5 7-5-7z" />`,
+  ][tier];
+  const behind = small ? "" : [
+    "", "", "", laurel, wing,
+    `<path class="rays" d="${Array.from({ length: 12 }, (_, i) => {
+      const a = (i * Math.PI) / 6, p = (d: number, o: number) => `${(48 + Math.sin(a + o) * d).toFixed(1)} ${(46 - Math.cos(a + o) * d).toFixed(1)}`;
+      return `M48 46L${p(46, -0.09)}L${p(46, 0.09)}z`;
+    }).join("")}" />${wing}`,
+  ][tier];
+  const over = small ? "" : ["", "", "", "", `<path class="gold" d="${star(48, 10, 7)}${star(34, 14, 4.5)}${star(62, 14, 4.5)}" />`, crown][tier];
+  return `<svg class="badge t${tier}" viewBox="${small ? "20 18 56 62" : tier < 3 ? "10 12 76 69" : "0 0 96 84"}" aria-hidden="true">
+    <defs><linearGradient id="${id}" x2=".7" y2="1"><stop class="s0" /><stop class="s1" offset="1" /></linearGradient></defs>
+    ${behind}<path class="line" d="M22 20H74V50L48 78L22 50z" />
+    <path class="f1" d="M22 20H74L67 27H29z" /><path class="f2" d="M22 20L29 27V47L22 50z" /><path class="f4" d="M74 20L67 27V47L74 50z" /><path class="f3" d="M22 50L29 47L48 68V78z" /><path class="f5" d="M74 50L67 47L48 68V78z" />
+    <path fill="url(#${id})" d="M29 27H67V47L48 68L29 47z" /><path class="gloss" d="M29 27H56L33 51.500L29 47z" />${mark}${over}</svg>`;
+}
+export const CROWN = `<svg class="crown" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14L1 3l6 4 5-6 5 6 6-4-1 11z" /></svg>`;

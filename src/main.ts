@@ -17,6 +17,7 @@ import { duelBat, createBot, createMatch, type Match, type Mode } from "./match"
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record } from "./menu";
 import { invite, isRoom, newRoom, openRoom, type Room } from "./net";
 import { load, save, settings } from "./store";
+import { climb, gap, standing, TIERS, tierOf, tierPay } from "./rank";
 import { PAY, bat, earn, levelPay, skin } from "./coins";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
@@ -182,6 +183,12 @@ function showScore(n: number) {
   }
   const g = tally(results);
   ui.score(results.map((r) => r.outcome), cfg.pitch.count, g.homeRuns, g.best);
+  // 랭킹전이면 지금 기록이 몇 위인지, 누구를 쫓는지 알린다
+  if (run) {
+    const b = menu.latest();
+    const { rank, up } = standing(g.homeRuns, g.best, b?.top ?? [], b?.me?.name ?? null);
+    ui.net(!b || !g.homeRuns ? "" : rank === 1 ? "지금 1위 기록입니다" : `지금 ${rank ? `${rank}위` : "50위 아래"}${up ? `. 바로 위 ${up.name} 홈런 ${up.hr}개` : ""}`, false);
+  } else ui.net("");
   scene.board(["BALL", "HR", "BEST"], [drill ? "연습" : `${n}/${cfg.pitch.count}`, String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
 
@@ -283,9 +290,23 @@ async function report(id: string, sent: (SwingInput | null)[]) {
   const again: Act = ["다시 도전하기", () => void menu.challenge()];
   ui.after("기록을 보내는 중입니다", again, board, true);
   try {
+    const was = menu.latest()?.me ?? null;
     const b = await api.finish(id, sent, held);
     menu.take(b);
-    if (mine === game) ui.after(b.me ? `이번 주 ${b.me.rank}위. 내 최고 기록은 ${record(b.me)}` : "", again, board);
+    const me = b.me;
+    if (!me) return void (mine === game && ui.after("", again, board));
+    // 등급 코인은 이번 주에 처음 오른 등급까지만 준다
+    const { tier, k, left } = climb(me.hr);
+    const paid = load("tierPaid", { week: "", tier: 0 });
+    const got = paid.week === b.week ? paid.tier : 0;
+    const coin = tierPay(tier, got);
+    if (coin) earn([["새 단계", coin]]);
+    if (tier > got || paid.week !== b.week) save("tierPaid", { week: b.week, tier: Math.max(tier, got) });
+    if (mine !== game) return;
+    const up = tier > (was ? tierOf(was.hr) : 0);
+    ui.climb({ rank: me.rank, was: was?.rank ?? null, tier, up, k, pay: coin, note: left ? `${TIERS[tier + 1].name}까지 홈런 ${left}개` : "가장 높은 단계입니다" });
+    if (up || (was && me.rank < was.rank)) audio.fanfare();
+    ui.after(`${gap(me, b.top)}. 이번 주 최고 ${record(me)}`, again, board);
   } catch (e) {
     if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void report(id, sent)], board);
   }

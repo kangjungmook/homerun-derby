@@ -2,7 +2,7 @@ import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
-import { DEMO, ICON } from "./icons";
+import { badge, CROWN, CUTS, ICON } from "./icons";
 import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
@@ -11,7 +11,7 @@ import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
 import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
-import { gap, timeLeft } from "./rank";
+import { climb, gap, TIERS, tierOf, timeLeft } from "./rank";
 import { BAT_IDS, PAY, SHOP, bat, buy, coins, inShop, kindOf, owns, skin, type BatId } from "./coins";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
@@ -81,9 +81,9 @@ const MODE: Record<Pick, [string, string]> = {
 };
 
 /** 치는 법: 이름, 설명, 움직이는 그림 */
-const WAY: Record<Exclude<Way, "">, [string, string, string]> = {
-  up: ["위로 휘두르기", "아래로 당겼다가 공이 올 때 위로 긋습니다", DEMO.up],
-  aim: ["조준하고 떼기", "동그라미를 공에 맞추고, 원이 겹칠 때 손을 떼면 칩니다", DEMO.aim],
+const WAY: Record<Exclude<Way, "">, { name: string; note: string; steps: [string, string, string]; art: string[] }> = {
+  up: { name: "위로 휘두르기", note: "당겼다가 공이 오면 위로 긋습니다", steps: ["아래로 당기고", "공이 오면", "위로 긋기"], art: CUTS.up },
+  aim: { name: "조준하고 떼기", note: "공에 맞추고, 원이 겹칠 때 손을 떼면 칩니다", steps: ["공에 맞추고", "원이 작아지면", "겹칠 때 떼기"], art: CUTS.aim },
 };
 
 interface Actions {
@@ -106,7 +106,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "soon" | "club" | "install" | "name" | "settings" | "leave" | "way";
+type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "soon" | "club" | "install" | "name" | "settings" | "leave" | "way";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -180,13 +180,20 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
       ${head(`랭킹전 <small data-id="left"></small>`)}
-      <p class="note">1등은 다음 주 내내 전광판에 오릅니다</p>
-      <p class="cols" aria-hidden="true"><span>순위</span><span>닉네임</span><span>홈런</span><span>비거리</span></p>
-      <ol class="ranks" data-id="ranks" tabindex="0" aria-label="이번 주 순위"></ol>
-      <p class="now" data-id="me"></p>
+      <ol class="podium" data-id="podium" aria-label="이번 주 1위부터 3위"></ol>
+      <ol class="ranks" data-id="ranks" tabindex="0" aria-label="이번 주 4위부터"></ol>
+      <button type="button" class="card" data-id="me" data-go="tiers"></button>
       <p class="note" data-id="msg" role="status"></p>
       <button class="go" data-id="try">10구 도전하기</button>
       <div class="google" hidden></div>
+    </div></section>
+    <section data-s="tiers" hidden><div class="sheet">
+      ${head("이번 주 단계", `data-go="rank"`)}
+      <div class="mytier" data-id="mytier"></div>
+      <ol class="tiers" data-id="tiers">
+        ${TIERS.map((t, i) => `<li class="t${i}">${badge(i)}<b>${t.name}</b><span>${t.hr ? `한 판에 홈런 ${t.hr}개` : "첫 도전"}</span><em>${t.pay ? `<i class="coin"></i>${t.pay}` : ""}</em></li>`).reverse().join("")}
+      </ol>
+      <p class="note">한 주마다 새로 시작하고, 처음 오를 때 코인을 받습니다</p>
     </div></section>
     <section data-s="soon" hidden><div class="sheet">
       ${head("랭킹전")}
@@ -226,7 +233,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="way" hidden><div class="sheet">
       ${head("치는 법을 고르세요", `data-go="home"`)}
-      ${Object.entries(WAY).map(([k, [name, note, art]]) => `<button type="button" class="way" data-way="${k}">${art}<span><b>${name}</b><small>${note}</small></span></button>`).join("")}
+      <div class="ways">${Object.entries(WAY).map(([k, w]) => `<button type="button" class="way" data-way="${k}"><b>${w.name}</b>${w.steps.map((t, i) => `<span>${w.art[i]}<em>${i + 1}</em><small>${t}</small></span>`).join("")}</button>`).join("")}</div>
       <p class="note later">첫 화면에서 다시 바꿀 수 있습니다</p>
     </div></section>
     <section data-s="install" hidden><div class="sheet">
@@ -332,12 +339,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     // 탭은 오가는 화면에서만 보인다. 설정처럼 들어갔다 나오는 화면은 뒤로 버튼을 쓴다
-    const tab = s === "soon" ? "rank" : s;
+    const tab = s === "soon" || s === "tiers" ? "rank" : s;
     box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
     if (s === "way") for (const b of box.querySelectorAll<HTMLElement>("[data-way]")) b.ariaCurrent = String(b.dataset.way === settings.way);
     if (s === "rank" || s === "bat") on.look(s, -1);
+    else if (s === "tiers") on.look("rank", -1);
     else look();
     purse();
     if (s === "bat") {
@@ -496,10 +504,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
 
   function home() {
     $("how").hidden = mode === "save"; // 던지는 경기에서는 치지 않는다
-    const [name, note, art] = WAY[settings.way || "up"];
+    const { name, note, art } = WAY[settings.way || "up"];
     $("howName").textContent = name;
     $("howNote").textContent = note;
-    if ($("howArt").dataset.way !== name) [$("howArt").dataset.way, $("howArt").innerHTML] = [name, art];
+    if ($("howArt").dataset.way !== name) [$("howArt").dataset.way, $("howArt").innerHTML] = [name, art[2]];
     const real = mode === "real";
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode], [name=level]")) i.checked = i.value === mode || i.value === level;
     const now = Math.min(BOSSES.length, load("beaten", 0));
@@ -529,7 +537,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const won = mode === "save" ? "연속 세이브" : "연승";
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
-    $("mine").textContent = latest?.me ? `이번 주 랭킹 ${latest.me.rank}위` : load("google", false) ? "이번 주 기록 없음" : "로그인 안 함";
+    $("mine").textContent = latest?.me ? `이번 주 ${latest.me.rank}위, ${TIERS[tierOf(latest.me.hr)].name}` : load("google", false) ? "이번 주 기록 없음" : "로그인 안 함";
     const fast = rushes()[level];
     const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
       ? n.streak ? [`${n.streak}${won}`, "이어 가는 중"] : n.best ? [`${n.best}${won}`, "내 최고"] : ["", ""]
@@ -543,9 +551,20 @@ export function createMenu(root: HTMLElement, on: Actions) {
     el.replaceChildren(...texts.map((t) => Object.assign(document.createElement("span"), { textContent: t })));
     return el;
   };
+  const art = (html: string, cls = "") => Object.assign(document.createElement("i"), { innerHTML: html, className: cls });
   const row = (r: api.Rank) => {
-    const li = cells(document.createElement("li"), [String(r.rank), r.name, String(r.hr), `${r.best.toFixed(1)}m`]);
-    li.className = `${r.rank <= 3 ? `top${r.rank}` : ""} ${r.name === latest?.me?.name ? "me" : ""}`;
+    const li = cells(document.createElement("li"), [String(r.rank), r.name, `${r.hr}개`, `${r.best.toFixed(1)}m`]);
+    li.insertBefore(art(badge(tierOf(r.hr), true)), li.children[1]);
+    li.classList.toggle("me", r.name === latest?.me?.name);
+    return li;
+  };
+  /** 시상대의 한 자리. 아직 없으면 빈 단만 선다 */
+  const step = (rank: number, r?: api.Rank) => {
+    const li = document.createElement("li");
+    li.className = `p${rank} ${r && r.name === latest?.me?.name ? "me" : ""}`;
+    if (r) li.append(...(rank === 1 ? [art(CROWN)] : []), art(badge(tierOf(r.hr))));
+    li.append(...cells(document.createElement("p"), r ? [r.name, `홈런 ${r.hr}개`, `${r.best.toFixed(1)}m`] : ["비어 있음"]).children);
+    li.append(Object.assign(document.createElement("strong"), { textContent: String(rank), ariaLabel: `${rank}위` }));
     return li;
   };
   const none = (text: string) => Object.assign(document.createElement("li"), { className: "none", textContent: text });
@@ -557,8 +576,26 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (!latest) return $("ranks").replaceChildren(none("순위를 불러오는 중입니다"));
     const { top, me } = latest;
     $("left").textContent = timeLeft(latest.week, Date.now());
-    $("ranks").replaceChildren(...(top.length ? top.map(row) : [none("아직 기록이 없습니다. 첫 기록을 남겨 보세요")]));
-    cells($("me"), me ? [`${me.rank}위`, `내 최고 홈런 ${me.hr}개, ${me.best.toFixed(1)}m`, gap(me, top)] : ["", on ? "아직 내 기록이 없습니다" : "로그인해야 랭킹전에 도전할 수 있습니다", "10구를 치면 순위에 오릅니다"]);
+    $("podium").replaceChildren(...[2, 1, 3].map((n) => step(n, top[n - 1])));
+    const rest = top.slice(3);
+    $("ranks").replaceChildren(...(rest.length ? rest.map(row) : [none(top.length ? "4위 자리가 비어 있습니다" : "아직 기록이 없습니다. 첫 기록을 남겨 보세요")]));
+    const mine = $("ranks").querySelector<HTMLElement>(".me");
+    if (mine) $("ranks").scrollTop = (($("ranks").clientHeight > 90 ? (mine.previousElementSibling as HTMLElement | null) : null) ?? mine).offsetTop - $("ranks").offsetTop; // 바로 위 사람부터 보인다
+    const { tier, k, left } = climb(me?.hr ?? 0);
+    const card = $("me");
+    const line = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+    const meter = art("", "meter");
+    meter.style.setProperty("--v", String(k));
+    card.replaceChildren(art(badge(tier)), ...(me
+      ? [line("who", TIERS[tier].name), line("big", `${me.rank}위`), meter, line("sub", left ? `${TIERS[tier + 1].name}까지 홈런 ${left}개` : "가장 높은 단계입니다"), line("sub", gap(me, top))]
+      : [line("who", on ? "아직 내 기록이 없습니다" : "로그인하면 도전할 수 있습니다"), meter, line("sub", "10구를 치면 순위와 단계가 생깁니다")]));
+    card.className = `card t${tier}`;
+    $("mytier").className = `mytier t${tier}`;
+    $("mytier").replaceChildren(art(badge(tier)), line("who", TIERS[tier].name), meter.cloneNode(), line("sub", !me ? "아직 이번 주 기록이 없습니다" : left ? `${TIERS[tier + 1].name}까지 홈런 ${left}개` : "가장 높은 단계입니다"));
+    [...$("tiers").children].forEach((li, n, all) => {
+      const i = all.length - 1 - n;
+      li.classList.toggle("on", !!me && i === tier);
+    });
   }
 
   function take(b: api.Board) {
@@ -706,5 +743,5 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
   }
 
-  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, hide: () => void (box.hidden = true) };
+  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, latest: () => latest, hide: () => void (box.hidden = true) };
 }
