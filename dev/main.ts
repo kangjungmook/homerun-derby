@@ -8,6 +8,7 @@ import saveArt from "../src/assets/mode-save.webp";
 import { ADMIN_NONCE, GOOGLE_CLIENT } from "../src/config";
 import { bars, rings, rows, tipBox, type Bar } from "./charts";
 import { h } from "./dom";
+import stadium from "./stadium.webp";
 import type { Account, Stats } from "./types";
 
 const ENDPOINT = "https://taglvsjsbbxydyguidbs.supabase.co/functions/v1/derby-admin";
@@ -17,7 +18,7 @@ const app = document.querySelector<HTMLElement>("#app")!;
 
 // 로그인 증표는 이 변수에만 둔다. 저장소나 쿠키에 남기지 않아 창을 닫거나 새로고침하면 사라진다
 let credential = "";
-let days = 30;
+let days = 1;
 let idle = 0;
 
 interface Gsi {
@@ -46,7 +47,7 @@ function lock(say = "") {
   tipBox().hidden = true;
   const slot = h("div", { class: "slot" });
   app.className = "login";
-  app.replaceChildren(h("div", { class: "card gate" }, picture("/icon-192.png", "logo"), h("h1", {}, "홈런 더비"), h("p", { class: "note" }, "관리자 화면입니다. 등록된 구글 계정만 들어올 수 있습니다"), slot, h("p", { class: "bad", role: "alert" }, say)));
+  app.replaceChildren(picture(stadium, "sky"), h("div", { class: "gate" }, picture("/icon-192.png", "logo"), h("h1", {}, "홈런 더비"), h("p", {}, "개발자 전용. 등록된 구글 계정만 들어올 수 있습니다"), slot, h("p", { class: "bad", role: "alert" }, say)));
   const draw = () => {
     gsi()!.initialize({ client_id: GOOGLE_CLIENT, nonce: ADMIN_NONCE, auto_select: false, itp_support: true, callback: (r: { credential: string }) => { credential = r.credential; void open(); } });
     gsi()!.renderButton(slot, { type: "standard", theme: "outline", size: "large", shape: "pill", text: "signin_with", locale: "ko", width: 280 });
@@ -113,9 +114,7 @@ const ago = (t: string) => {
   return m < 1 ? "방금" : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
 };
 const face = (a: Account) => h("span", { class: `face f${a.id % 5}`, "aria-hidden": "true" }, [...a.name][0]?.toUpperCase());
-/** 게임 수를 세기 전에 한 랭킹전도 더한다 */
-const played = (a: Account): Record<string, number> => (a.ranked > (a.modes.ranked ?? 0) ? { ...a.modes, ranked: a.ranked } : a.modes);
-const games = (a: Account) => a.plays + Math.max(0, a.ranked - (a.modes.ranked ?? 0));
+const span = (s: Stats) => (s.days === 1 ? "오늘" : `최근 ${s.days}일`);
 const said = (v: number, unit = "") => (v ? `${n(v)}${unit}` : "-");
 
 // 메뉴. 주소 뒤 #에는 메뉴 이름만 들어가고, 여기 없는 이름은 요약으로 본다
@@ -125,11 +124,14 @@ const here = (): Page => { const k = location.hash.slice(1); return Object.hasOw
 let last: Stats | null = null;
 addEventListener("hashchange", () => { if (credential && last) { draw(last); scrollTo(0, 0); } });
 const narrow = matchMedia("(max-width: 760px)");
-narrow.addEventListener("change", () => { if (credential && last) draw(last); });
+const broad = matchMedia("(min-width: 1500px)");
+for (const q of [narrow, broad]) q.addEventListener("change", () => { if (credential && last) draw(last); });
+/** 큰 그래프의 가로세로. 화면이 넓으면 옆으로 길게 그려 글자가 커지지 않게 한다 */
+const area = (tall: number): [number, number] => (narrow.matches ? [340, 210] : [broad.matches ? 1080 : 720, tall]);
 
 function draw(s: Stats) {
   const page = here(), [title, , body] = PAGES[page], t = s.total;
-  const range = h("div", { class: "seg", role: "group", "aria-label": "기간" }, ...[7, 30, 90].map((d) => h("button", { type: "button", "aria-pressed": String(d === s.days), onclick: () => { days = d; void open(); } }, `${d}일`)));
+  const range = h("div", { class: "seg", role: "group", "aria-label": "기간" }, ...[1, 7, 30, 90].map((d) => h("button", { type: "button", "aria-pressed": String(d === s.days), onclick: () => { days = d; void open(); } }, d === 1 ? "오늘" : `${d}일`)));
   // 다 만든 뒤에 바꾼다. 응답이 망가졌으면 보던 화면이 그대로 남는다
   const parts = [
     h("aside", { class: "side" },
@@ -141,7 +143,7 @@ function draw(s: Stats) {
         page === "people" ? null : range,
         h("div", { class: "tools" }, h("button", { type: "button", class: "round", "aria-label": "새로고침", title: "새로고침", onclick: () => void open() }, icon("refresh")),
           h("button", { type: "button", class: "round", "aria-label": "로그아웃", title: "로그아웃", onclick: () => { gsi()?.disableAutoSelect(); lock("로그아웃했습니다"); } }, icon("out")))),
-      h("div", { class: `page ${page}` }, ...body(s))),
+      h("div", { class: `page ${page}` }, ...body(s).filter((x) => x !== null))),
     tipBox()];
   const nav = parts[0].querySelectorAll("nav button")[Object.keys(PAGES).indexOf(page)];
   nav.setAttribute("aria-current", "page");
@@ -157,36 +159,49 @@ function home(s: Stats) {
   const from = (v: string | null) => (v ? kday.format(new Date(v)) : "9999");
   const M: Record<Key, { name: string; unit: string; from: string; icon: keyof typeof ICON }> = {
     people: { name: "온 사람", unit: "명", from: from(s.since.people), icon: "people" }, entries: { name: "입장", unit: "번", from: from(s.since.entries), icon: "enter" },
-    plays: { name: "게임", unit: "판", from: from(s.since.plays), icon: "play" }, signups: { name: "새 계정", unit: "명", from: "", icon: "plus" },
+    plays: { name: "게임", unit: "판", from: from(s.since.plays), icon: "play" }, signups: { name: "새 계정", unit: "명", from: from(s.accounts.length ? s.accounts.map((a) => a.created).sort()[0] : null), icon: "plus" },
   };
   const [today, before] = [s.daily.at(-1)!, s.daily.at(-2)!];
   const plot = h("section", { class: "card plot" });
+  // 세기 시작한 때가 보는 기간 안에 있으면 빠진 것이 있다고 알린다
+  const short = !!s.since.log && kday.format(new Date(s.since.log)) >= s.daily.at(-s.days)!.d;
+  const miss = (k: Key) => (short && (k === "people" || k === "plays") ? h("p", { class: "note" }, `${when(s.since.log!)} 전의 ${k === "people" ? "로그인 없이 온 사람은" : "게임은 랭킹전만 세고 나머지는"} 빠져 있어 실제는 더 많습니다`) : null);
   const tabs = (Object.keys(M) as Key[]).map((k) => {
     const m = M[k], diff = today[k] - before[k], fresh = before.d < m.from;
-    return button("card stat", () => { pick = k; show(); }, h("span", { class: "chip" }, icon(m.icon)), h("span", { class: `diff ${fresh || !diff ? "" : diff > 0 ? "up" : "down"}` }, fresh ? "오늘부터" : diff ? `어제보다 ${diff > 0 ? "+" : "-"}${n(Math.abs(diff))}` : "어제와 같음"),
+    return button("card stat", () => { pick = k; show(); }, h("span", { class: "chip" }, icon(m.icon)), h("span", { class: `diff ${fresh || !diff ? "" : diff > 0 ? "up" : "down"}` }, fresh ? `이번 시간 ${n(s.today.at(-1)![k])}` : diff ? `어제보다 ${diff > 0 ? "+" : "-"}${n(Math.abs(diff))}` : "어제와 같음"),
       h("span", { class: "name" }, `오늘 ${m.name}`), h("strong", {}, today.d < m.from ? "-" : n(today[k]), h("small", {}, m.unit)));
   });
   function show() {
     const m = M[pick];
     tabs.forEach((t, i) => t.setAttribute("aria-pressed", String(Object.keys(M)[i] === pick)));
-    const data: Bar[] = s.daily.map((d, i) => ({ label: `${+d.d.slice(5, 7)}/${+d.d.slice(8)}`, title: `${+d.d.slice(5, 7)}월 ${+d.d.slice(8)}일`, value: d.d < m.from ? null : d[pick], now: i === s.daily.length - 1 }));
+    const wide = area(300);
+    if (s.days === 1) { // 오늘은 시간마다. 아직 오지 않은 시간은 비워 두고, 게임이 나온 날은 나온 시간부터 그린다
+      const open = s.since.people && kday.format(new Date(s.since.people)) === today.d ? Math.max(0, Math.min(16, s.today.findIndex((t) => t.people))) : 0;
+      const data: Bar[] = Array.from({ length: 24 - open }, (_, k) => k + open).map((i) => ({ label: `${i}시`, title: `${i}시부터 ${i + 1}시`, value: s.today[i]?.[pick] ?? null, none: "아직", now: i === s.today.length - 1 }));
+      const top = Math.max(0, ...s.today.map((t) => t[pick]));
+      return plot.replaceChildren(h("header", {}, h("h2", {}, `시간마다 ${m.name}`), h("p", { class: "note" }, top ? `${s.today.findIndex((t) => t[pick] === top)}시에 ${n(top)}${m.unit}으로 가장 많았습니다` : "오늘은 아직 없습니다"), miss(pick)), bars(m.name, data, m.unit, wide, open > 11 ? 1 : narrow.matches ? 5 : 3));
+    }
+    // 게임이 나오기 전의 날은 빼되, 적어도 7일은 보인다
+    const first = Math.max(0, Math.min(s.daily.length - 7, s.daily.findIndex((d) => d.d >= m.from)));
+    const days = s.daily.slice(first);
+    const data: Bar[] = days.map((d, i) => ({ label: `${+d.d.slice(5, 7)}/${+d.d.slice(8)}`, title: `${+d.d.slice(5, 7)}월 ${+d.d.slice(8)}일`, value: d.d < m.from ? null : d[pick], now: i === days.length - 1 }));
     const known = data.filter((d) => d.value !== null);
     const sum = known.reduce((a, d) => a + d.value!, 0);
     // 온 사람은 날마다 다시 세므로 더하면 안 된다
-    plot.replaceChildren(h("header", {}, h("h2", {}, `날마다 ${m.name}`), h("p", { class: "note" }, `최근 ${s.days}일, ${pick === "people" ? `하루 평균 ${n(Math.round(sum / Math.max(1, known.length)))}명` : `모두 ${n(sum)}${m.unit}`}`)),
-      bars(m.name, data, m.unit, narrow.matches ? [340, 210] : [720, 296], Math.ceil(s.days / (narrow.matches ? 5 : 8))));
+    plot.replaceChildren(h("header", {}, h("h2", {}, `날마다 ${m.name}`), h("p", { class: "note" }, `최근 ${s.days}일, ${pick === "people" ? `하루 평균 ${n(Math.round(sum / Math.max(1, known.length)))}명` : `모두 ${n(sum)}${m.unit}`}`), miss(pick)),
+      bars(m.name, data, m.unit, wide, Math.ceil(days.length / (narrow.matches ? 5 : 8))));
   }
   show();
   const f = s.funnel, most = Math.max(1, ...s.modes.map((m) => m.plays));
   return [h("div", { class: "stats", role: "group", "aria-label": "오늘. 누르면 그래프가 바뀝니다" }, ...tabs), plot,
-    card("funnel", "들어온 다음", `최근 ${s.days}일에 온 ${n(f.entered)}명 중`, rings([["게임을 시작", f.played], ["끝까지 함", f.finished], ["계정이 있음", f.account]], f.entered)),
-    card("recent", "방금 온 계정", "", h("ul", {}, ...[...s.accounts].slice(0, 5).map((a) => h("li", {}, button("", () => { chosen = a.id; location.hash = "people"; }, face(a), h("b", {}, a.name), h("span", { class: "note" }, `${n(games(a))}판`), h("span", { class: "note" }, ago(a.last))))))),
+    card("funnel", "들어온 다음", `${short ? `${when(s.since.log!)}부터` : `${span(s)}`} 온 ${n(f.entered)}명 중`, rings([["게임을 시작", f.played], ["끝까지 함", f.finished], ["계정이 있음", f.account]], f.entered)),
+    card("recent", "방금 온 계정", "", h("ul", {}, ...[...s.accounts].slice(0, 5).map((a) => h("li", {}, button("", () => { chosen = a.id; location.hash = "people"; }, face(a), h("b", {}, a.name), h("span", { class: "note" }, `${n(a.plays)}판`), h("span", { class: "note" }, ago(a.last))))))),
     card("top", "인기 모드", "", s.modes.length ? h("ul", {}, ...s.modes.slice(0, 5).map((m) => { const i = h("i"); i.style.width = `${(100 * m.plays) / most}%`; return h("li", {}, art(m.mode), h("b", {}, modeName(m.mode)), h("span", {}, `${n(m.plays)}판`), h("em", {}, i)); })) : h("p", { class: "note" }, "아직 기록이 없습니다"))];
 }
 
 const PER = 10;
 const COLS: [string, (a: Account) => string, (a: Account) => number | string][] = [
-  ["닉네임", (a) => a.name, (a) => a.name], ["입장", (a) => said(a.entries), (a) => a.entries], ["온 날", (a) => said(a.days), (a) => a.days], ["게임", (a) => said(games(a)), games], ["홈런", (a) => said(a.homers), (a) => a.homers],
+  ["닉네임", (a) => a.name, (a) => a.name], ["입장", (a) => said(a.entries), (a) => a.entries], ["온 날", (a) => said(a.days), (a) => a.days], ["게임", (a) => said(a.plays), (a) => a.plays], ["홈런", (a) => said(a.homers), (a) => a.homers],
   ["최고 비거리", (a) => (a.best ? `${Math.round(a.best)}m` : "-"), (a) => a.best ?? 0], ["이번 주", (a) => (a.rank ? `${n(a.rank)}위` : "-"), (a) => -(a.rank ?? 1e9)], ["마지막", (a) => ago(a.last), (a) => a.last]];
 const SORT = COLS.length - 1;
 const FILTERS: [string, (a: Account) => boolean][] = [["전체", () => true], ["오늘 온 사람", (a) => kday.format(new Date(a.last)) === kday.format(new Date())], ["오늘 가입", (a) => kday.format(new Date(a.created)) === kday.format(new Date())], ["랭킹전 한 사람", (a) => a.ranked > 0], ["로그인 안 함", (a) => !a.google]];
@@ -204,11 +219,11 @@ function people(s: Stats) {
   function detail(a: Account | undefined) {
     side.classList.toggle("open", !!a && a.id === chosen);
     if (!a) return side.replaceChildren(h("p", { class: "note" }, "보여줄 계정이 없습니다"));
-    const list = Object.entries(played(a)).sort((x, y) => y[1] - x[1]);
+    const list = Object.entries(a.modes).sort((x, y) => y[1] - x[1]);
     // 기록이 없는 칸은 빼고 보여준다
     const fact = (k: string, v: string) => (v === "-" ? null : h("div", {}, h("dt", {}, k), h("dd", {}, v)));
     side.replaceChildren(h("header", {}, face(a), h("div", {}, h("h2", {}, a.name), h("p", { class: "note" }, `${a.google ? "구글 로그인" : "로그인 안 함"}, ${date(a.created)} 가입`)), h("button", { type: "button", class: "round shut", "aria-label": "닫기", onclick: close }, icon("close"))),
-      h("dl", { class: "facts" }, fact("입장", said(a.entries, "번")), fact("온 날", said(a.days, "일")), fact("게임", said(games(a), "판")), fact("끝까지", pct(a.finished, a.plays)), fact("홈런", said(a.homers, "개")), fact("최고 비거리", a.best ? `${Math.round(a.best)}m` : "-"),
+      h("dl", { class: "facts" }, fact("입장", said(a.entries, "번")), fact("온 날", said(a.days, "일")), fact("게임", said(a.plays, "판")), fact("끝까지", pct(a.finished, a.plays)), fact("홈런", said(a.homers, "개")), fact("최고 비거리", a.best ? `${Math.round(a.best)}m` : "-"),
         fact("이번 주 순위", a.rank ? `${n(a.rank)}위` : "-"), fact("랭킹전 최고", a.top === null ? "-" : `홈런 ${a.top}개`), fact("쓰는 기기", a.platform ? `${word(a.platform)}, ${word(a.browser ?? "other")}` : "-")),
       h("h3", {}, "한 모드"), list.length ? rows(list.map(([m, c]) => ({ name: modeName(m), value: c })), "판") : h("p", { class: "note" }, "아직 기록된 게임이 없습니다"));
   }
@@ -241,7 +256,7 @@ function people(s: Stats) {
   side.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   return [h("section", { class: "card list" }, h("div", { class: "top" }, chips, h("label", { class: "find" }, icon("find"), find)),
     h("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": "계정 목록" }, h("table", {}, h("thead", {}, head), body)), foot,
-    h("p", { class: "note" }, s.since.plays ? `입장과 게임은 ${date(s.since.plays)}부터 계정마다 셉니다. 그전 기록은 랭킹전만 있습니다` : "입장과 게임은 이제부터 계정마다 셉니다")), side, shade];
+    h("p", { class: "note" }, s.since.log ? `입장과 게임은 ${when(s.since.log)}부터 계정마다 셉니다. 그전 게임은 랭킹전만 들어 있습니다` : "입장과 게임은 이제부터 계정마다 셉니다")), side, shade];
 }
 
 function modes(s: Stats) {
@@ -260,10 +275,10 @@ function visits(s: Stats) {
     return card("", name, "", rows(all.slice(0, 4).map(([v, c]) => ({ name: word(v), value: c, note: pct(c, sum) })), "번", sum));
   };
   const top = Math.max(...s.hours);
-  return [card("hours", "몇 시에 많이 오나", top ? `${s.hours.indexOf(top)}시에 가장 많이 옵니다. 릴스와 게시물은 그 조금 전에 올려 보세요` : "", bars("시간별 입장", s.hours.map((v, i) => ({ label: `${i}시`, title: `${i}시부터 ${i + 1}시`, value: v, now: !!v && v === top })), "번", narrow.matches ? [340, 210] : [720, 230], narrow.matches ? 5 : 3)),
+  return [card("hours", "몇 시에 많이 오나", top ? `${s.hours.indexOf(top)}시에 가장 많이 옵니다. 릴스와 게시물은 그 조금 전에 올려 보세요` : "", bars("시간별 입장", s.hours.map((v, i) => ({ label: `${i}시`, title: `${i}시부터 ${i + 1}시`, value: v, now: !!v && v === top })), "번", area(236), narrow.matches ? 5 : 3)),
     card("", "다시 온 사람", "처음 온 날에서 그만큼 지난 날", rows(s.back.map((b) => ({ name: `${b.after}일 뒤`, value: b.came, note: b.of ? `${n(b.of)}명 중 ${pct(b.came, b.of)}` : "아직 날이 안 됨" })), "명", Math.max(1, ...s.back.map((b) => b.of)))),
     mix("로그인", "method"), mix("기기", "device"), mix("운영체제", "platform"), mix("브라우저", "browser"), mix("언어", "language"), mix("게임 버전", "version"),
-    card("daily", "하루하루 숫자", "", table("하루하루 숫자", ["날짜", "온 사람", "입장", "게임", "랭킹전", "새 계정"], [...s.daily].reverse().map((d) => [`${+d.d.slice(5, 7)}월 ${+d.d.slice(8)}일`, n(d.people), n(d.entries), n(d.plays), n(d.ranked), n(d.signups)])))];
+    card("daily", "하루하루 숫자", "", table("하루하루 숫자", ["날짜", "온 사람", "입장", "게임", "랭킹전", "새 계정"], s.daily.filter((d) => d.d >= (s.since.people ? kday.format(new Date(s.since.people)) : "")).reverse().map((d) => [`${+d.d.slice(5, 7)}월 ${+d.d.slice(8)}일`, n(d.people), n(d.entries), n(d.plays), n(d.ranked), n(d.signups)])))];
 }
 
 lock();

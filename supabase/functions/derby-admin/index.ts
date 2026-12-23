@@ -20,7 +20,7 @@ async function stats(q: Record<string, unknown>) {
   if (!c || c.nonce !== ADMIN_NONCE || c.email_verified !== true || typeof c.email !== "string") return null;
   const r = await fetch(`${URL_}/rest/v1/rpc/derby_admin`, {
     method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_email: await sha(c.email.toLowerCase()), p_google: await sha(`google:${c.sub}`), p_days: [7, 30, 90].includes(q.days as number) ? q.days : 30 }),
+    body: JSON.stringify({ p_email: await sha(c.email.toLowerCase()), p_google: await sha(`google:${c.sub}`), p_days: [1, 7, 30, 90].includes(q.days as number) ? q.days : 30 }),
   });
   if (!r.ok) throw new Error(`통계 조회 실패 ${r.status}`);
   return r.json();
