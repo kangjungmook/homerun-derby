@@ -1,6 +1,7 @@
 import "./style.css";
 import * as audio from "./audio";
 import { CONFIG } from "./config";
+import { createDebug } from "./debug";
 import { bindInput } from "./input";
 import { resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { playGame, tally } from "./sim/game";
@@ -17,6 +18,12 @@ const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
 const scene = createScene(canvas, cfg);
 const ui = createUi(document.querySelector("#ui")!, () => newGame());
 const adjusted = () => JSON.stringify(cfg) !== JSON.stringify(CONFIG);
+
+// 수치를 바꾸면 다음 공부터 적용된다
+let dirty = false;
+const debug = params.get("debug") === "1"
+  ? createDebug(cfg, () => void (dirty = true))
+  : null;
 
 type Phase = "idle" | "windup" | "pitch" | "flight" | "miss" | "done";
 let phase: Phase = "idle";
@@ -64,6 +71,7 @@ function newGame(start = true) {
   const fixed = params.get("seed");
   seed = fixed && /^\d+$/.test(fixed) ? Number(fixed) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
   pitches = makePitches(seed, cfg);
+  debug?.seed(seed);
   inputs = [];
   results = [];
   ui.end(null, false);
@@ -83,6 +91,8 @@ function ready() {
 }
 
 function windup(now: number) {
+  if (dirty) pitches = makePitches(seed, cfg);
+  dirty = false;
   ready();
   phase = "windup";
   t0 = now;
@@ -94,12 +104,13 @@ function next(now: number) {
   scene.follow(false);
   scene.hideBall();
   setCheer(0);
-  // 화면에 보인 결과가 아니라 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다
-  ui.end(playGame(seed, inputs, cfg), adjusted());
+  // 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 도중에 수치를 바꾼 판은 재계산할 수 없다.
+  ui.end(adjusted() ? tally(results) : playGame(seed, inputs, cfg), adjusted());
 }
 
 function finish(r: SwingResult, to: "flight" | "miss", now: number) {
   inputs.push(swing);
+  debug?.swing(r);
   results.push(r);
   phase = to;
   t0 = now;
@@ -234,7 +245,8 @@ requestAnimationFrame(function frame(now) {
   // 느린 폰에서는 해상도를 한 단계씩 낮춘다
   if (gap < 200) {
     frameSum += gap;
-    if (++frames === 90) {
+    if (++frames === 60) {
+      debug?.fps((1000 * frames) / frameSum);
       if (frameSum / frames > 19) scene.slower();
       frames = frameSum = 0;
     }
@@ -243,3 +255,7 @@ requestAnimationFrame(function frame(now) {
 });
 
 newGame(false);
+
+// 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
+if (import.meta.env.DEV)
+  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, cfg }) });
