@@ -107,7 +107,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "soon" | "club" | "install" | "name" | "settings" | "leave" | "way";
+type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -201,12 +201,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
       </ol>
       <p class="note">한 주마다 새로 시작하고, 처음 오를 때 코인을 받습니다</p>
     </div></section>
-    <section data-s="soon" hidden><div class="sheet">
-      ${head("랭킹전")}
-      <p class="soon">실전 야구 랭킹전은 준비 중입니다</p>
-      <p class="note">열리면 9회말을 몇 번 연속으로 이기는지 겨룹니다</p>
-      <button class="go" data-id="toDerby">홈런 더비 랭킹전 하기</button>
-    </div></section>
     <section data-s="club" hidden><div class="sheet">
       ${head("구단")}
       <p class="soon">구단은 준비 중입니다</p>
@@ -261,7 +255,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <nav class="tabs" aria-label="메뉴">
       <button type="button" data-go="home">${ICON.home}홈</button>
-      <button type="button" data-go="rank" data-id="rank">${ICON.rank}랭킹전<small data-id="tag"></small></button>
+      <button type="button" data-go="rank">${ICON.rank}랭킹전</button>
       <button type="button" data-go="club">${ICON.club}구단</button>
       <button type="button" data-go="bat">${ICON.bat}배트</button>
       <button type="button" data-id="duel">${ICON.duel}친구랑</button>
@@ -345,7 +339,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     // 탭은 오가는 화면에서만 보인다. 설정처럼 들어갔다 나오는 화면은 뒤로 버튼을 쓴다
-    const tab = s === "soon" || s === "tiers" ? "rank" : s;
+    const tab = s === "tiers" ? "rank" : s;
     box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
@@ -536,9 +530,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("who").textContent = load("name", "") || "정하기";
     $<HTMLButtonElement>("who").disabled = !!load("name", "");
     $("quit").hidden = !load("token", "");
-    // 메뉴는 어느 방식이든 같은 자리에 둔다. 실전 랭킹전이 열리면 이 표시만 뗀다
-    $("tag").textContent = real ? "준비 중" : "";
-    $("rank").classList.toggle("off", real);
     const n = ninth(level, mode === "save" ? "saves" : "ninth");
     const won = mode === "save" ? "연속 세이브" : "연승";
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
@@ -654,7 +645,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     b.addEventListener("click", () => {
       if (b.dataset.go === "install") $("installBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
       if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
-      show(b.dataset.go === "rank" && mode === "real" ? "soon" : (b.dataset.go as Screen));
+      show(b.dataset.go as Screen);
     });
   $("guest").addEventListener("click", () => {
     guest = true;
@@ -699,10 +690,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
   });
   $("nameBack").addEventListener("click", () => show(back));
   $("try").addEventListener("click", () => choosing(() => void challenge()));
-  $("toDerby").addEventListener("click", () => {
-    choose("derby");
-    show("rank");
-  });
   const start = () => {
     box.hidden = true;
     if (mode === "boss") on.boss(foe);
