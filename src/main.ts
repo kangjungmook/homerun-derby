@@ -7,7 +7,7 @@ import * as audio from "./audio";
 import * as api from "./api";
 import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
-import { makeSwing, readSwing, track, type Touch } from "./gesture";
+import { again, makeSwing, readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
@@ -56,6 +56,8 @@ let drill = 0; // 남은 연습 공
 let results: SwingResult[] = [];
 let swing: SwingInput | null = null;
 let result: SwingResult | null = null;
+let air = 0; // 공을 맞히지 않는 스윙이 지나간 시각. 0이면 없다
+let missed: SwingInput | null = null; // 이 공에 너무 일찍 휘두른 스윙. 다시 휘두르지 않으면 헛스윙이 된다
 let swung = false; // 배트가 공 위치를 지났는가
 let landMs = 0;
 let landed = false;
@@ -265,7 +267,7 @@ function newGame(id: string | null = null, given?: number) {
 }
 
 function ready() {
-  swing = result = null;
+  swing = result = missed = null;
   swung = landed = judged = opened = mitted = said = offered = false;
   caught = Infinity;
   scene.fx.clear();
@@ -718,19 +720,30 @@ function touch(px: number, py: number, stamp: number) {
   if (phase === "aim") return;
   const [x, y] = scene.toPlate(px, py);
   track(path, { t: stamp, x, y });
+  // 헛친 배트를 거두는 동안 손이 더 올라간 것은 다음 스윙이 아니다
+  if (air && stamp < air + cfg.input.recoverMs && y >= path[0].y) path = path.slice(-1);
 }
 
 /** 이 폰에서 화면과 터치가 늦는 만큼 (ms). 치면서 조금씩 맞춰진다 */
 let lag = clamp(Number(load("lag", cfg.input.latencyMs)) || 0, [0, cfg.input.maxLatencyMs]);
 
-/** 손가락을 위로 휘둘렀으면 스윙한다. key: 스페이스바를 누른 시각 */
+/** 지금 배트를 휘두를 수 있는가 */
+const batting = () => !watched && (phase === "stand" || phase === "windup" || phase === "pitch");
+
+/** 손가락을 위로 휘둘렀으면 스윙한다. 공이 오기 전에는 몇 번이든 휘두를 수 있다. key: 스페이스바를 누른 시각 */
 function hitBall(lifted = false, key?: number) {
-  if (phase !== "pitch" || swing || watched) return;
-  const from = t0 + lag;
-  swing = key !== undefined
-    ? key > from ? makeSwing(current!, key - from, 0, cfg.swing.fullSpeed * 0.75, cfg.input.levelPull, cfg) : null
-    : readSwing(path.map((p) => ({ ...p, t: p.t - from })), current!, cfg, lifted);
-  if (!swing) return;
+  if (!batting() || swing) return;
+  const f = key !== undefined ? { at: key, deg: 0, speed: cfg.swing.fullSpeed * 0.75, pull: cfg.input.levelPull } : readSwing(path, cfg, lifted);
+  if (!f) return;
+  if (air) f.at = Math.max(f.at, air + cfg.input.recoverMs); // 배트를 다 거두기 전에 휘두르면 그만큼 늦다
+  const at = f.at - t0 - lag;
+  if (phase !== "pitch" || again(current!, at, cfg)) {
+    if (phase === "pitch" && at >= 0) missed = makeSwing(current!, { ...f, at }, cfg);
+    air = f.at;
+    path = path.slice(-1);
+    return audio.whoosh();
+  }
+  swing = makeSwing(current!, { ...f, at }, cfg);
   [aim.x, aim.y] = [swing.x / 1000, swing.y / 1000];
   if (isDuel) {
     match!.answer(swing);
@@ -741,13 +754,16 @@ function hitBall(lifted = false, key?: number) {
   ui.hint(false);
 }
 document.addEventListener("keydown", (e) => {
-  if (e.code !== "Space" || e.repeat || phase !== "pitch") return;
+  if (e.code !== "Space" || e.repeat || !batting()) return;
   e.preventDefault();
   hitBall(false, performance.now());
 });
 
-/** 배트를 모은 정도를 배트의 자세로 바꾼다 (-2 끝까지 모음, -1 준비, 0 공에 닿음) */
+/** 배트를 모은 정도를 배트의 자세로 바꾼다 (-2 끝까지 모음, -1 준비, 0 공에 닿음). 헛친 배트는 끝까지 돌았다가 돌아온다 */
 function cock(now: number): number {
+  const u = (now - air) / cfg.swing.delayMs;
+  const left = 1 - (now - air) / cfg.input.recoverMs;
+  if (air && left > 0) return left > 0.4 ? Math.min(u, 1.6) : 2.6 * (left / 0.4) - 1;
   const p = path.at(-1);
   if (!pressed || !p || watched) return -1;
   const load = clamp((Math.max(...path.map((q) => q.y)) - p.y) / 0.6, [0, 1]);
@@ -778,9 +794,8 @@ function update(now: number, gap: number) {
   const ms = now - t0;
   scene.watchRunners(real && phase === "flight" && !opened);
   scene.setAim(aim.x, aim.y, !swing && !watched && ["idle", "stand", "windup", "pitch", "aim"].includes(phase) || (phase === "miss" && minor()));
-  const batting = !watched && (phase === "stand" || phase === "windup" || phase === "pitch");
-  const loading = batting && pressed && !swing && path.length > 0;
-  scene.setSwipe(batting && (loading || swing) ? path.filter((p) => p.t > path.at(-1)!.t - 160) : null);
+  const loading = batting() && pressed && !swing && path.length > 0;
+  scene.setSwipe(batting() && (loading || swing) ? path.filter((p) => p.t > path.at(-1)!.t - 160) : null);
   const windupMs = cfg.flow.windupMs + (isDuel ? cfg.flow.duelReadyMs : 0);
   if (!isDuel && phase === "windup") scene.setPitcher(Math.min(ms / windupMs, 0.999));
   if (isDuel) {
@@ -896,14 +911,23 @@ function update(now: number, gap: number) {
         showScore(results.length);
       }
     } else if (ms > plate + cfg.swing.whiffMs + 120) { // 늦은 스윙은 지켜본 공이 아니라 헛스윙이다
-      const r = resolveSwing(pitch, null, cfg);
+      if (missed) {
+        // 일찍 헛치고 다시 휘두르지 않았다
+        swing = missed;
+        swung = true;
+        if (isDuel) {
+          match!.answer(swing);
+          tell();
+        }
+      }
+      const r = result = resolveSwing(pitch, swing, cfg);
       finish(r, "miss", now);
       judge(r, pitch);
       showScore(results.length);
     }
   } else if (phase === "miss") {
     scene.hideBall();
-    scene.setBat(1.6, aim.x, aim.y, 0, swing !== null && !watched);
+    scene.setBat(swing === missed ? -1 : 1.6, aim.x, aim.y, 0, swing !== null && !watched);
     if (watched && swing) scene.swingRival(1.6, aim.y);
     if (ms > (minor() ? cfg.flow.callMs : cfg.flow.whiffMs)) offer(now);
   } else if (phase === "flight" && result?.flight) {

@@ -18,11 +18,18 @@ export function track(path: Touch[], p: Touch): void {
 
 const within = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** 휘두른 손짓. at은 배트가 공 자리를 지나는 때 (ms), deg는 민 방향, pull은 당긴 거리 (m) */
+export interface Flick { at: number; deg: number; speed: number; pull: number }
+
+/** 이 스윙은 너무 일러 헛치지만, 배트를 거두고 다시 휘두를 틈이 남았는가. at은 공이 투수 손을 떠난 때가 0 */
+export const again = (pitch: Pitch, at: number, c: Config) =>
+  at < 0 || (at < pitch.plateSec * 1000 - c.swing.whiffMs && at + c.input.recoverMs <= pitch.plateSec * 1000 + c.swing.whiffMs);
+
 /**
- * 스윙 하나. at은 배트가 공 자리를 지나는 때 (ms, 공이 투수 손을 떠난 때가 0), deg는 민 방향, pull은 당긴 거리 (m).
+ * 손짓을 이 공에 대한 스윙으로 바꾼다. at은 공이 투수 손을 떠난 때가 0이다.
  * 배트는 공 쪽으로 반쯤 따라가므로 타이밍이 결과를 가르고, 존을 벗어난 공일수록 따라가지 못한다
  */
-export function makeSwing(pitch: Pitch, at: number, deg: number, speed: number, pull: number, c: Config): SwingInput {
+export function makeSwing(pitch: Pitch, { at, deg, speed, pull }: Flick, c: Config): SwingInput {
   const [I, S, Z] = [c.input, c.swing, c.zone];
   const { plateX: x, plateY: y } = pitch;
   const late = within((at - pitch.plateSec * 1000) / S.whiffMs, -1, 1);
@@ -42,9 +49,9 @@ export function makeSwing(pitch: Pitch, at: number, deg: number, speed: number, 
 
 /**
  * 아래로 모았다가 위로 휘두르기 시작한 순간을 스윙으로 읽는다. 화면 어디서 휘두르든 같다.
- * path의 t는 공이 투수 손을 떠난 때가 0이다. lifted: 손을 막 뗐다. 짧게 튕긴 것도 친 것으로 본다
+ * lifted: 손을 막 뗐다. 짧게 튕긴 것도 친 것으로 본다
  */
-export function readSwing(path: Touch[], pitch: Pitch, c: Config, lifted = false): SwingInput | null {
+export function readSwing(path: Touch[], c: Config, lifted = false): Flick | null {
   const I = c.input;
   const b = path.at(-1);
   if (!b) return null;
@@ -54,11 +61,9 @@ export function readSwing(path: Touch[], pitch: Pitch, c: Config, lifted = false
   const low = recent.reduce((a, p) => (gain(p) >= gain(a) ? p : a));
   const rise = b.y - low.y;
   if (gain(low) <= 0 || rise < (lifted ? I.commit / 2 : I.commit)) return null;
-  const at = low.t + I.swingMs;
-  if (at < 0) return null;
   // 빠르기는 마지막 30ms에서 잰다. 손가락은 휘두르는 동안 점점 빨라진다
   const from = recent.find((p) => p.t >= Math.max(low.t, b.t - 30) && p !== b) ?? low;
   const speed = Math.hypot(b.x - from.x, b.y - from.y) / Math.max(0.004, (b.t - from.t) / 1000);
   const deg = (Math.atan2(b.x - low.x, rise) * 180) / Math.PI;
-  return makeSwing(pitch, at, deg, speed, Math.max(...path.map((p) => p.y)) - low.y, c);
+  return { at: low.t + I.swingMs, deg, speed, pull: Math.max(...path.map((p) => p.y)) - low.y };
 }

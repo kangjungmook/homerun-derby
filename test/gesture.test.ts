@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { CONFIG as C } from "../src/config";
-import { readSwing, track, type Touch } from "../src/gesture";
+import { again, makeSwing, readSwing, track, type Touch } from "../src/gesture";
 import { resolveSwing } from "../src/sim/contact";
 import { realSwing } from "../src/sim/inning";
 import { rng } from "../src/sim/math";
@@ -18,8 +18,8 @@ function swipe({ p = mid as Pitch, pull = 0.9, ms = 0, speed = 6, deg = 0, x = 0
     const s = t / 1000;
     const d = Math.min(stop, s < 0.04 ? (speed * s * s) / 0.08 : speed * (s - 0.02)); // 40ms 동안 빨라진다
     track(path, { t: start + t, x: x + d * ux, y: y - pull + d * uy });
-    const hit = readSwing(path, p, c) ?? (d >= stop ? readSwing(path, p, c, true) : null);
-    if (hit) return resolveSwing(p, hit, c);
+    const hit = readSwing(path, c) ?? (d >= stop ? readSwing(path, c, true) : null);
+    if (hit) return resolveSwing(p, makeSwing(p, hit, c), c);
     if (d >= stop) return null;
   }
   return null;
@@ -59,6 +59,16 @@ it("때가 크게 어긋나거나 존을 크게 벗어난 공은 헛스윙이다
 it("짧게 튕기고 떼도 친 것으로 본다", () => {
   expect(swipe({ stop: 0.1 })!.flight).not.toBeNull();
   expect(swipe({ stop: 0.04 })).toBeNull();
+});
+
+it("다시 휘두를 틈이 있는 헛스윙만 무른다", () => {
+  const plate = mid.plateSec * 1000;
+  expect(again(mid, -50, C)).toBe(true); // 공이 오기 전
+  expect(again(mid, 100, C)).toBe(true);
+  expect(again(mid, plate - 200, C)).toBe(false); // 다시 휘두르기에는 늦었다
+  expect(again(mid, plate, C)).toBe(false);
+  // 무른 스윙은 그대로 두면 언제나 헛스윙이다
+  for (let at = 0; again(mid, at, C); at += 5) expect(resolveSwing(mid, makeSwing(mid, { at, deg: 0, speed: 6, pull: 0.6 }, C), C).outcome).toBe("whiff");
 });
 
 /** 손이 사람처럼 흔들릴 때의 결과 비율. sd는 타이밍의 흔들림 (ms) */
