@@ -83,7 +83,7 @@ const MODE: Record<Pick, [string, string]> = {
 /** 치는 법: 이름, 설명, 그림 */
 const WAY: Record<Exclude<Way, "">, [string, string, string]> = {
   up: ["위로 휘두르기", "아래로 당겼다가 위로 긋습니다. 힘과 방향까지 조절합니다", ICON.swipe],
-  off: ["손 떼면 스윙", "누르고 있다가 공이 올 때 손을 떼면 칩니다. 타이밍만 맞추면 됩니다", ICON.lift],
+  off: ["손 떼면 스윙", "누르고 있다가 공이 올 때 손을 떼면 칩니다. 치기 쉽지만 힘은 약합니다", ICON.lift],
 };
 
 interface Actions {

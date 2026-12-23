@@ -104,24 +104,31 @@ function lift(pull: number, ms = 0, p = mid as Pitch) {
   return resolveSwing(p, makeSwing(p, letGo(path, p.plateSec * 1000 + ms, C), C), C);
 }
 
-it("손을 떼면 스윙하고, 당기지 않아도 넘기지만 당기면 더 멀리 간다", () => {
+it("손을 떼면 스윙하고, 당길수록 세게 맞는다. 힘껏 휘두른 스윙보다는 약하다", () => {
   const [none, half, whole] = [0, 0.3, 0.9].map((pull) => lift(pull));
-  expect(none.outcome).toBe("homerun");
+  expect(none.outcome).not.toBe("homerun");
   expect(none.exitKmh).toBeLessThan(half.exitKmh);
   expect(half.distance).toBeLessThan(whole.distance);
-  expect(whole.outcome).toBe("homerun");
+  expect(whole.exitKmh).toBeLessThan(swipe()!.exitKmh);
   expect(lift(0.9, 110).outcome).toBe("whiff");
   expect(lift(0.9, -110).outcome).toBe("whiff");
 });
 
-it("손 떼기로도 홈런이 나오지만, 힘껏 휘두르는 쪽이 조금 더 유리하다", () => {
-  const share = (hit: (p: Pitch, ms: number) => { outcome: string } | null) => {
-    const all = Array.from({ length: 12 }, (_, i) => makePitches(i + 1, C)).flat().flatMap((p) => [-20, -10, 0, 10, 20].map((ms) => hit(p, ms)));
-    return all.filter((r) => r?.outcome === "homerun").length / all.length;
+it("사람이 칠 때 손 떼기의 홈런 비율은 위로 휘두르기와 비슷하고, 잘 휘두르는 쪽을 넘지 못한다", () => {
+  const share = (seed: number, sd: number, hit: (p: Pitch, ms: number, gauss: () => number) => { outcome: string } | null) => {
+    const r = rng(seed);
+    const gauss = () => (r() + r() + r() + r() + r() + r() - 3) * 1.414;
+    const all = Array.from({ length: 40 }, (_, i) => makePitches(i + 1, C)).flat().map((p) => hit(p, gauss() * sd, gauss));
+    return all.filter((x) => x?.outcome === "homerun").length / all.length;
   };
-  const [tap, pulled, swung] = [share((p, ms) => lift(0, ms, p)), share((p, ms) => lift(0.9, ms, p)), share((p, ms) => swipe({ p, ms, speed: 6 }))];
-  expect(tap).toBeGreaterThan(0.1);
-  expect(pulled).toBeGreaterThan(tap);
-  expect(swung).toBeGreaterThan(pulled);
-  expect(pulled).toBeGreaterThan(swung * 0.6);
+  // 손 떼기는 때만 맞추면 되므로 덜 어긋난다고 본다
+  const off = share(3, 20, (p, ms) => lift(0.9, ms, p));
+  const tap = share(3, 20, (p, ms) => lift(0, ms, p));
+  const human = share(3, 28, (p, ms, g) => swipe({ p, ms: ms - 8, deg: g() * 12, speed: Math.max(1.2, 4.5 + g() * 1.5), pull: Math.max(0.1, 0.6 + g() * 0.2) }));
+  const expert = share(3, 20, (p, ms) => swipe({ p, ms: ms - 8, speed: 6 }));
+  console.log("홈런 비율", { tap, off, human, expert });
+  expect(tap).toBeLessThan(off);
+  expect(off).toBeGreaterThan(0.04);
+  expect(off).toBeLessThan(human * 1.25);
+  expect(off).toBeLessThan(expert * 0.6);
 });
