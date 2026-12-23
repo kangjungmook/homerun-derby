@@ -84,7 +84,7 @@ const MODE: Record<Pick, [string, string]> = {
 /** 치는 법: 이름, 설명, 움직이는 그림 */
 const WAY: Record<Exclude<Way, "">, { name: string; note: string; steps: [string, string, string]; art: string[] }> = {
   up: { name: "위로 휘두르기", note: "당겼다가 공이 오면 위로 긋습니다", steps: ["아래로 당기고", "공이 오면", "위로 긋기"], art: CUTS.up },
-  aim: { name: "조준하고 떼기", note: "공에 맞추고, 원이 겹칠 때 손을 떼면 칩니다", steps: ["공에 맞추고", "원이 작아지면", "겹칠 때 떼기"], art: CUTS.aim },
+  aim: { name: "조준하고 떼기", note: "배트를 공에 맞추고, 원이 겹칠 때 손을 떼면 칩니다", steps: ["배트를 맞추고", "원이 작아지면", "겹칠 때 떼기"], art: CUTS.aim },
 };
 
 interface Actions {

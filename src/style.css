@@ -154,6 +154,8 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .cut .edge { stroke: var(--ink); stroke-width: 10; }
 .cut .arrow { stroke: oklch(0.88 0.16 92); stroke-width: 5.5; }
 .cut .mine { fill: oklch(0.7 0.19 42 / 0.25); stroke: var(--clay); stroke-width: 4; }
+.cut .club { fill: oklch(0.8 0.09 72); stroke: var(--ink); stroke-width: 1.6; }
+.cut .gold { stroke: oklch(0.88 0.17 92); stroke-width: 4; }
 .cut .was { stroke: var(--clay); stroke-width: 3; stroke-dasharray: 4 6; }
 .cut .ring { stroke: white; stroke-width: 3.5; }
 .cut .in, .cut .hit { stroke: oklch(0.88 0.16 92); stroke-width: 3; }

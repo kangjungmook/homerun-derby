@@ -69,15 +69,25 @@ export function readSwing(path: Touch[], c: Config, lifted = false): Flick | nul
 }
 
 /**
- * 동그라미를 공이 올 자리에 맞추고 손을 떼는 스윙. x와 y는 동그라미의 자리 (m).
- * 정확히 겹치면 알맞게 뜨고, 위아래로 벗어나면 구르거나 높이 뜬다. 손가락의 떨림은 절반만 친다
+ * 배트를 공이 올 자리에 맞추고 손을 떼는 스윙. x와 y는 배트 중심의 자리 (m).
+ * aimLock 안이면 정확히 맞은 것으로 보고, 더 벗어난 만큼 위아래로는 구르거나 높이 뜨고 옆으로는 약해진다
  */
 export function aimSwing(pitch: Pitch, x: number, y: number, at: number, c: Config): SwingInput {
   const [I, S] = [c.input, c.swing];
-  const missX = (pitch.plateX - x) * I.aimMiss;
-  const missY = (pitch.plateY - y) * I.aimMiss + (I.liftMax / S.launchDegPerMiss) * S.whiffHeight;
+  const [dx, dy] = [pitch.plateX - x, pitch.plateY - y];
+  const k = I.aimMiss * Math.max(0, 1 - I.aimLock / Math.max(1e-6, Math.hypot(dx, dy)));
+  const missX = dx * k;
+  const missY = dy * k + (I.liftMax / S.launchDegPerMiss) * S.whiffHeight;
   const mm = (v: number, [lo, hi]: number[]) => Math.round(within(v, lo, hi) * 1000);
   return { t: Math.max(0, Math.round(at * 10)), x: mm(pitch.plateX - missX, I.aimX), y: mm(pitch.plateY - missY, I.aimY), a: 0, s: Math.round(S.fullSpeed * I.aimPower * 1000) };
+}
+
+/** 손을 떼기 직전 가운데 공에 가장 가까웠던 자리. 손가락을 떼면서 화면이 밀린 것은 치지 않는다 */
+export function steady(path: Touch[], pitch: Pitch, up: number, c: Config): Touch {
+  const since = path.findIndex((p) => p.t > up - c.input.aimKeep);
+  const from = (since < 0 ? path.length : since) - 1; // 그 전에 멈춰 있던 자리부터
+  const far = (p: Touch) => Math.hypot(p.x - pitch.plateX, p.y - pitch.plateY);
+  return path.slice(Math.max(0, from)).reduce((a, p) => (far(p) <= far(a) ? p : a));
 }
 
 /** 지금까지의 공만 보고 짐작한 도착점. 휘는 공은 다가올수록 제자리로 꺾인다. bend는 투수 쪽에서 본 [오른쪽, 아래] m */

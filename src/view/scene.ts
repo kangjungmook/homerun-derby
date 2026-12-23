@@ -184,7 +184,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   meter.renderOrder = 6;
   meter.visible = false;
   scene.add(meter);
-  // 치는 동그라미(주황)와 공이 올 자리로 좁혀 오는 원(흰색). 공이 닿는 순간 두 원의 크기가 같다
+  // 조준하는 배트(주황 동그라미 안의 배트)와 공이 올 자리로 좁혀 오는 원(흰색). 손을 뗄 순간 두 원의 크기가 같다
   const loop = (color: THREE.Color, inner: number, outer: number, order: number) => {
     const m = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 56), new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, side: THREE.DoubleSide }));
     m.renderOrder = order;
@@ -193,9 +193,22 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     return m;
   };
   const spot = loop(oklch(0.7, 0.19, 42), 0.088, 0.106, 7);
-  const spotFill = new THREE.Mesh(new THREE.CircleGeometry(0.088, 40), new THREE.MeshBasicMaterial({ color: oklch(0.7, 0.19, 42), transparent: true, opacity: 0.22, depthTest: false }));
-  spotFill.renderOrder = 6;
-  spot.add(spotFill);
+  // 동그라미 가운데가 배트의 가장 잘 맞는 자리다. 치는 순간처럼 손잡이가 왼쪽이다
+  const batShape = new THREE.Shape();
+  batShape.moveTo(0.13, 0.034);
+  batShape.bezierCurveTo(0.165, 0.034, 0.165, -0.034, 0.13, -0.034);
+  batShape.lineTo(-0.06, -0.033);
+  batShape.bezierCurveTo(-0.18, -0.028, -0.24, -0.015, -0.42, -0.013);
+  batShape.lineTo(-0.42, -0.022);
+  batShape.lineTo(-0.445, -0.022);
+  batShape.lineTo(-0.445, 0.022);
+  batShape.lineTo(-0.42, 0.022);
+  batShape.lineTo(-0.42, 0.013);
+  batShape.bezierCurveTo(-0.24, 0.015, -0.18, 0.028, -0.06, 0.033);
+  const spotBat = new THREE.Mesh(new THREE.ShapeGeometry(batShape), new THREE.MeshBasicMaterial({ color: oklch(0.86, 0.08, 72), transparent: true, depthTest: false }));
+  spotBat.renderOrder = 6;
+  spot.add(spotBat);
+  const [CLAY, GOLD, WHITE] = [oklch(0.7, 0.19, 42), oklch(0.88, 0.17, 92), oklch(0.98, 0.01, 90)];
   const goalRing = loop(oklch(0.98, 0.01, 90), 0.094, 0.106, 8);
   const goalDot = new THREE.Mesh(new THREE.CircleGeometry(0.014, 20), goalRing.material);
   goalDot.renderOrder = 8;
@@ -502,21 +515,23 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       if (k !== null) meter.scale.setScalar(k);
       mitt.set(x, h);
     },
-    /** 타자의 동그라미. null이면 숨긴다. held: 누르고 있다 */
-    setSpot(at: [number, number] | null, held = false) {
+    /** 타자가 조준하는 배트. null이면 숨긴다. held: 누르고 있다, on: 공이 올 자리에 맞췄다 */
+    setSpot(at: [number, number] | null, held = false, on = false) {
       spot.visible = at !== null;
       if (!at) return;
       spot.position.set(at[0], at[1], 0);
+      spot.material.color.copy(on ? GOLD : CLAY);
       spot.material.opacity = held ? 1 : 0.6;
-      spotFill.material.opacity = held ? 0.3 : 0.12;
+      spotBat.material.opacity = held ? 0.85 : 0.45;
     },
-    /** 공이 올 자리. k가 1이면 동그라미와 크기가 같다 */
-    setGoal(at: [number, number] | null, k = 1) {
+    /** 공이 올 자리. k가 1이면 동그라미와 크기가 같다. now: 지금 떼면 잘 맞는다 */
+    setGoal(at: [number, number] | null, k = 1, now = false) {
       goalRing.visible = goalDot.visible = at !== null;
       if (!at) return;
       goalRing.position.set(at[0], at[1], 0);
       goalDot.position.set(at[0], at[1], 0);
       goalRing.scale.setScalar(k);
+      goalRing.material.color.copy(now ? GOLD : WHITE);
     },
     /** 투수에게 보여 줄 공의 길. path는 1/240초마다의 위치, end는 홈에 닿는 스텝. null이면 숨긴다 */
     setRoute(path: number[] | null, end = 0) {

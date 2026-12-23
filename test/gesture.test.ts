@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { CONFIG as C } from "../src/config";
-import { again, aimSwing, guess, makeSwing, readSwing, track, type Touch } from "../src/gesture";
+import { again, aimSwing, guess, makeSwing, readSwing, steady, track, type Touch } from "../src/gesture";
 import { resolveSwing } from "../src/sim/contact";
 import { realSwing } from "../src/sim/inning";
 import { rng } from "../src/sim/math";
@@ -99,12 +99,25 @@ it("사람처럼 흔들려도 골고루 나오고, 뜬공으로 쏠리지 않는
 /** 동그라미가 공에서 dx, dy만큼 벗어난 채 ms만큼 어긋나게 손을 뗀다 */
 const aimed = (dx = 0, dy = 0, ms = 0, p = mid as Pitch) => resolveSwing(p, aimSwing(p, p.plateX + dx, p.plateY + dy, p.plateSec * 1000 + ms, C), C);
 
-it("동그라미를 맞추고 떼면 넘어가고, 벗어난 만큼 빗맞는다", () => {
+it("배트를 맞추고 떼면 넘어가고, 벗어난 만큼 빗맞는다", () => {
   expect(aimed().outcome).toBe("homerun");
+  expect(aimed(0, C.input.aimLock * 0.99)).toEqual(aimed()); // 금색이면 정확히 맞춘 것과 같다
   expect(aimed(0, 0.1).launchDeg).toBeLessThan(aimed().launchDeg); // 공 위를 겨누면 구른다
   expect(aimed(0, -0.1).launchDeg).toBeGreaterThan(aimed().launchDeg);
   expect(aimed(0.2).exitKmh).toBeLessThan(aimed().exitKmh);
   for (const r of [aimed(0, 0.3), aimed(0, -0.3), aimed(0.6), aimed(0, 0, 110), aimed(0, 0, -110)]) expect(r.outcome).toBe("whiff");
+});
+
+it("손을 떼면서 밀린 것은 치지 않고, 맞춘 적 없는 조준은 봐주지 않는다", () => {
+  const path: Touch[] = [];
+  const [x, y] = [mid.plateX, mid.plateY];
+  for (const [t, dx] of [[0, 0.4], [200, 0.1], [300, 0]]) track(path, { t, x: x + dx, y });
+  expect(steady(path, mid, 600, C).x).toBe(x); // 멈춰 있다가 뗐다
+  track(path, { t: 590, x: x + 0.12, y });
+  expect(steady(path, mid, 600, C).x).toBe(x); // 떼기 직전에 밀렸다
+  track(path, { t: 700, x: x + 0.12, y });
+  expect(steady(path, mid, 700, C).x).toBe(x + 0.12); // 옮겨 놓고 한참 뒤에 뗐다
+  expect(steady([{ t: 0, x, y: 0.8 }], mid, 500, C).y).toBe(0.8); // 한 번도 움직이지 않았다
 });
 
 it("휘는 공의 도착점은 다가올수록 제자리로 온다", () => {

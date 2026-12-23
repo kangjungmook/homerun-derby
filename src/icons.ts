@@ -22,6 +22,9 @@ const hand = (x: number, y: number, up = false) =>
 const ball = (x: number, y: number, r: number) =>
   `<g transform="translate(${x} ${y}) scale(${r / 10})"><circle class="ball" r="10" /><path class="seam" d="M-6 -7.500q5 7.5 0 15M6 -7.500q-5 7.5 0 15" /></g>`;
 const arrow = (d: string) => `<path class="edge" d="${d}" /><path class="arrow" d="${d}" />`;
+/** 가운데가 (x, y)인 조준 배트. r은 동그라미의 크기 */
+const aimBat = (x: number, y: number, r = 13, cls = "mine") =>
+  `<path class="club" transform="translate(${x} ${y})" d="M18 5.5q6 0 6-5.5t-6-5.500L-6-5.500Q-20-4.500-34-2V-4h-4V4h4V2Q-20 4.500-6 5.500z" /><circle class="${cls}" cx="${x}" cy="${y}" r="${r}" />`;
 export const CUTS = {
   up: [
     cut(arrow("M26 10V50M15 39L26 50L37 39") + hand(56, 38)),
@@ -29,9 +32,9 @@ export const CUTS = {
     cut(arrow("M26 56V14M14 26L26 14L38 26") + `<path class="trail" d="M50 44L74 10l10 10z" />` + ball(80, 14, 9) + hand(54, 40)),
   ],
   aim: [
-    cut(`<circle class="was" cx="22" cy="42" r="13" />` + arrow("M34 36L45 29M36 27L45 29L42 38") + ball(64, 24, 7) + `<circle class="mine" cx="64" cy="24" r="14" />` + hand(64, 48)),
-    cut(ball(42, 34, 7) + `<circle class="mine" cx="42" cy="34" r="13" /><circle class="ring" cx="42" cy="34" r="29" /><path class="in" d="M42 -2V10M38 6L42 10L46 6M6 34H18M14 30L18 34L14 38M78 34H66M70 30L66 34L70 38" />` + hand(76, 56)),
-    cut(`<path class="hit" d="M34 2V9M10 11L15 16M2 34H9M10 57L15 52M58 11L53 16M66 34H59" />` + ball(34, 34, 9) + `<circle class="mine" cx="34" cy="34" r="17" /><circle class="ring" cx="34" cy="34" r="20.5" />` + arrow("M82 40V14M74 22L82 14L90 22") + hand(66, 50, true)),
+    cut(`<circle class="was" cx="26" cy="54" r="11" />` + aimBat(60, 26) + ball(60, 26, 6) + arrow("M34 47L45 39M36 37L45 39L43 48") + hand(66, 52)),
+    cut(aimBat(42, 34, 13, "gold") + ball(42, 34, 6) + `<circle class="ring" cx="42" cy="34" r="29" /><path class="in" d="M42 -2V10M38 6L42 10L46 6M6 34H18M14 30L18 34L14 38M78 34H66M70 30L66 34L70 38" />` + hand(76, 56)),
+    cut(`<path class="hit" d="M34 2V9M10 11L15 16M2 34H9M10 57L15 52M58 11L53 16M66 34H59" />` + aimBat(38, 34, 15, "gold") + ball(38, 34, 8) + `<circle class="ring" cx="38" cy="34" r="19" />` + arrow("M82 40V14M74 22L82 14L90 22") + hand(66, 50, true)),
   ],
 };
 
