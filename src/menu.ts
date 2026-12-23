@@ -13,7 +13,7 @@ import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { gap, timeLeft } from "./rank";
 import { BAT_IDS, PAY, SHOP, bat, buy, coins, inShop, kindOf, owns, skin, type BatId } from "./coins";
-import { load, save, settings } from "./store";
+import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
 
 const LEVEL: Record<Level, string> = { easy: "쉬움", normal: "보통", hard: "어려움" };
@@ -80,6 +80,12 @@ const MODE: Record<Pick, [string, string]> = {
   boss: ["도장깨기", ""],
 };
 
+/** 치는 법: 이름, 설명, 그림 */
+const WAY: Record<Exclude<Way, "">, [string, string, string]> = {
+  up: ["위로 휘두르기", "아래로 당겼다가 위로 긋습니다. 힘과 방향까지 조절합니다", ICON.swipe],
+  off: ["손 떼면 스윙", "누르고 있다가 공이 올 때 손을 떼면 칩니다. 타이밍만 맞추면 됩니다", ICON.lift],
+};
+
 interface Actions {
   solo(level: Level, mode: Mode): void;
   /** 시간이 다 될 때까지 친다 */
@@ -100,7 +106,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "soon" | "club" | "install" | "name" | "settings" | "leave";
+type Screen = "login" | "home" | "bat" | "earn" | "rank" | "soon" | "club" | "install" | "name" | "settings" | "leave" | "way";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -142,6 +148,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
         </div>
         <div class="levels foes" data-id="foes" role="radiogroup" aria-label="투수">
           ${BOSSES.map((b, i) => `<label><input type="radio" name="foe" value="${i}" aria-label="${b.name}" /><span></span></label>`).join("")}
+        </div>
+        <div class="levels ways" data-id="ways" role="radiogroup" aria-label="치는 법">
+          ${Object.entries(WAY).map(([k, [name, , icon]]) => `<label><input type="radio" name="way" value="${k}" /><span>${icon}${name}</span></label>`).join("")}
         </div>
         <p class="note later" data-id="more">새 난이도는 나중에 출시됩니다</p>
         <button class="go" data-id="start"></button>
@@ -216,6 +225,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="row"${installed ? " hidden" : ""}>주소창 없이 앱으로 열기<button type="button" class="link" data-go="install">방법 보기</button></div>
       <div class="google" hidden></div>
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
+    </div></section>
+    <section data-s="way" hidden><div class="sheet">
+      ${head("치는 법을 고르세요", `data-go="home"`)}
+      ${Object.entries(WAY).map(([k, [name, note, icon]]) => `<button type="button" class="way" data-way="${k}">${icon}<span><b>${name}</b><small>${note}</small></span></button>`).join("")}
+      <p class="note later">첫 화면에서 다시 바꿀 수 있습니다</p>
     </div></section>
     <section data-s="install" hidden><div class="sheet">
       ${head("앱으로 설치하기", `data-go="home" data-id="installBack"`)}
@@ -459,7 +473,28 @@ export function createMenu(root: HTMLElement, on: Actions) {
       home();
     });
 
+  const setWay = (w: Way) => {
+    settings.way = w;
+    save("settings", settings);
+    on.changed();
+  };
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=way]")) i.addEventListener("change", () => setWay(i.value as Way));
+  /** 처음 칠 때 한 번만 치는 법을 묻고, 고르면 하려던 경기로 바로 간다 */
+  let then = () => {};
+  const choosing = (go: () => void) => {
+    if (settings.way) return go();
+    then = go;
+    show("way");
+  };
+  for (const b of box.querySelectorAll<HTMLElement>("[data-way]"))
+    b.addEventListener("click", () => {
+      setWay(b.dataset.way as Way);
+      then();
+    });
+
   function home() {
+    $("ways").hidden = mode === "save"; // 던지는 경기에서는 치지 않는다
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=way]")) i.checked = i.value === (settings.way || "up");
     const real = mode === "real";
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode], [name=level]")) i.checked = i.value === mode || i.value === level;
     const now = Math.min(BOSSES.length, load("beaten", 0));
@@ -615,22 +650,23 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("installNow").hidden = true;
   });
   $("nameBack").addEventListener("click", () => show(back));
-  $("try").addEventListener("click", () => void challenge());
+  $("try").addEventListener("click", () => choosing(() => void challenge()));
   $("toDerby").addEventListener("click", () => {
     choose("derby");
     show("rank");
   });
-  $("start").addEventListener("click", () => {
+  const start = () => {
     box.hidden = true;
     if (mode === "boss") on.boss(foe);
     else if (mode === "save") on.save(level);
     else if (mode === "rush") on.rush(level);
     else on.solo(level, mode);
-  });
-  $("duel").addEventListener("click", () => {
+  };
+  $("start").addEventListener("click", () => (mode === "save" ? start() : choosing(start)));
+  $("duel").addEventListener("click", () => choosing(() => {
     box.hidden = true;
     on.duel(mode === "derby" || mode === "rush" ? "derby" : "real");
-  });
+  }));
   box.querySelector("form")!.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = nick.value.trim().normalize("NFC");

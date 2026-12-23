@@ -127,6 +127,14 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .levels span { position: relative; display: grid; place-items: center; min-height: 44px; border-radius: 8px; color: var(--muted); font-weight: 700; }
 .levels input:checked + span, .bats input:checked + span { color: var(--text); }
 .levels input:checked + span::after, .bats input:checked + span::after { content: ""; position: absolute; bottom: 4px; width: 28px; height: 3px; background: var(--clay); }
+/* 치는 법. 첫 화면에서는 두 칸, 처음 물을 때는 큰 버튼 두 개 */
+.ways { grid-template-columns: 1fr 1fr; margin-top: 0; border-top: 1px solid var(--tile); }
+.ways span { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--fs-s); }
+.ways .ic { width: 18px; height: 18px; margin: 0; }
+.way { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 12px; margin-top: 8px; padding: 16px; background: var(--tile); text-align: left; }
+.way .ic { width: 40px; height: 40px; color: var(--clay); }
+.way b { display: block; font: 400 var(--fs-l) / 1.2 var(--head); letter-spacing: -0.03em; }
+.way small { margin-top: 4px; color: var(--muted); }
 /* 도장깨기: 이긴 투수는 체크, 아직 못 만나는 투수는 자물쇠 */
 .foes { grid-template-columns: repeat(5, 1fr); }
 .foes span { font: 700 1.5rem / 1 var(--num); }
@@ -473,6 +481,8 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .menu .sheet { margin-top: 0; }
   .notice { display: none; }
   .menu [data-s="install"] h2 { font-size: 1.75rem; }
+  .menu [data-s="way"] h2 { font-size: 1.5rem; }
+  .way { margin-top: 6px; padding: 10px 12px; }
   .steps li { padding: 6px 0; font-size: var(--fs-s); }
   .hud { position: static; padding: 8px 16px 0; }
   .hud img { width: 32px; height: 32px; }

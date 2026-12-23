@@ -11,7 +11,7 @@ import { bend } from "./throwing";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
 import { ICON } from "./icons";
-import { load, save } from "./store";
+import { load, save, settings } from "./store";
 
 /** 지나간 공이 존의 어디였는지 */
 function where(p: Pitch): string {
@@ -45,7 +45,7 @@ export const perfect = (r: SwingResult) =>
   r.solid && Math.abs(r.timingMs ?? 99) <= 12 && r.launchDeg >= 10 && r.launchDeg <= 40;
 
 function advice(r: SwingResult): string {
-  if (r.timingMs === null) return "아래로 당겼다가 위로 휘두르면 됩니다";
+  if (r.timingMs === null) return settings.way === "off" ? "누르고 있다가 손을 떼면 됩니다" : "아래로 당겼다가 위로 휘두르면 됩니다";
   const t = Math.round(r.timingMs);
   if (r.outcome === "whiff" && Math.abs(t) <= 40 && r.missY !== null) {
     return "스트라이크존을 벗어난 공입니다";
@@ -112,7 +112,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
     <p class="net" data-id="net" role="status"></p>
     <i class="pull" data-id="pull" hidden><b></b></i>
-    <p class="hint" data-id="hint" hidden>아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요</p>
+    <p class="hint" data-id="hint" hidden></p>
     <section class="hitter" data-id="hitter" hidden><h2 data-id="hitName"></h2><p data-id="hitNote"></p></section>
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <figure class="pip" hidden><figcaption></figcaption></figure>
@@ -422,7 +422,10 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       word.querySelector("small")?.remove();
       word.append(Object.assign(document.createElement("small"), { textContent: gain.filter(Boolean).join("  ") }));
     },
-    hint: (on: boolean) => void ($("hint").hidden = !on),
+    hint(on: boolean) {
+      $("hint").innerHTML = settings.way === "off" ? "누른 채 아래로 당기고 <br />공이 올 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
+      $("hint").hidden = !on;
+    },
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
       pips("pips2", total, done);
       $("a").textContent = String(d.score[0]);

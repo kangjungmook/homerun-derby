@@ -206,7 +206,6 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   let view: View = "batter";
   let shake = 0;
   let punch = 0;
-  let near: THREE.Vector3 | null = null; // 슬로모션 때 다가가 볼 지점
   let lift = 0; // 홈런 뒤 불꽃이 보이게 시선을 올리는 높이 (m)
   let pixelRatio = Math.min(devicePixelRatio, 2);
   let time = 0;
@@ -656,7 +655,6 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     follow(on: boolean) {
       following = on;
       if (!on) {
-        near = null;
         lift = 0;
         fielders.reset();
         camera.position.copy(VIEWS[view].pos);
@@ -675,10 +673,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     },
     /** 사기 전에 꽂이에서 살펴본다 */
     peekBat: (id: BatId) => rack.pick(id),
-    /** 슬로모션 동안 맞은 곳으로 다가간다. null이면 놓는다 */
-    closeUp: (p: THREE.Vector3 | null) => void (near = p),
     /** 맞는 순간 공이 눌린 정도 (0~1) */
-    squash: (k: number) => void (ball.scale.z *= 1 - 0.35 * k),
+    squash: (k: number) => void ball.scale.multiply(want.set(1 + 0.3 * k, 1 + 0.3 * k, 1 - 0.35 * k)),
+    /** 보이는 배트가 공에 닿았는가. 상대의 배트는 언제나 제때 닿는다 */
+    batThere: () => !own.visible || batU >= 0,
     lookUp: (m: number) => void (lift = m),
     shake: (amount: number) => void (shake = amount),
     setCheer: (v: number) => void (stadium.crowd.uCheer.value = v),
@@ -712,22 +710,15 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
         camera.fov += (wide - camera.fov) * (1 - Math.exp(-dt * 3));
         camera.updateProjectionMatrix();
       }
-      if (near) {
-        const k = 1 - Math.exp(-dt * 5);
-        camera.position.lerp(want.set(near.x + 0.34, near.y - 0.3, near.z + 1.55), k);
-        look.lerp(ball.position, 1 - Math.exp(-dt * 10));
-        camera.fov += (42 - camera.fov) * k;
-        camera.updateProjectionMatrix();
-      }
       if (view !== "batter" && view !== "pitcher") {
         if (drifting) drift += dt;
         camera.position.x = VIEWS[view].pos.x + (view === "bat" ? 0 : view === "rank" ? Math.sin(drift * 0.16) * 14 : Math.sin(drift * 0.4) * 0.12);
       }
       // 휘두를 때 몸이 공 쪽으로 따라 나간다
-      if (view === "batter" && !following && !near) camera.position.copy(HOME_POS).add(want.copy(STRIDE).multiplyScalar(lean));
+      if (view === "batter" && !following) camera.position.copy(HOME_POS).add(want.copy(STRIDE).multiplyScalar(lean));
       camera.lookAt(look);
       if (punch > 0) {
-        punch = punch < 0.001 ? 0 : punch * Math.exp(-dt * 9);
+        punch = punch < 0.001 ? 0 : punch * Math.exp(-dt * pace * 9);
         camera.zoom = fit * (1 + punch);
         camera.updateProjectionMatrix();
       }

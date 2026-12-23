@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { CONFIG as C } from "../src/config";
-import { again, makeSwing, readSwing, track, type Touch } from "../src/gesture";
+import { again, letGo, makeSwing, readSwing, track, type Touch } from "../src/gesture";
 import { resolveSwing } from "../src/sim/contact";
 import { realSwing } from "../src/sim/inning";
 import { rng } from "../src/sim/math";
-import { throwPitch, type Pitch } from "../src/sim/pitch";
+import { makePitches, throwPitch, type Pitch } from "../src/sim/pitch";
 
 const mid = throwPitch("fastball", 110, 0.05, 0.8, C);
 /** 아무 데서나 pull만큼 당겨 멈췄다가, ms만큼 어긋나게 speed까지 빨라지며 deg 방향으로 휘두른다. 60Hz로 읽는다 */
@@ -94,4 +94,34 @@ it("사람처럼 흔들려도 골고루 나오고, 뜬공으로 쏠리지 않는
   expect(good.homerun).toBeGreaterThan(a.homerun);
   expect(bad.whiff).toBeGreaterThan(a.whiff);
   for (const n of [a, nine]) expect(n.fly).toBeLessThan(n.liner + n.grounder);
+});
+
+/** pull만큼 당기고 있다가 ms만큼 어긋나게 손을 뗀다 */
+function lift(pull: number, ms = 0, p = mid as Pitch) {
+  const path: Touch[] = [];
+  track(path, { t: 0, x: 0, y: 0.8 });
+  if (pull) track(path, { t: 100, x: 0, y: 0.8 - pull });
+  return resolveSwing(p, makeSwing(p, letGo(path, p.plateSec * 1000 + ms, C), C), C);
+}
+
+it("손을 떼면 스윙하고, 당기지 않아도 넘기지만 당기면 더 멀리 간다", () => {
+  const [none, half, whole] = [0, 0.3, 0.9].map((pull) => lift(pull));
+  expect(none.outcome).toBe("homerun");
+  expect(none.exitKmh).toBeLessThan(half.exitKmh);
+  expect(half.distance).toBeLessThan(whole.distance);
+  expect(whole.outcome).toBe("homerun");
+  expect(lift(0.9, 110).outcome).toBe("whiff");
+  expect(lift(0.9, -110).outcome).toBe("whiff");
+});
+
+it("손 떼기로도 홈런이 나오지만, 힘껏 휘두르는 쪽이 조금 더 유리하다", () => {
+  const share = (hit: (p: Pitch, ms: number) => { outcome: string } | null) => {
+    const all = Array.from({ length: 12 }, (_, i) => makePitches(i + 1, C)).flat().flatMap((p) => [-20, -10, 0, 10, 20].map((ms) => hit(p, ms)));
+    return all.filter((r) => r?.outcome === "homerun").length / all.length;
+  };
+  const [tap, pulled, swung] = [share((p, ms) => lift(0, ms, p)), share((p, ms) => lift(0.9, ms, p)), share((p, ms) => swipe({ p, ms, speed: 6 }))];
+  expect(tap).toBeGreaterThan(0.1);
+  expect(pulled).toBeGreaterThan(tap);
+  expect(swung).toBeGreaterThan(pulled);
+  expect(pulled).toBeGreaterThan(swung * 0.6);
 });

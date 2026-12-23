@@ -7,7 +7,7 @@ import * as audio from "./audio";
 import * as api from "./api";
 import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
-import { again, makeSwing, readSwing, track, type Touch } from "./gesture";
+import { again, letGo, makeSwing, readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
@@ -93,6 +93,8 @@ let level: Level = "normal";
 let held: BatKind = "standard"; // 이번 판에 쥔 배트
 let fly = 0; // 타구가 날아간 시간 (ms). 슬로모션 때 천천히 흐른다
 let pace = 1;
+let loose = false; // 멈췄던 공이 튀어 나갔는가
+let told = false; // 얼마나 잘 맞았는지 알렸는가
 let run: string | null = null; // 랭킹전이면 서버가 준 판 번호
 let game = 0; // 늦게 온 서버 응답이 다음 판의 화면을 바꾸지 않게 한다
 let turns: Turn[] = [];
@@ -235,6 +237,7 @@ function applySettings() {
   if (bat() !== held) setLevel(level, bat());
   wield();
   audio.volume(settings.volume);
+  readLag();
   document.documentElement.classList.toggle("calm", settings.calm);
   scene.drift(!calm());
 }
@@ -919,7 +922,7 @@ bindInput(canvas, {
       lockedAt = 0; // 긋지 않고 톡 눌렀으면 다시 고른다
       match!.hold(false);
       tell();
-    } else hitBall(true);
+    } else hitBall(stamp);
   },
 });
 
@@ -933,16 +936,23 @@ function touch(px: number, py: number, stamp: number) {
 }
 
 /** 이 폰에서 화면과 터치가 늦는 만큼 (ms). 치면서 조금씩 맞춰진다 */
-let lag = clamp(Number(load("lag", cfg.input.latencyMs)) || 0, [0, cfg.input.maxLatencyMs]);
+let lag = 0;
+/** 휘두를 때와 손을 뗄 때는 늦는 만큼이 달라 따로 기억한다 */
+const lagKey = () => (settings.way === "off" ? "lagOff" : "lag");
+const readLag = () => void (lag = clamp(Number(load(lagKey(), cfg.input.latencyMs)) || 0, [0, cfg.input.maxLatencyMs]));
 
 /** 지금 배트를 휘두를 수 있는가 */
 const batting = () => !watched && (phase === "stand" || phase === "windup" || phase === "pitch");
 
-/** 손가락을 위로 휘둘렀으면 스윙한다. 공이 오기 전에는 몇 번이든 휘두를 수 있다. key: 스페이스바를 누른 시각 */
-function hitBall(lifted = false, key?: number) {
+/** 손가락을 위로 휘둘렀으면 스윙한다. 공이 오기 전에는 몇 번이든 휘두를 수 있다. lifted: 손을 뗀 시각, key: 스페이스바를 누른 시각 */
+function hitBall(lifted?: number, key?: number) {
   if (!batting() || swing) return;
-  const f = key !== undefined ? { at: key, deg: 0, speed: cfg.swing.fullSpeed * 0.75, pull: cfg.input.levelPull } : readSwing(path, cfg, lifted);
+  const off = settings.way === "off";
+  const f = key !== undefined ? { at: key, deg: 0, speed: cfg.swing.fullSpeed * 0.75, pull: cfg.input.levelPull }
+    : !off ? readSwing(path, cfg, lifted !== undefined)
+    : lifted !== undefined ? letGo(path, lifted, cfg) : null;
   if (!f) return;
+  if (off && key === undefined && phase !== "pitch" && path[0].y - Math.min(...path.map((p) => p.y)) < cfg.input.commit) return; // 공을 던지기 전에 톡 누른 것은 스윙이 아니다
   if (air) f.at = Math.max(f.at, air + cfg.input.recoverMs); // 배트를 다 거두기 전에 휘두르면 그만큼 늦다
   const at = f.at - t0 - lag;
   if (phase !== "pitch" || again(current!, at, cfg)) {
@@ -958,13 +968,13 @@ function hitBall(lifted = false, key?: number) {
     tell();
   }
   result = resolveSwing(current!, swing, cfg);
-  if (Math.abs(result.timingMs!) < 100) save("lag", lag = clamp(lag + result.timingMs! * 0.12, [0, cfg.input.maxLatencyMs]));
+  if (Math.abs(result.timingMs!) < 100) save(lagKey(), lag = clamp(lag + result.timingMs! * 0.12, [0, cfg.input.maxLatencyMs]));
   ui.hint(false);
 }
 document.addEventListener("keydown", (e) => {
   if (e.code !== "Space" || e.repeat || !batting()) return;
   e.preventDefault();
-  hitBall(false, performance.now());
+  hitBall(undefined, performance.now());
 });
 
 /** 배트를 모은 정도를 배트의 자세로 바꾼다 (-2 끝까지 모음, -1 준비, 0 공에 닿음). 헛친 배트는 끝까지 돌았다가 돌아온다 */
@@ -976,7 +986,7 @@ function cock(now: number): number {
   if (!pressed || !p || watched) return -1;
   const load = clamp((Math.max(...path.map((q) => q.y)) - p.y) / 0.6, [0, 1]);
   const low = Math.min(...path.filter((q) => q.t > now - 250).map((q) => q.y), p.y);
-  const pushed = phase === "pitch" ? clamp((p.y - low) / cfg.input.commit, [0, 1]) : 0;
+  const pushed = phase === "pitch" && settings.way !== "off" ? clamp((p.y - low) / cfg.input.commit, [0, 1]) : 0;
   return -(1 + load) * (1 - pushed * 0.5);
 }
 
@@ -1122,7 +1132,8 @@ function update(now: number, gap: number) {
           if (result.solid) audio.crack(best, held === "metal");
           else audio.thud();
           from = at(pitch.path, contact);
-          const stop = calm() ? 0 : Math.max(48, cfg.flow.hitStopMs * (best ? 2 : result.solid ? 1.3 : 0)); // 보이는 배트가 공에 닿을 때까지는 공을 잡아 둔다
+          const stop = calm() ? 48 : Math.max(48, cfg.flow.hitStopMs * (best ? 2.4 : result.solid ? 1.5 : 0)); // 보이는 배트가 공에 닿을 때까지는 공을 잡아 둔다
+          scene.setBall(...from); // 공은 이 프레임에 이미 지나쳐 있다. 맞은 자리로 되돌려 번쩍임과 겹친다
           if (watched) {
             // 중계처럼 홈 쪽 카메라로 바꿔 타구를 쫓는다
             scene.setMeter(0, 0, null);
@@ -1134,12 +1145,10 @@ function update(now: number, gap: number) {
           landMs = landing(result);
           judgeMs = calling();
           fly = now - t0;
-          if (great(result)) {
-            audio.slow(1.3);
-            scene.closeUp(new Vector3(...from));
-          }
+          loose = false;
+          told = watched;
+          if (great(result)) audio.slow(0.35);
           scene.clearTrail();
-          if (!watched) ui.contact(result);
           ui.flight(result, landMs / 1000, pitch);
           buzz(best ? 60 : result.solid ? 35 : 8);
           if (!calm()) {
@@ -1179,21 +1188,31 @@ function update(now: number, gap: number) {
   } else if (phase === "flight" && result?.flight) {
     const r = result;
     const f = r.flight!;
-    pace = fly < 0 ? 1 : slowdown(r, fly);
+    // 맞는 순간에는 배트가 공에 닿자마자 화면 전체를 세운다
+    const stuck = fly < 0;
+    pace = stuck ? 1 : slowdown(r, fly);
     fly += gap * pace;
+    if (stuck && r.solid && !calm() && scene.batThere()) pace = 0.1;
     const ms = fly;
+    if (!loose && ms >= 0) {
+      loose = true;
+      if (r.solid && !calm()) scene.shake(perfect(r) ? 0.03 : 0.018); // 공이 튀어 나가며 한 번 더 흔들린다
+    }
     scene.setPlay(ms);
     if (!mitted && ms >= caught) {
       mitted = true;
       audio.mitt();
     }
-    const wide = great(r) ? 60 : 180; // 이때부터 카메라가 공을 따라간다
-    if (ms > wide) scene.closeUp(null);
+    const wide = 80; // 이때부터 카메라가 공을 따라간다. 더 늦으면 뜬 공이 화면 위로 사라진다
+    if (!told && ms > 180) { // 맞는 순간과 튀어 나가는 공을 글자로 가리지 않는다
+      told = true;
+      ui.contact(r);
+    }
     const p = at(f.path, Math.min(Math.max(ms, 0), r.outcome === "homerun" ? landMs : caught));
     // 실제로 맞은 위치에서 계산상의 출발점으로 짧게 이어 붙인다
     const k = Math.exp(-Math.max(ms, 0) / 60);
     const s = at(f.path, 0);
-    scene.setBall(p[0] + (from[0] - s[0]) * k, p[1] + (from[1] - s[1]) * k, p[2] + (from[2] - s[2]) * k, ms / 25);
+    scene.setBall(p[0] + (from[0] - s[0]) * k, p[1] + (from[1] - s[1]) * k, p[2] + (from[2] - s[2]) * k, Math.max(0, ms) / 25);
     if (ms < 10) scene.squash(1 - Math.max(0, ms) / 10);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260 && !watched);
     if (ms > wide) scene.follow(true);
@@ -1263,14 +1282,12 @@ function calling(): number {
   return Math.min(home.length ? Math.max(...home) + 0.2 : R.firstSec + (p.hit - 1) * R.baseSec, p.toss!.end) * 1000;
 }
 
-/** 슬로모션을 보여 줄 만한 타구인가 */
+/** 관중이 숨을 멈출 만한 타구인가 */
 const great = (r: SwingResult) => !calm() && (r.outcome === "homerun" || barrel(r) || (perfect(r) && r.outcome !== "foul"));
 
-/** 타구 시각 ms에서의 재생 속도. 맞는 순간과, 홈런이면 담장을 넘는 순간에 느려진다 */
+/** 타구 시각 ms에서의 재생 속도. 홈런이면 담장을 넘는 순간에 느려진다 */
 function slowdown(r: SwingResult, ms: number): number {
-  if (!great(r)) return 1;
-  if (ms < 200) return 0.05 + 0.95 * Math.max(0, (ms - 40) / 160) ** 1.5;
-  if (r.outcome !== "homerun") return 1;
+  if (calm() || r.outcome !== "homerun") return 1;
   const k = Math.abs(ms - (landMs - 350)) / 450; // 관중석에 떨어지기 직전
   return k < 1 ? 0.3 + 0.7 * k * k : 1;
 }

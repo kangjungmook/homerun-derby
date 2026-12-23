@@ -67,3 +67,14 @@ export function readSwing(path: Touch[], c: Config, lifted = false): Flick | nul
   const deg = (Math.atan2(b.x - low.x, rise) * 180) / Math.PI;
   return { at: low.t + I.swingMs, deg, speed, pull: Math.max(...path.map((p) => p.y)) - low.y };
 }
+
+/**
+ * 누르고 있다가 손을 떼는 스윙. 떼는 순간 배트가 공에 닿는다. 때만 맞으면 당기지 않아도 넘어가고, 당기면 더 멀리 간다.
+ * 끝까지 당겨도 위로 힘껏 휘두른 스윙보다 조금 약하고 방향은 고르지 못한다
+ */
+export function letGo(path: Touch[], at: number, c: Config): Flick {
+  const I = c.input;
+  const pull = path.length ? Math.max(0, path[0].y - Math.min(...path.map((p) => p.y))) : 0;
+  const k = Math.min(1, pull / I.levelPull);
+  return { at, deg: 0, speed: c.swing.fullSpeed * (0.84 + 0.04 * k), pull: I.levelPull + I.liftMax / I.liftPerM };
+}

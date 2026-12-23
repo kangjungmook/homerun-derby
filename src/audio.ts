@@ -132,17 +132,37 @@ function ring(freq: number, peak: number, decay: number, wait = 0, far = false) 
   o.stop(t + decay + 0.02);
 }
 
-/** 정타: 딱 끊기는 첫소리 뒤로 맑게 "띵~" 울린다. 금속 배트는 더 높고 길다 */
+/** 음이 뚝 떨어지는 묵직한 한 방. 폰 스피커에서도 들리도록 높은 데서 시작한다 */
+function thump(f0: number, f1: number, peak: number, decay: number) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + decay * 0.5);
+  const g = ctx.createGain();
+  g.gain.value = 0;
+  g.gain.setValueAtTime(peak, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+  o.connect(g).connect(sfx);
+  o.start(t);
+  o.stop(t + decay + 0.02);
+}
+
+/** 정타: 나무는 "빡!" 하고 짧게 끊긴다. 금속은 같은 타격 위에 "깡~" 하는 울림이 남는다 */
 export function crack(perfect = false, metal = false) {
-  const f = metal ? 2480 : 2090;
-  const long = (metal ? 0.75 : 0.5) * (perfect ? 1.4 : 1);
-  burst("highpass", 2600, 1800, 0.7, 0.6, 0.001, 0.02, 0, true);
-  ring(620, 0.35, 0.05);
-  ring(f, 0.5, long, 0, true);
-  ring(f * 1.004, 0.22, long); // 살짝 어긋난 두 음이 맥놀이를 만들어 쇠가 우는 느낌을 준다
-  ring(f * 1.63, 0.2, long * 0.6, 0, true);
-  ring(f * 2.41, 0.09, long * 0.35);
-  if (perfect) ring(72, 0.7, 0.2); // 정중앙이면 묵직한 저음까지
+  const p = perfect ? 1.35 : 1;
+  burst("highpass", 2600, 1800, 0.7, 0.9, 0.001, 0.018, 0, true);
+  burst("bandpass", 2700, 1700, 0.8, 1.5 * p, 0.001, 0.04, 0, true);
+  burst("bandpass", 1250, 620, 0.9, 1.3 * p, 0.001, 0.055, 0, true);
+  ring(540, 0.5, 0.07);
+  ring(1010, 0.32, 0.05, 0, true);
+  thump(320, 78, 0.95 * p, perfect ? 0.26 : 0.17);
+  if (!metal) return;
+  const long = perfect ? 0.95 : 0.7;
+  ring(2480, 0.34, long, 0, true);
+  ring(2490, 0.15, long); // 살짝 어긋난 두 음이 맥놀이를 만들어 쇠가 우는 느낌을 준다
+  ring(4040, 0.13, long * 0.6, 0, true);
 }
 
 /** 공이 포수 미트에 꽂히는 소리 */
