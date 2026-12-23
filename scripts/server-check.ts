@@ -15,12 +15,12 @@ const a = await call({ do: "name", name: id });
 ok("이름 만들기", !!a.token);
 const dup = await call({ do: "name", name: id.toUpperCase() });
 ok("중복 거절", dup.s === 400, dup.error);
-ok("이름 바꾸기", (await call({ do: "name", name: id + "b", token: a.token })).token === a.token);
+ok("이름 바꾸기 거절", (await call({ do: "name", name: id + "b", token: a.token })).s !== 200);
 ok("이름 없이 시작 거절", (await call({ do: "start", rules })).s === 400);
 ok("다른 규칙 거절", (await call({ do: "start", rules: 1, token: a.token })).s === 400);
 ok("로그인 없이 시작 거절", (await call({ do: "start", rules, token: a.token })).s === 400);
 // 구글 로그인은 여기서 할 수 없다. 기다리는 동안 SQL로 잇는다: update players set google = 'zz' where name = 위 닉네임
-console.log("기다림", id + "b");
+console.log("기다림", id);
 let run = { s: 400 } as Awaited<ReturnType<typeof call>>;
 for (let i = 0; i < 30 && run.s !== 200; i++) {
   await new Promise((r) => setTimeout(r, 2000));

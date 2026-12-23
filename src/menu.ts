@@ -112,7 +112,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <section data-s="name" hidden><div class="sheet">
       ${head("닉네임", `<button class="link" data-id="nameBack">뒤로</button>`)}
       <form>
-        <label class="note" for="nick">한글, 영문, 숫자 2~8자. 순위표와 전광판에 보입니다</label>
+        <label class="note" for="nick">한글, 영문, 숫자 2~8자. 순위표와 전광판에 보이고, 한 번 정하면 바꿀 수 없습니다</label>
         <input id="nick" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
         <p class="note bad" data-id="nameMsg" role="alert"></p>
         <button class="go">이 닉네임 쓰기</button>
@@ -274,6 +274,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode], [name=level]")) i.checked = i.value === mode || i.value === level;
     $("start").textContent = real ? "실전 야구 시작" : "홈런 더비 시작";
     $("who").textContent = load("name", "") || "정하기";
+    $<HTMLButtonElement>("who").disabled = !!load("name", "");
     // 메뉴는 어느 방식이든 같은 자리에 둔다. 실전 랭킹전이 열리면 이 표시만 뗀다
     $("tag").textContent = real ? "준비 중" : latest?.me ? `${latest.me.rank}위` : "";
     $("rank").classList.toggle("off", real);
@@ -392,7 +393,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const b = box.querySelector<HTMLButtonElement>("form button")!;
     b.disabled = true;
     try {
-      await api.rename(name);
+      // 닉네임은 정했는데 로그인만 실패했으면 로그인부터 잇는다
+      if (!load("token", "")) await api.rename(name);
       if (pending) await api.google(pending);
       nick.blur();
       show(back);
