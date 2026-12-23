@@ -1,13 +1,14 @@
 import { expect, test } from "vitest";
 import { CONFIG as C } from "../src/config";
-import { createMatch, type Match } from "../src/match";
+import { createMatch, type Match, type Mode } from "../src/match";
 import type { PitchInput } from "../src/sim/duel";
+import { playReal, type Real } from "../src/sim/inning";
 
 const MID: PitchInput = { type: "fastball", x: 0, y: 810, e: 0 };
 const wire = (m: Match, bye = false) => JSON.parse(JSON.stringify(m.say(bye)));
-const pair = () => {
-  const a = createMatch({ id: "a", role: 0, name: "하나", bat: "heavy" });
-  const b = createMatch({ id: "b", role: 1, name: "두리", bat: "metal" });
+const pair = (mode: Mode = "derby") => {
+  const a = createMatch({ id: "a", role: 0, name: "하나", bat: "heavy", mode });
+  const b = createMatch({ id: "b", role: 1, name: "두리", bat: "metal", mode });
   b.hear(wire(a));
   a.hear(wire(b));
   b.hear(wire(a));
@@ -96,4 +97,17 @@ test("던진 공을 무르면 양쪽에서 사라지고, 늦게 온 말이 되�
   b.pass(1);
   a.hear(wire(b));
   expect(a.passed(1)).toEqual([true, true]);
+});
+
+test("실전 야구도 두 폰이 같고, 던지는 사람은 이닝이 바뀔 때만 바뀐다. 다른 방식의 방과는 섞이지 않는다", () => {
+  const [a, b] = pair("real");
+  let n = 0;
+  while (a.play([...a.log]).pitcher !== null && n < 300) turn(a, b, n++ % 4 === 0);
+  const s = a.play([...a.log]) as Real;
+  expect(s.winner).not.toBeNull();
+  expect(JSON.stringify(b.play([...b.log]))).toBe(JSON.stringify(s));
+  expect(JSON.stringify(playReal([...a.log], C, a.bats()))).toBe(JSON.stringify(s));
+  expect(s.turns[0].pitcher).toBe(0);
+  a.hear(wire(createMatch({ id: "b", role: 1, name: "두리", bat: "metal" })));
+  expect(a.trouble).toBe("version");
 });

@@ -57,6 +57,19 @@ b, dd, li { font-variant-numeric: tabular-nums; }
 .pips .hit { background: var(--text); }
 .pips .hr { background: var(--amber); }
 .k { font-size: var(--fs-s); color: var(--muted); }
+/* 주자와 볼카운트 */
+.bar .mid:has(.count:not([hidden])) { gap: 2px; padding-block: 6px; }
+.count { display: flex; align-items: center; gap: 8px; }
+.count svg { width: 56px; height: 36px; margin: 0; }
+.count path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.count .on { fill: var(--amber); stroke: var(--amber); }
+.bso { display: grid; gap: 3px; }
+.bso span { display: flex; align-items: center; gap: 4px; }
+.bar .bso b { width: 10px; font: 700 0.875rem / 0.75 var(--num); color: var(--text); }
+.bso i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.bso .b .on { background: oklch(0.78 0.14 150); }
+.bso .s .on { background: var(--amber); }
+.bso .o .on { background: oklch(0.66 0.18 27); }
 
 /* 판정 문구: 빠르게 꽂히고, 읽을 동안 머물다 사라진다 */
 .pop { position: absolute; left: 0; right: 0; top: calc(var(--top) + 15%); text-align: center; }
@@ -195,6 +208,7 @@ button small { display: block; font-size: var(--fs-s); font-weight: 400; line-he
 .link:active { background: none; color: var(--amber); }
 .end .other { width: 100%; margin-top: 8px; font-size: var(--fs-s); }
 .end [data-id="endMsg"] { margin: 0 0 12px; color: var(--text); }
+.bar:has(.count:not([hidden])) ~ .exit { top: calc(var(--top) + 84px); }
 .exit {
   position: absolute; left: max(8px, calc(50% - 220px)); top: calc(var(--top) + 60px); width: auto; min-height: 44px; padding: 0 12px;
   background: var(--panel); color: var(--text); font-size: var(--fs-s); font-weight: 600; pointer-events: auto;
@@ -210,6 +224,12 @@ button small { display: block; font-size: var(--fs-s); font-weight: 400; line-he
 .menu h1 { font-size: clamp(1.75rem, 8vw, 2.5rem); }
 .menu .k { font: 400 var(--fs-s) / 1.4 system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; margin: 8px 0; }
 .menu section > button { margin-top: 8px; min-height: 56px; padding: 8px 16px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; padding: 4px; border-radius: 4px; background: var(--bg); }
+.modes label { position: relative; }
+.modes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.modes span { display: grid; place-items: center; min-height: 44px; border-radius: 4px; color: var(--muted); font-weight: 700; }
+.modes input:checked + span { background: oklch(0.4 0.016 258); color: var(--text); }
+.modes input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
 .levels button { min-height: 64px; padding: 8px 4px; }
 .levels.two { grid-template-columns: 1fr 1fr; margin: 8px 0 0; }

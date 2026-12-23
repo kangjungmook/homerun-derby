@@ -1,5 +1,6 @@
 import * as api from "./api";
 import { BATS, CONFIG, swingWith, type BatKind, type Level } from "./config";
+import type { Mode } from "./match";
 import { nameProblem } from "./name";
 import { bat, load, save, settings } from "./store";
 
@@ -23,10 +24,21 @@ export function keepBest(level: Level, hr: number, best: number): boolean {
   return true;
 }
 
+type Ninth = { streak: number; best: number };
+/** 혼자 하는 실전의 난이도별 연승 */
+export const ninth = (level: Level): Ninth => load<Partial<Record<Level, Ninth>>>("ninth", {})[level] ?? { streak: 0, best: 0 };
+export function keepNinth(level: Level, won: boolean): Ninth {
+  const old = ninth(level);
+  const streak = won ? old.streak + 1 : 0;
+  const now = { streak, best: Math.max(old.best, streak) };
+  save("ninth", { ...load("ninth", {}), [level]: now });
+  return now;
+}
+
 interface Actions {
-  solo(level: Level): void;
+  solo(level: Level, mode: Mode): void;
   ranked(run: string, seed: number): void;
-  duel(): void;
+  duel(mode: Mode): void;
   /** 설정이 바뀔 때마다 */
   changed(): void;
   /** 순위표를 새로 받을 때마다 */
@@ -41,11 +53,16 @@ export function createMenu(root: HTMLElement, on: Actions) {
   box.hidden = true;
   box.innerHTML = `
     <section data-s="home">
-      <header><h1>홈런 더비</h1><button class="link" data-go="name" data-id="who"></button></header>
+      <header><h1 data-id="title">홈런 더비</h1><button class="link" data-go="name" data-id="who"></button></header>
+      <div class="modes" role="radiogroup" aria-label="경기 방식">
+        <label><input type="radio" name="mode" value="derby" /><span>홈런 더비</span></label>
+        <label><input type="radio" name="mode" value="real" /><span>실전 야구</span></label>
+      </div>
+      <p class="note" data-id="modeNote"></p>
       <h2 class="k" id="soloK">혼자 하기</h2>
       <div class="levels" role="group" aria-labelledby="soloK"></div>
-      <button data-go="rank">랭킹전<small data-id="rankNote">이번 주 기록으로 겨루기</small></button>
-      <button class="plain" data-id="duel">친구랑 하기<small>링크로 불러 각자 폰으로 대결</small></button>
+      <button data-go="rank" data-id="rank">랭킹전<small data-id="rankNote">이번 주 기록으로 겨루기</small></button>
+      <button class="plain" data-id="duel">친구랑 하기<small data-id="duelNote"></small></button>
       <div class="levels two">
         <button class="plain" data-go="bat">배트<small data-id="batNow"></small></button>
         <button class="plain" data-go="settings">설정<small>소리, 진동</small></button>
@@ -84,6 +101,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
   const nick = box.querySelector<HTMLInputElement>("#nick")!;
   let latest: api.Board | null = null;
+  let mode: Mode = load<Mode>("mode", "derby") === "real" ? "real" : "derby";
   let back: Screen = "home"; // 닉네임 화면에서 돌아갈 곳
 
   function show(s: Screen) {
@@ -120,7 +138,21 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.querySelector(".bats")!.append(label);
   }
 
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode]")) {
+    i.checked = i.value === mode;
+    i.addEventListener("change", () => {
+      mode = i.value as Mode;
+      save("mode", mode);
+      home();
+    });
+  }
+
   function home() {
+    const real = mode === "real";
+    $("title").textContent = real ? "실전 야구" : "홈런 더비";
+    $("modeNote").textContent = real ? "스트라이크와 아웃, 주자까지. 혼자면 9회말 끝내기 도전" : "10구를 쳐서 누가 더 많이, 더 멀리 넘기나";
+    $("duelNote").textContent = real ? "한 이닝씩 던지고 치는 대결" : "5구씩 던지고 치는 대결";
+    $("rank").hidden = real;
     $("batNow").textContent = BAT[bat()][0];
     $("who").textContent = load("name", "") || "닉네임 정하기";
     const best = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {});
@@ -130,11 +162,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
       b.append(LEVEL[l]);
       const s = document.createElement("small");
       const r = best[l];
-      s.textContent = r ? `${r.hr}개, ${Math.round(r.best)}m` : "기록 없음";
+      const n = ninth(l);
+      s.textContent = real ? (n.streak ? `${n.streak}연승 중` : n.best ? `최고 ${n.best}연승` : "기록 없음") : r ? `${r.hr}개, ${Math.round(r.best)}m` : "기록 없음";
       b.append(s);
       b.addEventListener("click", () => {
         box.hidden = true;
-        on.solo(l);
+        on.solo(l, mode);
       });
       return b;
     }));
@@ -218,7 +251,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   $("try").addEventListener("click", () => void challenge());
   $("duel").addEventListener("click", () => {
     box.hidden = true;
-    on.duel();
+    on.duel(mode);
   });
   box.querySelector("form")!.addEventListener("submit", async (e) => {
     e.preventDefault();

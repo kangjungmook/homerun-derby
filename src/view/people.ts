@@ -500,7 +500,7 @@ export function place(p: Pose, x: number, z: number, deg: number): Pose {
   for (const k of KEYS) if (p[k].length === 3) out[k] = [c * p[k][0] + s * p[k][2]! + x, p[k][1], c * p[k][2]! - s * p[k][0] + z];
   return out as unknown as Pose;
 }
-const mixPose = (a: Pose, b: Pose, k: number) =>
+export const mixPose = (a: Pose, b: Pose, k: number) =>
   k <= 0 ? a : k >= 1 ? b : Object.fromEntries(KEYS.map((n) => [n, a[n].map((v, i) => v + (b[n][i]! - v) * k)])) as unknown as Pose;
 
 /** 무릎을 굽히고 공을 기다리는 수비수 */
@@ -515,7 +515,7 @@ const STAND: Pose = {
   footR: [-0.15, 0.085, 0], footL: [0.15, 0.085, 0.02], kneeR: [-0.17, 0.5, 0.3], kneeL: [0.17, 0.5, 0.3],
 };
 /** 달리기. a는 걸음의 위상 */
-function running(a: number): Pose {
+export function running(a: number): Pose {
   const s = Math.sin(a);
   const up = (v: number) => 0.09 + 0.36 * Math.max(0, v);
   return {
@@ -527,6 +527,8 @@ function running(a: number): Pose {
     kneeR: [-0.1, 0.6, 0.9], kneeL: [0.1, 0.6, 0.9],
   };
 }
+/** 서 있다가 crouch만큼 자세를 낮춘 모습. 주자가 쓴다 */
+export const readyPose = (crouch: number, t: number) => breathe(mixPose(STAND, READY, crouch), t, 1, [1, 0], 0);
 /** 앞쪽 h 높이로 오는 공에 글러브를 댄다 */
 function reaching(h: number): Pose {
   const low = Math.min(1, Math.max(0, (1 - h) / 0.8));

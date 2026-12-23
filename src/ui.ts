@@ -1,6 +1,7 @@
 import { barrel, type Outcome, type SwingResult } from "./sim/contact";
 import { isStrike, type Duel, type Player } from "./sim/duel";
 import type { GameResult } from "./sim/game";
+import type { Real, RealTurn } from "./sim/inning";
 import { throwPitch, type Pitch, type PitchType } from "./sim/pitch";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
@@ -89,6 +90,9 @@ const way = (deg: number) =>
   Math.abs(deg) > 45 ? "파울 지역" : ["왼쪽", "좌중간", "가운데", "우중간", "오른쪽"][Math.min(4, Math.floor((deg + 45) / 18))];
 const cm = (v: number, plus: string, minus: string) => (Math.abs(v) < 0.01 ? "정확" : `${Math.abs(v * 100).toFixed(0)}cm ${v > 0 ? plus : minus}`);
 
+/** 이 공으로 공격이 끝났는가 */
+const duelOver = (t: RealTurn, s: Real) => s.pitcher !== t.pitcher;
+
 /** 낮게 날아가다 땅에 닿기 전에 잡혔는가. 땅볼이라고 부르면 틀린다 */
 const snagged = (r: SwingResult) => r.outcome === "grounder" && r.flight!.landStep === r.flight!.path.length / 3 - 1;
 
@@ -101,7 +105,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     </header>
     <header class="bar" data-id="duel" hidden>
       <p class="team a"><span data-id="aName"></span> <b data-id="a"></b></p>
-      <p class="mid"><span class="k" data-id="turn"></span><span class="pips" data-id="pips2"></span></p>
+      <p class="mid"><span class="k" data-id="turn"></span><span class="pips" data-id="pips2"></span><span class="count" data-id="bso" hidden></span></p>
       <p class="team b"><b data-id="b"></b> <span data-id="bName"></span></p>
     </header>
     <button type="button" class="exit" data-id="exit" hidden>나가기</button>
@@ -257,9 +261,11 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("best").textContent = m(best);
     },
     /** 어떤 판인지에 맞는 점수판만 보인다. null이면 메인 화면이라 모두 숨긴다 */
-    mode(m: "alone" | "duel" | null) {
+    mode(m: "alone" | "duel" | "real" | null) {
       $("solo").hidden = m !== "alone";
-      $("duel").hidden = m !== "duel";
+      $("duel").hidden = m !== "duel" && m !== "real";
+      $("pips2").hidden = m === "real";
+      $("bso").hidden = m !== "real";
       $("exit").hidden = m === null;
       $("hint").hidden = m !== "alone";
       $("end").hidden = $("pass").hidden = $("picker").hidden = true;
@@ -312,6 +318,68 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("a").textContent = String(d.score[0]);
       $("b").textContent = String(d.score[1]);
       $("turn").textContent = turn;
+    },
+    /** 실전의 점수, 이닝, 주자, 볼카운트 */
+    real(s: Real, turn: string) {
+      $("a").textContent = String(s.score[0]);
+      $("b").textContent = String(s.score[1]);
+      $("turn").textContent = turn;
+      const R = CONFIG.real;
+      const dots = (k: string, n: number, of: number) =>
+        `<span class="${k}"><b>${k.toUpperCase()}</b>${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ""}></i>`).join("")}</span>`;
+      const at = [[24, 12], [14, 4], [4, 12]];
+      const on = [1, 2, 3].filter((b) => s.bases[b - 1]);
+      $("bso").innerHTML = `<svg viewBox="0 0 28 18" aria-hidden="true">${at.map(([x, y], i) => `<path${s.bases[i] ? ' class="on"' : ""} transform="translate(${x} ${y}) rotate(45)" d="M-3.6 -3.6H3.6V3.6H-3.6Z" />`).join("")}</svg>
+        <span class="bso" aria-hidden="true">${dots("b", s.balls, R.balls - 1)}${dots("s", s.strikes, R.strikes - 1)}${dots("o", s.outs, R.outs - 1)}</span>`;
+      $("bso").setAttribute("role", "img");
+      $("bso").setAttribute("aria-label", `${s.balls}볼 ${s.strikes}스트라이크 ${s.outs}아웃, ${on.length ? `주자 ${on.join(", ")}루` : "주자 없음"}`);
+    },
+    /** 실전의 판정. verdict가 채운 결과판에 심판의 말을 덮어쓴다 */
+    umpire(t: RealTurn, s: Real, who: "me" | "them") {
+      const r = t.swing;
+      const me = who === "me";
+      // 경기 흐름이 끊기지 않게, 친 공만 숫자 몇 개를 남긴다
+      $("call").hidden = !t.play;
+      $("more").hidden = $("timing").hidden = true;
+      $("arc").setAttribute("hidden", "");
+      const runs = t.points ? `${t.points}점` : "";
+      const line = (...v: string[]) => v.filter(Boolean).join("  ");
+      const outs = duelOver(t, s) ? "이닝 끝" : `${s.outs}아웃`;
+      const say = (word: string, sub: string, good: boolean) => {
+        $("what").textContent = word;
+        pop(word, sub, good ? "gold" : "dim");
+      };
+      if (t.call === "ball" || t.call === "strike" || t.call === "foul") {
+        const word = t.call === "ball" ? "볼" : t.call === "foul" ? "파울" : r.outcome === "whiff" ? "헛스윙" : "스트라이크";
+        pop(word, me && r.outcome === "whiff" ? advice(r) : `${s.balls}볼 ${s.strikes}스트라이크`, t.call === "ball" ? "" : "dim");
+      } else if (t.call === "strikeout") say("삼진", outs, !me);
+      else if (t.call === "walk") say("볼넷", runs ? `밀어내기 ${runs}` : "1루로 걸어 나갑니다", me);
+      else if (t.call === "out") {
+        if (t.play!.fly && t.points) return say("희생플라이", line(runs, outs), me);
+        say(t.play!.fly ? (r.outcome === "fly" ? "뜬공 아웃" : "직선타 아웃") : "땅볼 아웃", line(outs, runs), !me);
+      } else if (t.play!.hit === 4) {
+        $("what").textContent = "홈런";
+        pop(t.points === 4 ? "만루 홈런" : "홈런", line(`${r.distance.toFixed(0)}m`, t.points > 1 ? runs : ""), "gold huge");
+      } else say(["안타", "2루타", "3루타"][t.play!.hit - 1], runs || (t.before.some(Boolean) ? "주자가 나아갑니다" : ""), me);
+    },
+    /** me: 내 자리. solo: 혼자 하는 9회말 */
+    endReal(s: Real, me: Player, solo = false) {
+      $("call").hidden = true;
+      $("pop").replaceChildren();
+      const w = s.winner;
+      const walkOff = w !== null && w !== "draw" && s.turns.at(-1)!.pitcher !== w && s.turns.at(-1)!.points > 0;
+      $("endHr").textContent = w === "draw" ? "무승부" : w === me ? (walkOff ? "끝내기 승리" : "승리") : solo ? "끝내기 실패" : walkOff ? "끝내기 패배" : "패배";
+      $("endBest").textContent = `${names[0]} ${s.score[0]} : ${s.score[1]} ${names[1]}`;
+      $("list").classList.add("two");
+      $("list").replaceChildren(...([0, 1] as Player[]).filter((p) => s.turns.some((t) => t.pitcher !== p)).map((p) => {
+        const own = s.turns.filter((t) => t.pitcher !== p);
+        const n = (f: (t: RealTurn) => boolean) => own.filter(f).length;
+        return Object.assign(document.createElement("li"), {
+          textContent: `${names[p]}: 안타 ${n((t) => t.call === "hit")}, 홈런 ${n((t) => t.play?.hit === 4)}, 볼넷 ${n((t) => t.call === "walk")}, 삼진 ${n((t) => t.call === "strikeout")}`,
+        });
+      }));
+      $("end").hidden = false;
+      $("exit").hidden = true;
     },
     /** 대결 전후의 안내판. title이 없으면 치운다 */
     pass(title: string, note = "", button = "", go = () => {}) {

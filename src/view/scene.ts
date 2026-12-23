@@ -4,6 +4,7 @@ import { oklch } from "./color";
 import { createFielders } from "./fielders";
 import { batterIdle, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
 import { createFx } from "./fx";
+import { createRunners } from "./runners";
 import { buildStadium } from "./stadium";
 
 const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
@@ -83,7 +84,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   const pitcher = createPerson({ glove: true });
   const batter = createPerson({ helmet: true });
   const catcher = createPerson({ glove: true, helmet: true, mask: true });
-  const fielders = createFielders(scene, cfg.park);
+  const fielders = createFielders(scene, pitcher, catcher);
+  const runners = createRunners(scene, batter, cfg);
   for (const who of [pitcher, batter, catcher]) scene.add(who.group);
   const KITS: Kit[] = [
     { shirt: oklch(0.93, 0.006, 90), pants: oklch(0.92, 0.006, 90), under: oklch(0.4, 0.11, 25), cap: oklch(0.4, 0.12, 25), trim: oklch(0.42, 0.13, 25), number: "11" },
@@ -200,13 +202,15 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   const act = (dt: number) => {
     if (following && wind >= 1) wind = Math.min(wind + dt, 3); // 던진 뒤 자세를 고쳐 선다
     const p = pitcherPose(wind, RUBBER.x, RUBBER.z, time);
-    pitcher.pose(p);
+    if (!fielders.busy(7)) pitcher.pose(p);
     if (held) {
       ball.visible = true;
       ball.position.set(...p.handR);
       ball.scale.setScalar(view === "batter" ? seen(ball.position) * 0.8 : 1);
     }
-    const kept = fielders.act(dt, time, ball.position, wind > 0.6 && wind < 1.8 ? 1 : 0.35);
+    const crouch = wind > 0.6 && wind < 1.8 ? 1 : 0.35;
+    const kept = fielders.act(dt, time, ball.position, crouch);
+    const ran = runners.act(time, crouch);
     if (kept) {
       ball.position.copy(kept);
       ball.scale.setScalar(seen(kept) * 0.7);
@@ -215,18 +219,23 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     // 치는 사람의 눈으로 볼 때는 타자와 포수가 보이지 않는다. 카메라가 떠오르면 나타난다
     batter.group.visible = catcher.group.visible = view === "pitcher" || (following && camera.position.y > 2.4);
     if (!batter.group.visible) return;
+    heldBat.visible = !ran; // 달릴 때는 배트를 놓는다
+    if (!fielders.busy(8)) {
+      mittAt.lerp(mitt, 1 - Math.exp(-dt * 12));
+      catcher.pose(catcherIdle(mittAt.x, mittAt.y, time));
+    }
+    if (ran) return;
     const b = following ? batterSwing(1.6, rivalY, time) : rival === null ? batterIdle(time) : batterSwing(rival, rivalY, time);
     batter.pose(b.pose);
     heldBat.position.set(...b.at);
     heldBat.quaternion.setFromUnitVectors(UP, dir.set(...b.dir).normalize());
-    mittAt.lerp(mitt, 1 - Math.exp(-dt * 12));
-    catcher.pose(catcherIdle(mittAt.x, mittAt.y, time));
   };
   const dress = (pitcherKit: 0 | 1) => {
     const field = KITS[pitcherKit];
     pitcher.dress(field);
     fielders.dress(field);
     batter.dress(KITS[1 - pitcherKit]);
+    runners.dress(KITS[1 - pitcherKit]);
     catcher.dress({ ...field, shirt: field.cap, number: "2" });
   };
   dress(0);
@@ -261,6 +270,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       rival = null;
       stadium.showCrowd(v === "batter");
       fielders.show(v === "batter"); // 센터 쪽 카메라에는 잡히지 않는다
+      runners.show(v === "batter");
       dress(pitcherKit);
       view = v;
       resize();
@@ -269,6 +279,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     setAlone(v: "batter" | "menu") {
       stadium.showCrowd(true);
       fielders.show(true);
+      runners.show(true);
       dress(0);
       wind = 0;
       held = meter.visible = route.visible = false;
@@ -345,9 +356,15 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       trailPts.length = 0;
     },
     clearTrail: () => void (trailPts.length = 0),
-    /** 수비수들이 타구를 쫓는다. 잡으면 그 시각(ms), 못 잡으면 Infinity */
+    /** 수비수들이 타구를 쫓는다 */
     play: fielders.play,
-    setPlay: fielders.setTime,
+    /** 루에 선 주자 */
+    setRunners: runners.set,
+    run: runners.run,
+    setPlay(ms: number) {
+      fielders.setTime(ms);
+      runners.setTime(ms);
+    },
     fx,
     ballAt: () => ball.position,
     /** 화면을 순간적으로 당겼다 놓는다 */
@@ -394,10 +411,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       cam.lookAt(-0.22, 0.84, 0);
       cam.updateMatrixWorld();
       const off = [bat, trail, aim, zone, swipe, meter, route, pitcher.group, catcher.group, ...palms.flatMap((p) => [p.m, p.a])];
-      const was = [ball, shadow, batter.group, ...off].map((o) => [o, o.visible] as const);
+      const was = [ball, shadow, batter.group, heldBat, ...off].map((o) => [o, o.visible] as const);
       const keep = { p: ball.position.clone(), s: ball.scale.clone(), r: ball.rotation.x, g: shadow.position.clone() };
       for (const o of off) o.visible = false;
-      ball.visible = shadow.visible = batter.group.visible = true;
+      ball.visible = shadow.visible = batter.group.visible = heldBat.visible = true;
       ball.position.set(x, h, 0.1);
       ball.scale.setScalar(1.15);
       ball.rotation.x = 0.6;

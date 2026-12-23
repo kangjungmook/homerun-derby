@@ -91,6 +91,26 @@ export const CONFIG = {
     points: { homeRun: 3, longHit: 1, takenBall: 1 },
     longHit: 80, // m
   },
+  // 실전 야구: 스트라이크, 볼, 아웃, 주루
+  real: {
+    strikes: 3,
+    balls: 4,
+    outs: 3,
+    maxExtra: 3, // 연장(주자를 2루에 두고 시작)을 이만큼 하면 무승부
+    launchDeg: 12, // 정중앙에 맞으면 뻗는 직선타. 더 아래로 당겨야 뜬다
+    firstSec: 4.15, // s, 친 뒤 1루까지
+    baseSec: 4.15, // 이어서 한 베이스 더
+    leadSec: 3.5, // 루에 있던 주자가 다음 루까지
+    twoOutSec: 0.6, // 2아웃이면 그만큼 일찍 뛴다
+    tagSec: 3.9, // 뜬공이 잡힌 뒤 3루에서 홈까지
+    inTransfer: 0.85, // 내야수가 잡아서 던지기까지
+    outTransfer: 1.15,
+    throwSpeed: 33, // m/s, 약 119km/h
+    // 컴퓨터 투수
+    zoneShare: 0.6, // 스트라이크를 던질 확률
+    behindShare: 0.8, // 3볼이면 존에 넣는다
+    aheadShare: 0.4, // 2스트라이크면 유인구를 던진다
+  },
   input: {
     aimStart: [0, 0.8], // m
     aimX: [-1, 1],
@@ -112,6 +132,7 @@ export const CONFIG = {
     hitStopMs: 70,
     resultMs: 500, // 낙구 후 다음으로 넘어가는 버튼이 나올 때까지
     whiffMs: 450,
+    callMs: 1100, // 실전에서 볼, 스트라이크를 알리고 다음 공으로 넘어갈 때까지
     maxFollowMs: 7000,
   },
 };
