@@ -1,6 +1,7 @@
 // 모든 소리는 Web Audio로 합성한다. 첫 터치 전에는 AudioContext를 만들지 않는다.
 let ctx: BaseAudioContext | null = null;
 let out: AudioNode;
+let sfx: GainNode; // 타격음은 관중보다 앞에 나오게 키운다
 let noise: AudioBuffer;
 let crowdGain: GainNode;
 let crowdTone: BiquadFilterNode;
@@ -15,6 +16,9 @@ export function setup(c: BaseAudioContext) {
   limiter.attack.value = 0.002;
   limiter.connect(c.destination);
   out = limiter;
+  sfx = c.createGain();
+  sfx.gain.value = 3;
+  sfx.connect(limiter);
   noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -74,7 +78,7 @@ function burst(type: BiquadFilterType, f0: number, f1: number, q: number, peak: 
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-  src.connect(f).connect(g).connect(out);
+  src.connect(f).connect(g).connect(sfx);
   src.start(t, Math.random() * 3);
   src.stop(t + attack + decay + 0.02);
 }
@@ -88,7 +92,7 @@ function ring(freq: number, peak: number, decay: number) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(peak, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-  o.connect(g).connect(out);
+  o.connect(g).connect(sfx);
   o.start(t);
   o.stop(t + decay + 0.02);
 }
@@ -124,6 +128,6 @@ export function crowd(level: number) {
   if (!ctx) return;
   const t = ctx.currentTime;
   const tau = level > 0 ? 0.35 : 0.9;
-  crowdGain.gain.setTargetAtTime(MURMUR + level * 0.6, t, tau);
+  crowdGain.gain.setTargetAtTime(MURMUR + level * 0.32, t, tau);
   crowdTone.frequency.setTargetAtTime(900 + level * 2600, t, tau);
 }

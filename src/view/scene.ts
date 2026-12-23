@@ -185,9 +185,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
     },
     shake: (amount: number) => void (shake = amount),
     setCheer: (v: number) => void (stadium.crowd.uCheer.value = v),
-    slower() {
-      if (pixelRatio <= 1) return;
-      pixelRatio = Math.max(1, pixelRatio * 0.8);
+    pixelRatio: () => pixelRatio,
+    setPixelRatio(v: number) {
+      pixelRatio = v;
       resize();
     },
     render(dt: number) {

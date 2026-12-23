@@ -235,6 +235,23 @@ function landing(r: SwingResult): number {
 let last = performance.now();
 let frames = 0;
 let frameSum = 0;
+let tried: { ratio: number; avg: number } | null = null;
+let tuning = true;
+
+/** 느리면 해상도를 한 단계 낮춘다. 효과가 없으면(기기가 30fps로 제한한 경우 등) 되돌리고 멈춘다. */
+function tune(avg: number) {
+  if (!tuning) return;
+  if (tried && avg > tried.avg * 0.93) {
+    scene.setPixelRatio(tried.ratio);
+    tuning = false;
+  } else if (avg > 19 && scene.pixelRatio() > 1) {
+    tried = { ratio: scene.pixelRatio(), avg };
+    scene.setPixelRatio(Math.max(1, tried.ratio * 0.8));
+  } else {
+    tried = null;
+  }
+}
+
 requestAnimationFrame(function frame(now) {
   const gap = now - last;
   last = now;
@@ -242,12 +259,11 @@ requestAnimationFrame(function frame(now) {
   cheer += (cheerTo - cheer) * Math.min(1, gap / 250);
   scene.setCheer(calm.matches ? 0 : cheer);
   scene.render(Math.min(gap, 50) / 1000);
-  // 느린 폰에서는 해상도를 한 단계씩 낮춘다
   if (gap < 200) {
     frameSum += gap;
     if (++frames === 60) {
       debug?.fps((1000 * frames) / frameSum);
-      if (frameSum / frames > 19) scene.slower();
+      tune(frameSum / frames);
       frames = frameSum = 0;
     }
   }
