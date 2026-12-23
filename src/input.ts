@@ -8,11 +8,26 @@ export interface Handlers {
 /** 일부 구형 웹뷰는 timeStamp를 1970년 기준으로 준다. 그때만 현재 시각으로 대신한다. */
 const stampOf = (e: Event) => (Math.abs(e.timeStamp - performance.now()) < 5000 ? e.timeStamp : performance.now());
 
-/** 확대·축소를 막는다. 아이폰은 viewport 설정을 무시해서 몸짓 이벤트도 막아야 한다. 두 번 두드리기는 CSS touch-action이 막는다 */
+/** 확대·축소를 막는다. 아이폰은 viewport 설정을 무시해서 몸짓 이벤트도 막아야 한다. 두 번 두드리기도 touch-action만으로는 다 막히지 않는다 */
 export function blockZoom(): void {
   const stop = (e: Event) => e.preventDefault();
   for (const t of ["gesturestart", "gesturechange"]) document.addEventListener(t, stop, { passive: false });
   document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  let last = 0;
+  let from = [0, 0];
+  document.addEventListener("touchstart", (e) => { from = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    const on = (e.target as Element).closest<HTMLElement>("button, label, summary, input");
+    if (on?.matches("input:not([type=radio]):not([type=checkbox])")) return; // 글자 칸과 막대는 브라우저에 맡긴다
+    const t = e.changedTouches[0];
+    const tap = Math.hypot(t.clientX - from[0], t.clientY - from[1]) < 10;
+    const twice = tap && e.timeStamp - last < 400;
+    if (tap) last = e.timeStamp;
+    if (on ? !twice : !tap && !(e.target as Element).matches("#stage")) return; // 버튼의 첫 터치와 스크롤은 그대로 둔다
+    if (!e.cancelable) return;
+    e.preventDefault();
+    on?.click(); // 막으면 사라지는 클릭을 대신 넣어, 빠르게 두 번 눌러도 다 먹는다
+  }, { passive: false });
   addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 }
 
