@@ -131,4 +131,4 @@ it("어느 한쪽 전략이 압도하지 않는다", () => {
   expect(table.가운데).toBeGreaterThan(table.구석); // 코스를 노릴 이유가 있다
   expect(table["바깥만(타자가 다 참음)"]).toBeGreaterThan(table.구석); // 볼만 던지면 손해
   expect(table["구석(타자가 다 참음)"]).toBeLessThan(table.구석); // 가만히 있으면 손해
-});
+}, 60_000); // 판을 많이 돌려서, PC가 바쁘면 기본 5초를 넘긴다

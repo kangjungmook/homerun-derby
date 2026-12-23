@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 앱 아이콘을 그린다. 개발 서버에서 /scripts/icon.html 을 열면 1024px 그림이 나온다. ?mask 를 붙이면 안드로이드용 -->
+<!-- 앱 아이콘을 그린다. 개발 서버에서 /scripts/icon.html 을 열면 1024px 그림이 나온다. ?mask 는 안드로이드용, ?og 는 링크 미리보기용 -->
 <meta charset="utf-8" /><title>아이콘</title>
 <style>body { margin: 0; background: #888 } canvas { width: 800px; display: block }</style>
 <canvas id="out" width="1024" height="1024"></canvas>
@@ -139,14 +139,52 @@ for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
 }
 const fig = new OffscreenCanvas(S, S);
 fig.getContext("2d").putImageData(img, 0, 0);
-const g = document.getElementById("out").getContext("2d");
-const bg = g.createLinearGradient(0, 0, 0, S);
+const out = document.getElementById("out"), mode = location.search;
+if (mode === "?og") Object.assign(out, { width: 1200, height: 630 }).style.width = "1200px";
+const g = out.getContext("2d"), W = out.width, H = out.height;
+const bg = g.createLinearGradient(0, 0, 0, H);
 bg.addColorStop(0, "#ffd257");
 bg.addColorStop(1, "#f7a21b");
 g.fillStyle = bg;
-g.fillRect(0, 0, S, S);
-g.filter = "drop-shadow(0 26px 34px rgb(150 70 0 / 0.42))";
-const k = location.search === "?mask" ? 0.74 : 1; // 안드로이드가 동그랗게 잘라도 배트가 남는 크기
-g.drawImage(fig, (S * (1 - k)) / 2, (S * (1 - k)) / 2, S * k, S * k);
+g.fillRect(0, 0, W, H);
+const shadow = "drop-shadow(0 26px 34px rgb(150 70 0 / 0.42))";
+if (mode === "?og") {
+  // 링크 미리보기: 캐릭터 뒤로 퍼지는 빛, 아래는 잔디와 파울선
+  g.fillStyle = "rgb(255 236 170 / 0.38)";
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(815, 330);
+    g.lineTo(815 + 1500 * Math.cos(a), 330 + 1500 * Math.sin(a));
+    g.lineTo(815 + 1500 * Math.cos(a + 0.17), 330 + 1500 * Math.sin(a + 0.17));
+    g.fill();
+  }
+  g.fillStyle = "#0f6b4f";
+  g.beginPath();
+  g.ellipse(700, 1010, 1150, 480, 0, 0, 7);
+  g.fill();
+  g.filter = shadow;
+  g.drawImage(fig, 478, -48, 745, 745);
+  g.filter = "none";
+  const font = new FontFace("Title", "url(/node_modules/@fontsource/black-han-sans/files/black-han-sans-korean-400-normal.woff)");
+  document.fonts.add(await font.load());
+  const text = (t, x, y, size, fill, edge, deep) => {
+    g.font = `${size}px Title`;
+    g.lineJoin = "round";
+    g.strokeStyle = g.fillStyle = "#0a3d2e";
+    g.lineWidth = edge;
+    for (let d = deep; d >= 0; d--) g.strokeText(t, x, y + d);
+    g.fillStyle = fill;
+    g.fillText(t, x, y);
+  };
+  g.rotate(-0.06);
+  text("홈런", 44, 270, 250, "#fffaf0", 26, 14);
+  text("더비", 44, 496, 250, "#fffaf0", 26, 14);
+  text("친구랑 한판 붙자!", 52, 590, 58, "#ffd257", 16, 4);
+} else {
+  const k = mode === "?mask" ? 0.74 : 1; // 안드로이드가 동그랗게 잘라도 배트가 남는 크기
+  g.filter = shadow;
+  g.drawImage(fig, (S * (1 - k)) / 2, (S * (1 - k)) / 2, S * k, S * k);
+}
 document.title = "done";
 </script>
