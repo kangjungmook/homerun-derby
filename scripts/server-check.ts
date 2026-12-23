@@ -1,5 +1,5 @@
 // 배포된 랭킹 서버가 이 저장소의 규칙과 같은 결과를 내는지 확인한다: npm run server:check
-// 시험용 닉네임이 남으므로 끝난 뒤 players에서 지운다 (이름이 zz로 시작)
+// 끝나면 시험용 닉네임(zz로 시작)은 탈퇴로 지운다. 중간에 멈췄으면 players에서 직접 지운다
 import { CONFIG as C } from "../src/config";
 import { playGame, rulesOf } from "../src/sim/game";
 import { makePitches } from "../src/sim/pitch";
@@ -39,3 +39,6 @@ const b = await call({ do: "finish", rules, token: a.token, run: run.run, inputs
 ok("서버 재계산이 같다", b.me?.hr === g.homeRuns && same(b.me?.best), [b.me, g.homeRuns, g.best]);
 const again = await call({ do: "finish", rules, token: a.token, run: run.run, inputs: inputs.map(() => null), bat: "light" });
 ok("같은 판은 한 번만", same(again.me?.best), again.week);
+ok("탈퇴", (await call({ do: "leave", token: a.token })).left === true);
+const gone = await call({ do: "board", token: a.token });
+ok("탈퇴하면 닉네임과 기록이 없다", gone.name === null && !gone.top.some((r: { name: string }) => r.name === id));

@@ -51,7 +51,7 @@ interface Actions {
   look(v: Backdrop): void;
 }
 
-type Screen = "login" | "home" | "bat" | "rank" | "soon" | "name" | "settings";
+type Screen = "login" | "home" | "bat" | "rank" | "soon" | "name" | "settings" | "leave";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -127,6 +127,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
       <div class="google" hidden></div>
+      <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
+    </div></section>
+    <section data-s="leave" hidden><div class="sheet">
+      ${head("계정 탈퇴", `<button class="link" data-go="settings">뒤로</button>`)}
+      <p class="soon"><span data-id="leaver"></span> 닉네임과 랭킹전 기록을 모두 지웁니다</p>
+      <p class="note">지우면 되돌릴 수 없습니다. 이 닉네임은 다른 사람이 쓸 수 있게 됩니다. 혼자 하기 기록은 이 폰에 그대로 남습니다</p>
+      <p class="note bad" data-id="leaveMsg" role="alert"></p>
+      <button class="go" data-id="leave">탈퇴하고 모두 지우기</button>
     </div></section>`;
   root.append(box);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -212,6 +220,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
       draw();
       void refresh();
     }
+    if (s === "leave") {
+      $("leaver").textContent = load("name", "");
+      $("leaveMsg").textContent = "";
+    }
     if (s === "name") {
       nick.value = load("name", "");
       $("nameMsg").textContent = "";
@@ -275,6 +287,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("start").textContent = real ? "실전 야구 시작" : "홈런 더비 시작";
     $("who").textContent = load("name", "") || "정하기";
     $<HTMLButtonElement>("who").disabled = !!load("name", "");
+    $("quit").hidden = !load("token", "");
     // 메뉴는 어느 방식이든 같은 자리에 둔다. 실전 랭킹전이 열리면 이 표시만 뗀다
     $("tag").textContent = real ? "준비 중" : latest?.me ? `${latest.me.rank}위` : "";
     $("rank").classList.toggle("off", real);
@@ -368,6 +381,20 @@ export function createMenu(root: HTMLElement, on: Actions) {
   $("guest").addEventListener("click", () => {
     guest = true;
     show("home");
+  });
+  $("leave").addEventListener("click", async () => {
+    const b = $<HTMLButtonElement>("leave");
+    b.disabled = true;
+    try {
+      await api.leave();
+      guest = false;
+      show("home"); // 로그인하지 않았으니 로그인 화면이 나온다
+      void refresh();
+    } catch (e) {
+      $("leaveMsg").textContent = (e as Error).message;
+    } finally {
+      b.disabled = false;
+    }
   });
   $("nameBack").addEventListener("click", () => show(back));
   $("try").addEventListener("click", () => void challenge());

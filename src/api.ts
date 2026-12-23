@@ -45,6 +45,11 @@ export async function google(credential: string) {
   }
   return r.name === null ? null : r;
 }
+/** 계정 탈퇴. 서버의 닉네임과 기록을 지운다 */
+export async function leave() {
+  await call({ do: "leave" });
+  logout();
+}
 export function logout() {
   for (const k of ["token", "name"]) save(k, "");
   save("google", false);

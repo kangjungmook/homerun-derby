@@ -53,12 +53,12 @@ async function handle(q: Record<string, unknown>) {
     const name = String(q.name ?? "").normalize("NFC");
     const problem = nameProblem(name);
     if (problem) throw new Refuse(problem);
-    const row = { name, name_key: nameKey(name) };
+    const [old] = token ? await db(`players?token_hash=eq.${hash}&select=name`, "GET") : [];
+    if (old && old.name !== name) throw new Refuse("닉네임은 한 번 정하면 바꿀 수 없습니다");
+    if (old) return { token, name };
     try {
-      const old = token ? await db(`players?token_hash=eq.${hash}`, "PATCH", row) : [];
-      if (old.length) return { token, name };
       const fresh = crypto.randomUUID();
-      await db("players", "POST", { ...row, token_hash: await sha(fresh) });
+      await db("players", "POST", { name, name_key: nameKey(name), token_hash: await sha(fresh) });
       return { token: fresh, name };
     } catch (e) {
       if ((e as { code?: string }).code === "23505") throw new Refuse("이미 다른 사람이 쓰는 닉네임입니다");
@@ -75,11 +75,17 @@ async function handle(q: Record<string, unknown>) {
     return r ? { ...r, token: fresh } : { name: null };
   }
 
+  // 이미 없는 계정이어도 결과는 같다
+  if (q.do === "leave") {
+    if (token) await db("rpc/derby_leave", "POST", { p_token: hash });
+    return { left: true };
+  }
+
   if (q.rules !== rulesOf(CONFIG)) throw new Refuse("새 버전이 나왔습니다. 화면을 새로고침해 주세요");
   if (q.do === "start") {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     const run = await db("rpc/derby_start", "POST", { p_token: hash, p_seed: seed });
-    if (!run) throw new Refuse("닉네임을 먼저 정해 주세요");
+    if (!run) throw new Refuse("랭킹전은 구글로 로그인해야 할 수 있습니다");
     return { run, seed };
   }
   if (q.do === "finish") {
