@@ -170,7 +170,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   // 조준점과 스트라이크 존
   const hud = new THREE.MeshBasicMaterial({ color: oklch(0.97, 0.01, 90), transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
   const aim = new THREE.Group();
-  aim.add(new THREE.Mesh(new THREE.RingGeometry(0.062, 0.07, 40), hud), new THREE.Mesh(new THREE.CircleGeometry(0.009, 16), hud));
+  aim.add(new THREE.Mesh(new THREE.RingGeometry(0.06, 0.072, 48), hud), new THREE.Mesh(new THREE.CircleGeometry(0.009, 16), hud));
   const Z = cfg.zone;
   const zone = new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints([
@@ -181,6 +181,16 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
   );
   aim.renderOrder = zone.renderOrder = 5;
   scene.add(aim, zone);
+  // 타자에게 보이는 공이 올 자리와, 손을 뗄 순간 조준 원만큼 줄어드는 원
+  const cueMat = new THREE.MeshBasicMaterial({ color: oklch(0.83, 0.13, 82), transparent: true, depthTest: false, side: THREE.DoubleSide });
+  const spot = new THREE.Mesh(new THREE.CircleGeometry(0.036, 32), cueMat);
+  const closing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.08, 56), cueMat);
+  spot.renderOrder = closing.renderOrder = 5;
+  spot.visible = closing.visible = false;
+  scene.add(spot, closing);
+  const AIM_R = 0.066;
+  const hudIdle = hud.color.clone();
+  const hudOn = oklch(0.84, 0.17, 145);
   const meter = new THREE.Mesh(
     new THREE.RingGeometry(0.093, 0.105, 48),
     new THREE.MeshBasicMaterial({ color: oklch(0.83, 0.13, 82), transparent: true, depthTest: false, side: THREE.DoubleSide }),
@@ -320,10 +330,21 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       route.visible = path !== null;
       if (path) routePts = Array.from({ length: Math.min(DOTS, Math.floor(end / 4) + 1) }, (_, i) => path.slice(i * 12, i * 12 + 3)).flat();
     },
+    /** 공이 올 자리. left: 손을 뗄 때까지 남은 ms, null이면 자리만 보인다. at이 null이면 모두 숨긴다 */
+    setCue(at: [number, number] | null, left: number | null = null) {
+      spot.visible = at !== null;
+      closing.visible = at !== null && left !== null;
+      const on = at !== null && Math.hypot(aim.position.x - at[0], aim.position.y - at[1]) < 0.04;
+      hud.color.copy(on ? hudOn : hudIdle); // 겹치면 초록
+      if (!at) return;
+      spot.position.set(at[0], at[1], 0);
+      closing.position.copy(spot.position);
+      if (left !== null) closing.scale.setScalar(Math.max(0.03, AIM_R + left / 2600));
+    },
     setAim(x: number, h: number, visible: boolean) {
       aim.position.set(x, h, 0);
       aim.scale.setScalar(view === "pitcher" ? 1.4 : 1);
-      zone.material.opacity = view === "pitcher" ? 0.8 : 0.35;
+      zone.material.opacity = view === "pitcher" ? 0.8 : 0.6;
       aim.visible = zone.visible = visible;
     },
     setLamp(on: boolean) {
@@ -392,7 +413,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config) {
       cam.position.set(-0.22, 1.2, 4.2);
       cam.lookAt(-0.22, 0.84, 0);
       cam.updateMatrixWorld();
-      const off = [bat, trail, aim, zone, meter, route, pitcher.group, catcher.group, ...palms.flatMap((p) => [p.m, p.a])];
+      const off = [bat, trail, aim, zone, spot, closing, meter, route, pitcher.group, catcher.group, ...palms.flatMap((p) => [p.m, p.a])];
       const was = [ball, shadow, batter.group, ...off].map((o) => [o, o.visible] as const);
       const keep = { p: ball.position.clone(), s: ball.scale.clone(), r: ball.rotation.x, g: shadow.position.clone() };
       for (const o of off) o.visible = false;

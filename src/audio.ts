@@ -8,7 +8,7 @@ let master: GainNode | null = null;
 let loud = 1;
 let crowdGain: GainNode;
 let crowdTone: BiquadFilterNode;
-const MURMUR = 0.035;
+const MURMUR = 0.12;
 
 /** 소리 경로를 만든다. 테스트에서는 OfflineAudioContext를 넣는다. */
 export function setup(c: BaseAudioContext) {
@@ -18,8 +18,13 @@ export function setup(c: BaseAudioContext) {
   limiter.ratio.value = 12;
   limiter.attack.value = 0.002;
   master = c.createGain();
-  master.gain.value = 0.8 * loud; // 리미터가 놓친 첫 순간도 1을 넘지 않게 한다
-  limiter.connect(master).connect(c.destination);
+  master.gain.value = loud;
+  // 리미터가 놓친 첫 순간(최고 약 3.7)을 부드럽게 눌러, 1을 넘어 찌그러지지 않게 한다
+  const into = c.createGain();
+  into.gain.value = 0.25;
+  const soft = c.createWaveShaper();
+  soft.curve = Float32Array.from({ length: 2049 }, (_, i) => 0.95 * Math.tanh((i / 1024 - 1) * 4 * 0.85));
+  limiter.connect(into).connect(soft).connect(master).connect(c.destination);
   out = limiter;
   sfx = c.createGain();
   sfx.gain.value = 3;
@@ -72,7 +77,10 @@ export function setup(c: BaseAudioContext) {
 /** 0 = 무음, 1 = 기본 */
 export function volume(v: number) {
   loud = v;
-  if (master) master.gain.value = 0.8 * v;
+  if (master) master.gain.value = v;
+  // 아이폰은 무음 모드에서 웹 소리를 막는다. 미디어로 알리면 들린다. 소리를 0으로 두면 듣던 음악을 끊지 않는다
+  const session = (navigator as { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = v > 0 ? "playback" : "ambient";
 }
 
 /** 사용자 터치 안에서 부른다 */

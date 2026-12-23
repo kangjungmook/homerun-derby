@@ -585,6 +585,13 @@ bindInput(canvas, {
   },
 });
 
+// 버튼을 누를 때와 소리 크기를 바꿀 때 짧게 소리를 낸다. 첫 화면부터 소리가 켜진다
+for (const type of ["click", "change"]) document.addEventListener(type, (e) => {
+  if (!(e.target as Element).closest(type === "click" ? "button" : "[data-k=volume]")) return;
+  audio.unlock();
+  audio.tick(type === "change");
+});
+
 document.addEventListener("visibilitychange", () => {
   audio.pause(document.hidden);
   // 화면을 벗어났다 오면 던지던 공은 처음부터 다시 던진다
@@ -599,6 +606,12 @@ function update(now: number, gap: number) {
   pace = 1;
   const ms = now - t0;
   scene.setAim(aim.x, aim.y, !swing && !watched && ["idle", "stand", "windup", "pitch", "aim"].includes(phase));
+  // 치는 사람에게 공이 올 곳과 손을 뗄 때를 알린다
+  const cueAt = cfg.flow.cueAt[isDuel ? "duel" : level];
+  const plateMs = (current?.plateSec ?? 0) * 1000;
+  const cued = !watched && !swing && current !== null &&
+    ((phase === "windup" && cueAt < 0) || (phase === "pitch" && ms >= plateMs * cueAt && ms < plateMs));
+  scene.setCue(cued ? [current!.plateX, current!.plateY] : null, phase === "pitch" ? plateMs - cfg.swing.delayMs - ms : null);
   const windupMs = cfg.flow.windupMs + (isDuel ? cfg.flow.duelReadyMs : 0);
   scene.setLamp(phase === "windup" && ms > windupMs - 450);
   if (isDuel) {
