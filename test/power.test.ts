@@ -17,6 +17,16 @@ it("배트마다 적힌 때에만 능력이 걸린다", () => {
   expect([name("flame", [H]), name("flame", [H, H, H, H]), name("flame", [H, X])]).toEqual(["달아오름 1/3", "달아오름 3/3", null]);
   expect([name("blossom", [H, X, H]), name("blossom", [X])]).toEqual(["만개 2/4", null]);
   expect([0, 1, 2, 3, 4, 5, 6].map((n) => !!name("melon", Array(n).fill(X)))).toEqual([false, false, true, false, false, true, false]);
+  expect([0, 1, 2, 3, 4, 5, 6, 7].map((n) => !!name("snow", Array(n).fill(X)))).toEqual([true, true, false, false, false, true, true, false]);
+  expect([name("nacre", [], 0.1), name("nacre", [], -0.1)]).toEqual(["밀어치기", null]);
+});
+
+it("도깨비불은 열에 세 공쯤 붙고, 같은 공이면 어디서 셈해도 같다", () => {
+  const xs = Array.from({ length: 200 }, (_, seed) => makePitches(seed, C).map((p) => p.plateX)).flat();
+  const lit = xs.filter((x) => at("dokkaebi", [], x)).length / xs.length;
+  expect(lit).toBeGreaterThan(0.24);
+  expect(lit).toBeLessThan(0.36);
+  expect(xs.map((x) => at("dokkaebi", [], x))).toEqual(xs.map((x) => at("dokkaebi", [], JSON.parse(JSON.stringify(x)))));
 });
 
 it("능력은 재미를 더할 뿐, 어느 배트도 판을 뒤집지 않는다", () => {

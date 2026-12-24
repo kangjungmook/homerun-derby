@@ -1,7 +1,7 @@
 import { INSTA, NEWS, NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
-import { emblem, tintOf } from "./emblem";
+import { emblem, tintOf, thumb } from "./emblem";
 import { POWERS } from "./power";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
@@ -18,7 +18,7 @@ import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { RANKED } from "./sim/ranked";
 import { climb, gap, pt, TIERS, tierOf, timeLeft } from "./rank";
-import { BAT_IDS, PAY, SHOP, bat, buy, coins, inShop, kindOf, owns, skin, woodSkin, type BatId } from "./coins";
+import { BAT_IDS, FRESH, PAY, SHOP, bat, buy, coins, inShop, kindOf, owns, skin, woodSkin, type BatId } from "./coins";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
 
@@ -179,13 +179,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <section data-s="bat" hidden>
       <div class="hud"><p class="purse"><i class="coin"></i><b class="mycoins"></b></p><button type="button" class="link" data-go="earn">코인 모으기</button></div>
       <div class="sheet">
-      <div class="bats" role="radiogroup" aria-label="배트"></div>
-      <button type="button" class="turn" data-id="prevBat" aria-label="앞의 배트 보기">${ICON.back}</button>
-      <button type="button" class="turn" data-id="nextBat"><span></span>${ICON.back}</button>
-      ${head(`<span data-id="batName"></span>`)}
-      <p class="about" data-id="batNote"></p>
+      <div class="batTop">${head(`<span data-id="batName"></span>`)}<p data-id="batNote"></p></div>
       <div class="power" data-id="batPower"></div>
       <dl class="gauges" data-id="gauges"></dl>
+      <div class="sift" role="group" aria-label="배트 추려 보기">${[["", "전체"], ["far", "멀리 치기"], ["hit", "잘 맞히기"], ["mine", "내 배트"]].map(([k, t], i) => `<button type="button" data-sift="${k}" aria-pressed="${!i}">${t}</button>`).join("")}</div>
+      <div class="bats" role="radiogroup" aria-label="배트"></div>
       <p class="using" data-id="using" role="status">${ICON.check}<span>쓰는 중</span></p>
       <button type="button" class="go" data-id="buy"></button>
     </div></section>
@@ -499,18 +497,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     else look();
     purse();
     if (s === "bat") {
-      const row = box.querySelector<HTMLElement>(".bats")!;
-      const at = BAT_IDS.indexOf(skin());
-      row.querySelectorAll("input")[at].checked = true;
+      sift("");
+      const on = box.querySelector<HTMLInputElement>(`[name=bat][value=${skin()}]`)!;
+      on.checked = true;
       batCard(skin());
-      row.scrollLeft = (at + 0.5) * row.firstElementChild!.clientWidth - row.clientWidth / 2;
-      turned();
-      // 한 번도 넘겨 보지 않았으면 배트를 살짝 밀었다 되돌려, 넘길 수 있다는 것을 보인다
-      if (!row.scrollLeft && !load("turned", false) && !still()) {
-        const nudge = (left: number, ms: number) => setTimeout(() => row.scrollLeft < 80 && row.scrollTo({ left, behavior: "smooth" }), ms);
-        const both = [nudge(64, 500), nudge(0, 1000)];
-        row.addEventListener("pointerdown", () => both.forEach(clearTimeout), { once: true });
-      }
+      on.parentElement!.scrollIntoView({ block: "nearest" });
     }
     if (s !== "login") closePrompt();
     if (s !== "name") pending = "";
@@ -538,22 +529,25 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const s = swingWith(CONFIG.swing, k);
     return { exit: s.restitution * 119 + (1 + s.restitution) * s.batKmh, speed: s.batKmh, ease: s.whiffMs }; // 130km/h 직구를 한가운데 맞혔을 때의 타구 속도
   };
-  /** 고른 배트의 이름과 성능. 막대는 다섯 자루 가운데 어디쯤인지를 보인다 */
+  const GOAL = { far: "멀리 치기", hit: "잘 맞히기", coin: "코인 벌기" };
+  /** 고른 배트의 이름과 성능. 막대는 다섯 종류 가운데 어디쯤인지를 보인다 */
   function batCard(id: BatId) {
     const k = kindOf(id);
     const mine = owns(id);
     $("batName").textContent = batName(id);
-    $("batNote").textContent = inShop(id) ? `${BAT[k][0]}${k === "standard" ? "과" : "와"} 성능이 같다` : BAT[k][1];
+    $("batNote").textContent = GOAL[POWERS[id].goal];
     $("batPower").style.setProperty("--tint", tintOf(id));
-    $("batPower").innerHTML = `${emblem(id)}<div><b>${POWERS[id].name}</b><p>${POWERS[id].about}</p><small>더비와 능력 대결방에서 발동</small></div>`;
+    $("batPower").innerHTML = `${emblem(id)}<div><b>${POWERS[id].name}<small>더비, 능력전, 능력 대결방</small></b><p>${POWERS[id].about}</p></div>`;
     on.peek(id);
     $("using").hidden = !mine;
     $("buy").hidden = mine;
     if (inShop(id) && !mine) {
       const short = SHOP[id].price - coins();
       $<HTMLButtonElement>("buy").disabled = short > 0;
-      $("buy").innerHTML = short > 0 ? `${short.toLocaleString("ko")}코인 더 모으면 살 수 있습니다` : `<i class="coin"></i>${SHOP[id].price.toLocaleString("ko")}코인으로 사기`;
+      $("buy").style.setProperty("--have", `${Math.min(1, coins() / SHOP[id].price) * 100}%`);
+      $("buy").innerHTML = short > 0 ? `<span><i class="coin"></i>${short.toLocaleString("ko")} 부족</span><small>보통 난이도 홈런 ${Math.ceil(short / PAY.homer.normal)}개</small>` : `<i class="coin"></i>${SHOP[id].price.toLocaleString("ko")}코인으로 사기`;
     }
+    tags();
     const all = (Object.keys(BAT) as BatKind[]).map(spec);
     const bar = (name: string, key: keyof ReturnType<typeof spec>, text: string) => {
       const v = all.map((s) => s[key]);
@@ -564,39 +558,39 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("gauges").innerHTML = bar("타구 힘", "exit", `${s.exit.toFixed(0)}km/h`) + bar("스윙 속도", "speed", `${s.speed.toFixed(0)}km/h`)
       + bar("맞히기", "ease", s.ease > 80 ? "쉬움" : s.ease < 70 ? "어려움" : "보통");
   }
+  /** 칸마다 쓰는 중인지, 가졌는지, 지금 살 수 있는지를 적는다 */
+  function tags() {
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=bat]")) {
+      const id = i.value as BatId;
+      const s = i.nextElementSibling!.querySelector("small")!;
+      s.className = id === skin() ? "now" : owns(id) ? "" : inShop(id) && coins() >= SHOP[id].price ? "can" : "far";
+      s.innerHTML = id === skin() ? "쓰는 중" : owns(id) ? "보유" : inShop(id) ? `<i class="coin"></i>${SHOP[id].price.toLocaleString("ko")}` : "";
+    }
+  }
   for (const k of BAT_IDS) {
     const label = document.createElement("label");
     const i = Object.assign(document.createElement("input"), { type: "radio", name: "bat", value: k, checked: k === skin() });
-    i.setAttribute("aria-label", batName(k));
     i.addEventListener("change", () => {
       if (owns(k)) save("bat", k); // 살 수 있는 배트는 눌러도 살펴보기만 한다
       on.changed();
       batCard(k);
+      label.scrollIntoView({ block: "nearest" });
     });
-    const name = Object.assign(document.createElement("span"), { textContent: batName(k).replace(" 배트", "") });
-    if (inShop(k) && !owns(k)) name.append(Object.assign(document.createElement("small"), { innerHTML: `<i class="coin"></i>${SHOP[k].price}` }));
-    label.append(i, name);
+    label.append(i);
+    label.insertAdjacentHTML("beforeend", `<span>${thumb(k)}<b>${batName(k).replace(/ 배트| 방망이/, "")}</b><small></small>${FRESH.includes(k) && !owns(k) ? "<em>NEW</em>" : ""}</span>`);
     box.querySelector(".bats")!.append(label);
   }
-  const still = () => settings.calm || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // 옆에 배트가 더 있다는 것을 알리고, 눌러서도 넘긴다
-  const rack = box.querySelector<HTMLElement>(".bats")!;
-  const turned = () => {
-    const w = rack.firstElementChild!.clientWidth;
-    if (w && rack.scrollLeft > w) save("turned", true);
-    const more = w ? BAT_IDS.length - Math.round((rack.scrollLeft + rack.clientWidth) / w - 0.1) : 0;
-    $("prevBat").hidden = rack.scrollLeft < w / 2;
-    $("nextBat").hidden = more < 1;
-    $("nextBat").firstElementChild!.textContent = `${more}자루 더`;
-  };
-  rack.addEventListener("scroll", turned, { passive: true });
-  const turn = (by: number) => rack.scrollBy({ left: by * rack.firstElementChild!.clientWidth, behavior: still() ? "auto" : "smooth" });
-  $("prevBat").addEventListener("click", () => turn(-4));
-  $("nextBat").addEventListener("click", () => turn(4));
+  /** 고르는 까닭에 맞는 배트만 남긴다 */
+  function sift(want: string) {
+    for (const b of box.querySelectorAll<HTMLElement>("[data-sift]")) b.ariaPressed = String(b.dataset.sift === want);
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=bat]")) i.parentElement!.hidden = !!want && !(want === "mine" ? owns(i.value as BatId) : POWERS[i.value as BatId].goal === want);
+    box.querySelector(".bats")!.scrollTop = 0;
+  }
+  for (const b of box.querySelectorAll<HTMLElement>("[data-sift]")) b.addEventListener("click", () => sift(b.dataset.sift!));
   $("buy").addEventListener("click", () => {
     const i = box.querySelector<HTMLInputElement>("[name=bat]:checked")!;
     if (!inShop(i.value) || !buy(i.value)) return;
-    i.nextElementSibling!.querySelector("small")?.remove();
+    i.nextElementSibling!.querySelector("em")?.remove();
     purse();
     i.dispatchEvent(new Event("change")); // 사면 바로 쥔다
   });

@@ -192,6 +192,9 @@ export function impact(id: BatId) {
   else if (id === "wave") burst("bandpass", 500, 2600, 0.7, 0.55, 0.05, 0.45, 0.02, true);
   else if (id === "flame") burst("lowpass", 1600, 160, 0.7, 0.8, 0.02, 0.5, 0.01, true);
   else if (id === "bolt") for (let i = 0; i < 5; i++) burst("highpass", 5200, 1800, 1, 0.5 - i * 0.07, 0.001, 0.035, 0.01 + i * 0.045, true);
+  else if (id === "snow") { burst("highpass", 6800, 3600, 0.9, 0.42, 0.001, 0.09, 0.01, true); chime([2093, 3136, 2794, 4186], 0.07, 0.045); }
+  else if (id === "nacre") { burst("bandpass", 4200, 2600, 1.4, 0.4, 0.001, 0.05, 0.01, true); chime([587, 880, 1175, 1760, 2349], 0.09, 0.05); }
+  else if (id === "dokkaebi") { thump(120, 36, 1, 0.55); burst("lowpass", 1100, 140, 0.8, 0.75, 0.03, 0.6, 0.01, true); chime([196, 185], 0.12, 0.14); }
   else if (id === "heavy") { thump(150, 42, 1, 0.42); burst("lowpass", 300, 60, 0.7, 0.6, 0.002, 0.35, 0, true); }
 }
 

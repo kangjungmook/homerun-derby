@@ -125,8 +125,8 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 /* 난이도는 상자 없이 글자만. 고른 것 밑에 주황 줄이 선다 */
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
 .levels span { position: relative; display: grid; place-items: center; min-height: 44px; border-radius: 8px; color: var(--muted); font-weight: 700; }
-.levels input:checked + span, .bats input:checked + span { color: var(--text); }
-.levels input:checked + span::after, .bats input:checked + span::after { content: ""; position: absolute; bottom: 4px; width: 28px; height: 3px; background: var(--clay); }
+.levels input:checked + span { color: var(--text); }
+.levels input:checked + span::after { content: ""; position: absolute; bottom: 4px; width: 28px; height: 3px; background: var(--clay); }
 /* 치는 법. 첫 화면에는 지금 고른 것을 그림과 설명으로, 바꿀 때는 큰 버튼 두 개 */
 .how { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-top: 4px; padding: 6px 12px 6px 6px; border-radius: 10px; background: var(--tile); text-align: left; }
 .how i { display: block; height: 48px; }
@@ -199,46 +199,59 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .plan li { padding: 12px 0; border-top: 1px solid var(--tile); }
 .later { margin-top: 8px; text-align: center; }
 
-/* 이름 칸은 뒤에 보이는 배트와 줄이 맞고, 옆으로 밀면 배트도 밀린다. 칸이 배트 위까지 뻗어 있어 배트를 눌러도 골라진다 */
-.bats { --up: 100vh; display: grid; grid-auto-flow: column; grid-auto-columns: calc(100% / 4.6); margin: calc(-1 * var(--up)) calc(-1 * var(--side)) 8px; overflow: auto hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
-.bats label { padding-top: var(--up); }
-.turn { position: absolute; z-index: 2; bottom: calc(100% + 8px); display: flex; align-items: center; gap: 4px; width: auto; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px; background: var(--text); color: var(--ink); font-size: var(--fs-s); font-weight: 700; }
-.turn .ic { width: 20px; height: 20px; margin: 0; }
-[data-id="prevBat"] { left: var(--side); }
-[data-id="nextBat"] { right: var(--side); padding-left: 14px; }
-[data-id="nextBat"] .ic { rotate: 180deg; }
-.bats small { display: flex; align-items: center; gap: 3px; font: 600 0.875rem / 1.2 var(--num); }
+/* 배트: 위에는 고른 배트, 아래에는 모든 배트를 칸으로 펼친다 */
+.menu [data-s="bat"] .sheet { display: flex; flex-direction: column; height: calc(100% - clamp(140px, 20.5vh, 240px)); }
+.menu [data-s="bat"] .sheet::before { height: 40px; }
+.menu [data-s="bat"] .sheet > * { flex: none; }
+.batTop { display: flex; align-items: center; gap: 10px; }
+.menu .batTop header { margin: 0; }
+.batTop p { margin: 0; padding: 4px 10px; border-radius: 999px; background: var(--tile); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; }
+.sift { display: flex; gap: 6px; margin: 4px 0 6px; }
+.sift button { flex: 1; min-height: 44px; padding: 0 4px; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; background: none; color: var(--muted); font: 700 var(--fs-s) / 1 var(--body); white-space: nowrap; cursor: pointer; }
+.sift [aria-pressed="true"] { border-color: var(--clay); color: var(--text); }
+.menu [data-s="bat"] .sheet > .bats { display: grid; flex: 1 1 0; min-height: 96px; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); grid-auto-rows: max-content; gap: 7px; margin: 0 -4px; padding: 4px; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+.bats label { scroll-margin: 4px; }
+.bats label[hidden] { display: none; }
+.bats label > span { position: relative; display: grid; justify-items: center; padding-bottom: 5px; border-radius: 10px; background: linear-gradient(oklch(0.27 0.028 262), oklch(0.23 0.026 262)); overflow: hidden; }
+.bats .thumb { width: 100%; aspect-ratio: 14 / 10; background-repeat: no-repeat; }
+.bats b { font-size: var(--fs-s); line-height: 1.25; }
+.bats small { display: flex; align-items: center; gap: 3px; min-height: 18px; color: var(--muted); font: 700 0.875rem / 1.25 var(--num), var(--body); }
+.bats .now { color: var(--clay); }
+.bats .can { color: oklch(0.88 0.13 88); }
+.bats .far .coin { filter: grayscale(1) brightness(0.8); }
+.bats em { position: absolute; top: 5px; left: 5px; padding: 2px 5px; border-radius: 5px; background: var(--clay); color: var(--ink); font: 800 0.6875rem / 1.1 var(--num); }
+.bats input:checked + span { box-shadow: 0 0 0 2.5px var(--clay); }
 /* 코인 */
 .coin { display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%; background: oklch(0.82 0.14 85); box-shadow: inset 0 0 0 0.12em oklch(0.7 0.13 75), inset 0 0 0 0.24em oklch(0.88 0.11 90); vertical-align: -0.12em; }
 .hud .purse { display: flex; align-items: center; gap: 6px; width: auto; padding: 0 4px; font-size: var(--fs-m); }
 .purse b { font: 700 1.375rem / 1 var(--num); }
 .hud .link { width: auto; filter: none; }
-.using { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 64px; margin-top: 16px; font-weight: 700; }
+.using { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; margin-top: 8px; font-weight: 700; }
 .using > * { margin: 0; flex: none; }
-.bats input:checked + span::after { bottom: 0; }
 .using .ic { width: 22px; height: 22px; color: var(--clay); }
-[data-id="buy"]:disabled { opacity: 1; color: var(--muted); font: 700 var(--fs-m) / 1.3 var(--body); letter-spacing: 0; }
-[data-id="buy"]:disabled::before { background: var(--tile); }
+.menu [data-id="buy"] { min-height: 56px; margin-top: 8px; padding-block: 4px; }
+[data-id="buy"]:disabled { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 12px; opacity: 1; color: var(--text); font: 700 var(--fs-m) / 1.3 var(--body); letter-spacing: 0; }
+[data-id="buy"]:disabled::before { background: linear-gradient(90deg, oklch(0.5 0.1 70) var(--have), var(--tile) 0); }
+[data-id="buy"] small { color: var(--text); font-size: var(--fs-s); }
 [data-id="buy"] .coin { margin-right: 8px; box-shadow: inset 0 0 0 0.12em oklch(0.6 0.12 70), inset 0 0 0 0.24em oklch(0.88 0.11 90); }
 .pay li { display: flex; justify-content: space-between; color: var(--text); }
 .pay b { display: flex; align-items: center; gap: 6px; font: 700 1.25rem / 1 var(--num); }
 .coins { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--fs-s); color: var(--muted); }
 .coins .coin { font-size: 1.375rem; }
 .coins b { color: var(--text); font: 800 1.75rem / 1 var(--num); }
-.bats span { position: relative; display: grid; place-items: center; min-height: 44px; color: var(--muted); border-radius: 12px; font-size: var(--fs-s); font-weight: 700; white-space: nowrap; }
-.about { min-height: 1.4em; }
-.emblem { display: block; background-size: 1200% 100%; background-repeat: no-repeat; }
-.power { display: flex; align-items: stretch; margin: 8px 0; border-radius: 14px; background: linear-gradient(100deg, color-mix(in oklch, var(--tint) 26%, #0b1018), var(--tile) 62%); overflow: hidden; }
-.power .emblem { flex: none; width: 96px; min-height: 96px; background-size: auto 118%; background-position-y: 50%; -webkit-mask: linear-gradient(90deg, #000 72%, transparent); mask: linear-gradient(90deg, #000 72%, transparent); }
-.power div { flex: 1; align-self: center; min-width: 0; padding: 10px 12px 10px 6px; }
+.emblem, .thumb { display: block; background-repeat: no-repeat; }
+.power { display: flex; align-items: center; height: 88px; margin: 6px 0 8px; border-radius: 14px; background: linear-gradient(100deg, #0a1017 60px, color-mix(in oklch, var(--tint) 26%, #0b1018) 110px, var(--tile) 62%); overflow: hidden; }
+.power .emblem { flex: none; width: 88px; height: 88px; align-self: center; -webkit-mask: linear-gradient(90deg, #000 72%, transparent); mask: linear-gradient(90deg, #000 72%, transparent); }
+.power div { flex: 1; min-width: 0; padding: 0 12px 0 6px; }
 .power b { display: block; color: color-mix(in oklch, var(--tint) 72%, white); font: 400 1.375rem / 1.2 var(--head); letter-spacing: -0.03em; }
 .power p { margin: 2px 0 0; font-size: var(--fs-s); font-weight: 600; line-height: 1.4; word-break: keep-all; }
-.power small { color: var(--muted); font-size: 0.75rem; }
-.gauges { display: block; margin-top: 4px; }
-.gauges div { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 12px; min-height: 28px; font-size: var(--fs-s); }
-.gauges dt { color: var(--muted); }
-.gauges dd { margin: 0; font-weight: 700; text-align: right; }
-.gauges i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(var(--clay), var(--clay)) left / calc(var(--v) * 100%) 100% no-repeat var(--line); transition: background-size 0.25s ease-out; }
+.power small { margin-left: 8px; color: var(--muted); font: 500 0.75rem / 1 var(--body); letter-spacing: 0; }
+.gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 2px 0 0; }
+.gauges div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 5px; font-size: 0.8125rem; }
+.gauges dt { color: var(--muted); white-space: nowrap; }
+.gauges dd { margin: 0; font-weight: 700; text-align: right; white-space: nowrap; }
+.gauges dd:has(i) { grid-row: 2; grid-column: 1 / -1; }
+.gauges i { display: block; height: 6px; border-radius: 4px; background: linear-gradient(var(--clay), var(--clay)) left / calc(var(--v) * 100%) 100% no-repeat var(--line); transition: background-size 0.25s ease-out; }
 ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; margin: 16px 0 0; font: 600 var(--fs-m) / 1.4 "Barlow Condensed", var(--body); }
 /* 순위표는 전광판 아래를 다 쓰고, 내 순위와 도전 버튼은 늘 보인다 */
 [data-s="rank"] .sheet { display: flex; flex-direction: column; max-height: 74%; }
@@ -698,7 +711,16 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
 /* 키가 작은 폰: 큰 글자와 여백을 줄여 선수와 공을 덜 가린다 */
 @media (max-height: 700px) and (orientation: portrait) {
   .lead { margin-bottom: 12px; }
-  .go, .using { min-height: 56px; margin-top: 12px; }
+  .go { min-height: 56px; margin-top: 12px; }
+  .using, .menu [data-id="buy"] { min-height: 48px; margin-top: 6px; }
+  .menu [data-s="bat"] .sheet { height: calc(100% - 124px); padding-top: 8px; padding-bottom: 14px; }
+  .menu [data-s="bat"] h2 { font-size: 1.625rem; }
+  .power small { display: none; }
+  .power { height: 76px; }
+  .power .emblem { width: 76px; height: 76px; }
+  .menu [data-s="bat"] .power { margin: 6px 0; }
+  .menu [data-s="bat"] .gauges { display: none; }
+  .sift { margin: 0 0 6px; }
   .hello img { width: 44px; height: 44px; margin-bottom: 4px; border-radius: 12px; }
   .tabs button { min-height: 60px; padding-bottom: 6px; }
   .tabs [aria-current]::before { bottom: 25px; }
@@ -709,7 +731,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   figure canvas { height: 80px; }
   #ui:has(.call.full:not([hidden])) .exit { display: none; }
 }
-@media (max-height: 560px) and (orientation: portrait) { .menu .sheet::before { height: 72px; } .pay li { padding: 8px 0; } .menu [data-s="bat"] .about { min-height: 0; } .using, .menu [data-id="buy"] { min-height: 48px; margin-top: 8px; } .gauges div { min-height: 24px; } .hud .link { padding: 0 12px; } }
+@media (max-height: 560px) and (orientation: portrait) { .menu .sheet::before { height: 72px; } .pay li { padding: 8px 0; } .hud .link { padding: 0 12px; } }
 @media (max-height: 620px) and (orientation: portrait) {
   .podium span:nth-of-type(3) { display: none; }
   .podium .p1 > i { width: 44px; height: 38px; }
@@ -820,26 +842,23 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .tiers .badge { width: 46px; height: 40px; }
   .ranks li { min-height: 44px; }
   .ranks span:nth-of-type(4) { font-size: 1.25rem; }
-  .bats { --up: 0px; margin-top: 0; }
-  .turn { bottom: auto; top: 0; }
-  [data-id="prevBat"] { left: 0; }
-  [data-id="nextBat"] { right: 0; padding: 0 10px; }
-  .turn span { display: none; }
-  .using, .menu [data-id="buy"] { min-height: 44px; margin-top: 0; padding-block: 4px; }
+  .using, .menu [data-id="buy"] { min-height: 44px; margin-top: 4px; padding-block: 2px; }
+  .sift { margin: 0 0 4px; }
   .menu [data-s="bat"] h2, .menu [data-s="earn"] h2 { font-size: 1.5rem; }
   .menu [data-s="bat"] header { margin: 0; }
   .menu [data-s="bat"] .hud { padding-top: 0; }
-  .menu [data-s="bat"] .sheet { padding-block: 0; }
-  .menu [data-s="bat"] .gauges { margin: 0; }
-  .menu [data-s="bat"] .power { margin: 4px 0; }
-  .power .emblem { width: 64px; min-height: 0; }
-  .power div { padding: 4px 10px 6px 6px; }
+  .menu [data-s="bat"] .sheet { height: auto; flex: 1 1 0; min-height: 0; padding-block: 0 8px; }
+  .menu [data-s="bat"] .gauges { display: none; }
+  /* 이름과 능력은 배트가 놓인 왼쪽에 두고, 오른쪽은 고르는 데 다 쓴다 */
+  .menu [data-s="bat"] .sheet { animation: none; }
+  .menu .batTop { position: fixed; top: calc(var(--top) + 12px); left: max(16px, env(safe-area-inset-left, 0px)); }
+  .menu [data-s="bat"] .power { position: fixed; bottom: calc(var(--bottom) + 12px); left: max(16px, env(safe-area-inset-left, 0px)); width: calc(100vw - min(46vw, 400px) - 32px); max-width: 420px; margin: 0; }
+  .power { height: 72px; }
+  .power .emblem { width: 72px; height: 72px; }
+  .power div { padding: 0 10px 0 6px; }
   .power b { font-size: 1.125rem; }
   .power p { margin: 0; font-size: 0.8125rem; line-height: 1.3; }
-  .power small, .menu [data-s="bat"] .about { display: none; }
-  .menu [data-s="bat"] .gauges div { min-height: 22px; }
-  .bats { margin-bottom: 0; }
-  .menu [data-s="bat"] .about { min-height: 0; }
+  .power small { display: none; }
   .pay li { padding: 4px 0; }
   .coins { margin-top: 4px; }
   .vs { margin-bottom: 8px; }

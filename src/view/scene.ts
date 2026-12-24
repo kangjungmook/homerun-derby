@@ -382,15 +382,14 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     if (view === "bat") {
-      // 꽂이가 이름 칸(.bats) 위의 빈 곳을 채우고, 배트마다 제 이름 바로 위에 서게 한다
+      // 진열대가 위 단추와 아래 판 사이의 빈 곳 한가운데에 오게 한다. 눕힌 폰에서는 왼쪽을 다 쓴다
       const side = h <= 520 && w > h;
-      const cell = document.querySelector(".bats span")!.getBoundingClientRect();
-      const tall = (1.17 / (side ? 1 : cell.top / h)); // m, 화면 위아래로 보이는 길이
+      const [hud, sheet] = ["hud", "sheet"].map((n) => document.querySelector(`[data-s=bat] .${n}`)!.getBoundingClientRect());
+      const mid = side ? h * 0.52 : (hud.bottom + sheet.top) / 2 + 6;
+      const tall = (0.9 * h) / (side ? (w - Math.min(w * 0.46, 400)) * 0.86 : Math.min(w * 0.88, 420)); // m, 화면 위아래로 보이는 길이
       const v = VIEWS.bat;
-      const away = (tall * fit) / (2 * Math.tan((v.fov * Math.PI) / 360));
-      camera.position.copy(v.pos.set(0, -58.9 - tall / 2, away));
+      camera.position.copy(v.pos.set(0, -60 - (0.5 - mid / h) * tall, (tall * fit) / (2 * Math.tan((v.fov * Math.PI) / 360))));
       look.copy(v.look.set(0, v.pos.y, 0));
-      rack.space((cell.width * tall) / h, away);
     }
   };
   new ResizeObserver(resize).observe(canvas);
@@ -713,10 +712,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       stadium.tick(time);
       stadium.crowd.uBall.value.copy(following ? ball.position : FAR);
       act(dt);
-      if (view === "bat") {
-        const row = document.querySelector(".bats")!;
-        rack.tick(dt, time, drifting, (row.scrollLeft + row.clientWidth / 2) / row.firstElementChild!.clientWidth - 0.5);
-      }
+      if (view === "bat") rack.tick(dt, time, drifting);
       if (following) {
         // 눈높이를 벗어나면 1인칭 팔과 배트는 치운다. 그 자리에 타자가 서 있다
         if (camera.position.y > 2.4) own.visible = false;

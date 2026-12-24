@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BAT_IDS, kindOf, type BatId } from "../coins";
 import { BATS, type BatKind } from "../config";
 import { oklch } from "./color";
@@ -17,6 +18,10 @@ type Look = {
   mark: Lch;
   /** 금속처럼 비친다 */
   shiny?: boolean;
+  /** 옻칠처럼 매끈하다 */
+  gloss?: boolean;
+  /** 몸통에 박힌 쇠 징 */
+  studs?: boolean;
 };
 const STANDARD = [[0.42, 0.0163], [0.52, 0.0232], [0.62, 0.0298], [0.72, 0.0328], [0.8, 0.0331], [0.836, 0.0318]];
 /** 손에 쥐었을 때와 고르는 화면에서 한눈에 다르게 보이도록 배트마다 색을 달리한다 */
@@ -30,16 +35,19 @@ const KIND: Record<BatKind, Look> = {
 const LOOK: Record<BatId, Look> = {
   ...KIND,
   blossom: { ...KIND.light, body: [0.86, 0.07, 5], grain: [0.78, 0.09, 5], handle: [0.55, 0.13, 5], tape: [0.95, 0.01, 5], mark: [0.48, 0.15, 5] },
+  snow: { ...KIND.light, body: [0.9, 0.028, 225], grain: [0.8, 0.045, 230], handle: [0.33, 0.085, 255], tape: [0.93, 0.008, 90], mark: [0.4, 0.1, 250] },
   melon: { ...KIND.standard, body: [0.62, 0.15, 142], grain: [0.5, 0.12, 145], handle: [0.6, 0.19, 22], tape: [0.24, 0.012, 60], mark: [0.97, 0.01, 90] },
   wave: { ...KIND.standard, body: [0.42, 0.11, 250], grain: [0.35, 0.1, 255], handle: [0.93, 0.02, 230], tape: [0.93, 0.008, 90], mark: [0.97, 0.01, 230] },
   bolt: { ...KIND.torpedo, body: [0.27, 0.05, 275], grain: [0.2, 0.04, 275], handle: [0.86, 0.17, 95], tape: [0.24, 0.012, 60], mark: [0.88, 0.17, 95] },
+  nacre: { ...KIND.standard, body: [0.15, 0.012, 300], grain: [0.19, 0.02, 300], handle: [0.34, 0.12, 25], tape: [0.24, 0.012, 60], mark: [0.86, 0.09, 175], gloss: true },
   flame: { ...KIND.heavy, body: [0.24, 0.02, 30], grain: [0.18, 0.02, 30], handle: [0.5, 0.18, 30], tape: [0.24, 0.012, 60], mark: [0.97, 0.03, 90] },
   galaxy: { ...KIND.light, body: [0.25, 0.09, 295], grain: [0.2, 0.07, 285], handle: [0.6, 0.14, 310], tape: [0.24, 0.012, 60], mark: [0.9, 0.06, 310] },
+  dokkaebi: { ...KIND.heavy, barrel: [[0.42, 0.0178], [0.52, 0.0262], [0.62, 0.0325], [0.72, 0.035], [0.82, 0.0362], [0.856, 0.0345]], cup: false, body: [0.23, 0.018, 250], grain: [0.13, 0.01, 250], handle: [0.62, 0.1, 78], tape: [0.3, 0.1, 25], mark: [0.8, 0.13, 215], studs: true },
   gold: { ...KIND.heavy, body: [0.82, 0.14, 85], grain: [0.7, 0.13, 75], handle: [0.27, 0.03, 40], tape: [0.24, 0.012, 60], mark: [0.32, 0.06, 50], shiny: true },
 };
 const TAPE = [0.032, 0.29]; // m, 테이프를 감은 구간
 
-function shape({ barrel, cup }: Look) {
+function shape({ barrel, cup, studs }: Look) {
   const v = (h: number, r: number) => new THREE.Vector2(r, h);
   const neck = [[0.038, 0.0134], [0.08, 0.0126], [0.16, 0.0125], [0.24, 0.0127], [0.32, 0.0134]];
   const body = new THREE.SplineCurve([...neck, ...barrel].map(([h, r]) => v(h, r))).getPoints(72);
@@ -54,7 +62,25 @@ function shape({ barrel, cup }: Look) {
   const long = h + 0.021;
   const [pos, uv] = [g.getAttribute("position"), g.getAttribute("uv")];
   for (let i = 0; i < pos.count; i++) uv.setY(i, pos.getY(i) / long); // 무늬가 길이대로 고르게 놓이게 한다
-  return { g, long };
+  if (!studs) return { g, long };
+  // 징은 손잡이 위에 칠한 놋쇠색을 가져다 쓴다
+  const at = (y: number) => {
+    const i = barrel.findIndex(([m]) => m >= y);
+    const [[a, p], [b, q]] = [barrel[i - 1], barrel[i]];
+    return p + ((q - p) * (y - a)) / (b - a);
+  };
+  const parts: THREE.BufferGeometry[] = [g];
+  for (let row = 0; row < 7; row++) for (let k = 0; k < 6; k++) {
+    if (row > 1 && row < 6 && k % 3 === 0) continue; // 상표 자리
+    const y = 0.485 + row * 0.056;
+    const s = new THREE.LatheGeometry([[0.0088, -0.003], [0.0084, 0.0014], [0.0058, 0.0058], [0, 0.0088]].map(([x, h]) => v(h, x)), 8);
+    const m = s.getAttribute("uv");
+    for (let i = 0; i < m.count; i++) m.setXY(i, 0.5, 0.35 / long);
+    const a = ((k + (row > 1 && row < 6 ? (row % 2 ? 0.12 : -0.12) : (row % 2) / 2)) / 6) * Math.PI * 2 + Math.PI / 2;
+    s.rotateX(Math.PI / 2).translate(0, y, at(y)).rotateY(a);
+    parts.push(s);
+  }
+  return { g: mergeGeometries(parts), long };
 }
 
 type Pen = { g: CanvasRenderingContext2D; css: (c: Lch, a?: number) => string; y: (m: number) => number; W: number; at: (i: number) => number };
@@ -74,6 +100,112 @@ const DECO: Partial<Record<BatId, (p: Pen) => void>> = {
         g.fill();
       }
       g.restore();
+    }
+  },
+  /** 여섯 갈래 눈 결정 */
+  snow({ g, css, y, W, at }) {
+    g.lineCap = "round";
+    for (let i = 0; i < 26; i++) {
+      const big = i % 3 === 0, r = big ? 36 + at(i) * 12 : 12 + at(i + 2) * 9;
+      const [x, m] = [at(i * 2 + 1) * W, y(0.44 + ((i + 0.5) / 26) * 0.4)];
+      for (const wrap of [-W, 0, W]) {
+        g.save();
+        g.translate(x + wrap, m);
+        g.scale(0.8, 1.15);
+        g.rotate(at(i + 5));
+        g.strokeStyle = big ? css([0.5, 0.13, 247]) : css([0.68, 0.1, 235], 0.8);
+        g.lineWidth = big ? 5 : 2.4;
+        for (let k = 0; k < 6; k++) {
+          g.rotate(Math.PI / 3);
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(0, -r);
+          for (const [d, l] of [[0.42, 0.3], [0.7, 0.24]]) for (const s of [-1, 1]) {
+            g.moveTo(0, -r * d);
+            g.lineTo(s * r * l * 0.87, -r * (d + l * 0.5));
+          }
+          g.stroke();
+        }
+        g.restore();
+      }
+    }
+  },
+  /** 까만 옻칠에 박은 자개: 덩굴과 꽃, 위아래의 거북등 무늬 */
+  nacre({ g, css, y, W, at }) {
+    const pearl = (i: number, a = 1) => css([0.83 + at(i) * 0.12, 0.07 + at(i + 3) * 0.05, 150 + at(i * 7 + 2) * 200], a);
+    for (const m of [0.435, 0.8]) for (let r = 0; r < 3; r++) for (let k = 0; k < 8; k++) {
+      const [cx, cy] = [((k + (r % 2) / 2) * W) / 8, y(m) - r * 23];
+      for (const wrap of [0, W]) {
+        g.fillStyle = pearl(k * 3 + r * 5 + m * 100);
+        g.beginPath();
+        for (let q = 0; q < 6; q++) g.lineTo(cx - wrap + Math.sin((q * Math.PI) / 3) * 13, cy + Math.cos((q * Math.PI) / 3) * 13);
+        g.fill();
+        g.fillStyle = css([0.15, 0.012, 300]);
+        g.beginPath();
+        g.arc(cx - wrap, cy, 4, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    const top = 0.77, from = 0.505;
+    for (const side of [0, 0.5]) {
+      const vine = (t: number) => (side + 0.02 + Math.sin(t * Math.PI * 3.2) * 0.1) * W;
+      g.lineWidth = 3.5;
+      for (let k = 0; k < 60; k++) for (const wrap of [0, W]) {
+        g.strokeStyle = pearl(k);
+        g.beginPath();
+        g.moveTo(vine(k / 60) + wrap, y(from + (top - from) * (k / 60)));
+        g.lineTo(vine((k + 1.2) / 60) + wrap, y(from + (top - from) * ((k + 1.2) / 60)));
+        g.stroke();
+      }
+      for (let k = 0; k < 15; k++) for (const wrap of [-W, 0, W]) { // 잎
+        const t = (k + 0.5) / 15, s = k % 2 ? 1 : -1;
+        g.save();
+        g.translate(vine(t) + wrap, y(from + (top - from) * t));
+        g.rotate(s * 1.05);
+        g.fillStyle = pearl(k * 5 + side * 30);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(-9, -17, 0, -35);
+        g.quadraticCurveTo(9, -17, 0, 0);
+        g.fill();
+        g.restore();
+      }
+      for (const t of [0.14, 0.5, 0.86]) for (const wrap of [-W, 0, W]) { // 꽃
+        g.save();
+        g.translate(vine(t) + wrap, y(from + (top - from) * t));
+        g.scale(0.85, 1.15);
+        for (let q = 0; q < 8; q++) {
+          g.rotate(Math.PI / 4);
+          g.fillStyle = pearl(q * 3 + t * 40);
+          g.beginPath();
+          g.ellipse(0, -15, 6.5, 13, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = css([0.8, 0.13, 85]);
+        g.beginPath();
+        g.arc(0, 0, 6, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    }
+  },
+  /** 까맣게 그을린 나무가 갈라진 틈으로 파란 불이 비친다 */
+  dokkaebi({ g, css, y, W, at }) {
+    g.lineJoin = "round";
+    for (const [c, w, a] of [[[0.45, 0.15, 255], 15, 0.32], [[0.68, 0.16, 235], 6, 0.75], [[0.95, 0.05, 205], 2, 1]] as [Lch, number, number][]) {
+      g.strokeStyle = css(c, a);
+      for (let i = 0; i < 30; i++) for (const wrap of [-W, 0, W]) {
+        // 불꽃 혀처럼 휘어 오르다가 끝이 가늘어진다
+        const x0 = at(i * 3 + 1) * W + wrap, m0 = 0.41 + at(i) * 0.34, long = 0.07 + at(i + 9) * 0.1, bend = (at(i + 4) - 0.5) * 60;
+        for (let k = 0; k < 10; k++) {
+          const p = (t: number): [number, number] => [x0 + Math.sin(t * 5 + i) * 9 + bend * t * t, y(m0 + long * t)];
+          g.beginPath();
+          g.moveTo(...p(k / 10));
+          g.lineTo(...p((k + 1.1) / 10));
+          g.lineWidth = w * 1.3 * Math.sin(Math.PI * (0.12 + 0.88 * ((k + 0.5) / 10)) ** 0.8);
+          g.stroke();
+        }
+      }
     }
   },
   melon({ g, css, y, W }) {
@@ -273,12 +405,12 @@ export function createBats(renderer: THREE.WebGLRenderer) {
     let b = made.get(id);
     if (!b) {
       const { g, long } = shape(LOOK[id]);
-      const metal = LOOK[id].shiny;
+      const { shiny: metal, gloss } = LOOK[id];
       made.set(id, b = {
         geometry: g,
         material: new THREE.MeshPhysicalMaterial({
-          map: paint(id, long), envMap: glow, envMapIntensity: metal ? 1.1 : 0.7,
-          metalness: metal ? 0.85 : 0, roughness: metal ? 0.3 : 0.5, clearcoat: metal ? 0.3 : 0.7, clearcoatRoughness: 0.18,
+          map: paint(id, long), envMap: glow, envMapIntensity: metal ? 1.1 : gloss ? 0.9 : 0.7,
+          metalness: metal ? 0.85 : 0, roughness: metal ? 0.3 : gloss ? 0.35 : 0.5, clearcoat: metal ? 0.3 : gloss ? 1 : 0.7, clearcoatRoughness: gloss ? 0.08 : 0.18,
         }),
       });
     }
@@ -286,7 +418,7 @@ export function createBats(renderer: THREE.WebGLRenderer) {
   };
 }
 
-/** 더그아웃의 배트 꽂이. 이름 칸을 옆으로 밀면 배트도 함께 밀리고, 고른 배트만 앞으로 나와 천천히 돈다 */
+/** 배트 진열대. 고른 배트 하나를 눕혀 놓고 천천히 돌린다. 다른 배트를 고르면 옆으로 밀려나며 바뀐다 */
 export function createRack(scene: THREE.Scene, batOf: ReturnType<typeof createBats>) {
   const rack = new THREE.Group();
   rack.position.set(0, -60, 0); // 경기장 아래, 다른 화면에는 보이지 않는 곳
@@ -305,7 +437,7 @@ export function createRack(scene: THREE.Scene, batOf: ReturnType<typeof createBa
   const wallMap = new THREE.CanvasTexture(c);
   wallMap.colorSpace = THREE.SRGBColorSpace;
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ map: wallMap }));
-  wall.position.set(0, 0.4, -0.16);
+  wall.position.set(0, 0, -0.16);
   const spotCanvas = document.createElement("canvas");
   spotCanvas.width = spotCanvas.height = 128;
   const sg = spotCanvas.getContext("2d")!;
@@ -320,49 +452,52 @@ export function createRack(scene: THREE.Scene, batOf: ReturnType<typeof createBa
   const spotMap = new THREE.CanvasTexture(spotCanvas);
   spotMap.colorSpace = THREE.SRGBColorSpace;
   const spot = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.62, 1.25),
+    new THREE.PlaneGeometry(1.5, 0.8),
     new THREE.MeshBasicMaterial({ map: spotMap, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
   );
-  spot.position.set(0, 0.46, -0.15);
+  spot.position.set(0, 0, -0.15);
   const wood = new THREE.MeshLambertMaterial({ color: oklch(0.36, 0.05, 50) });
   const rail = (y: number, h: number, z: number, d: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(8, h, d), wood);
     m.position.set(0, y, z);
     rack.add(m);
   };
-  rail(-0.035, 0.05, -0.05, 0.2);
-  rail(0.33, 0.035, -0.115, 0.06);
+  rail(-0.19, 0.035, -0.1, 0.1);
   rack.add(wall, spot);
 
-  const bats: THREE.Mesh[] = [];
-  let [gap, away] = [0.15, 3];
-  let picked = 0;
+  const LEAN = 0.09; // 끝이 살짝 들린다
+  const shown = new Map<BatId, THREE.Mesh>();
+  let picked: BatId | null = null;
+  let from = 1; // 새 배트가 들어오는 쪽
   return {
     group: rack,
-    pick: (id: BatId) => void (picked = BAT_IDS.indexOf(id)),
+    pick(id: BatId) {
+      if (picked) from = BAT_IDS.indexOf(id) < BAT_IDS.indexOf(picked) ? -1 : 1;
+      picked = id;
+    },
     show: (on: boolean) => void (rack.visible = on),
-    /** 배트 사이의 간격과 카메라까지의 거리 (m). 화면의 이름 칸과 줄을 맞춘다 */
-    space: (m: number, d: number) => void ([gap, away] = [m, d]),
-    /** mid: 화면 가운데에 온 자리. 두 칸째와 세 칸째 사이면 1.5 */
-    tick(dt: number, time: number, turning: boolean, mid: number) {
-      if (!rack.visible) return;
-      const k = 1 - Math.exp(-dt * 9);
-      BAT_IDS.forEach((id, i) => {
-        if (!bats[i]) {
-          if (Math.abs(i - mid) > 4) return; // 가까이 왔을 때 만든다
-          const { geometry, material } = batOf(id);
-          rack.add(bats[i] = new THREE.Mesh(geometry, material));
+    tick(dt: number, time: number, turning: boolean) {
+      if (!rack.visible || !picked) return;
+      if (!shown.has(picked)) {
+        const { geometry, material } = batOf(picked);
+        const m = new THREE.Mesh(geometry, material);
+        m.rotation.order = "ZYX";
+        m.userData.x = shown.size ? from * 1.3 : 0;
+        shown.set(picked, m);
+        rack.add(m);
+      }
+      const k = turning ? 1 - Math.exp(-dt * 11) : 1;
+      for (const [id, m] of shown) {
+        const on = id === picked;
+        m.userData.x += ((on ? 0 : -from * 1.5) - m.userData.x) * k;
+        if (!on && Math.abs(m.userData.x) > 1.3) {
+          rack.remove(m);
+          shown.delete(id);
+          continue;
         }
-        const b = bats[i];
-        const on = i === picked;
-        b.position.z += ((on ? 0.14 : -0.05) - b.position.z) * k;
-        b.position.x = (i - mid) * gap * (1 - b.position.z / away); // 앞으로 나와도 이름 칸과 줄이 맞는다
-        b.position.y += ((on ? 0.03 : 0) - b.position.y) * k;
-        const face = Math.PI / 2; // 상표가 앞을 본다
-        if (on && turning) b.rotation.y = face + time * 0.7;
-        else b.rotation.y += (face + Math.round((b.rotation.y - face) / Math.PI) * Math.PI - b.rotation.y) * k;
-      });
-      spot.position.x = (picked - mid) * gap;
+        m.position.set(m.userData.x - 0.438 * Math.cos(LEAN), -0.438 * Math.sin(LEAN), 0);
+        m.rotation.set(0, Math.PI / 2 + (turning ? Math.sin(time * 0.6) * 1.1 : 0), LEAN - Math.PI / 2); // 상표가 앞에 머물도록 앞뒤로 돌려 보인다
+      }
     },
   };
 }

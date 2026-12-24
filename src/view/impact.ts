@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { BatId } from "../coins";
 import { oklch } from "./color";
 
-const STYLE: Record<BatId, number> = { standard: 0, flame: 1, bolt: 2, wave: 3, galaxy: 4, blossom: 5, melon: 6, gold: 7, light: 8, heavy: 9, torpedo: 10, metal: 11 };
+const STYLE: Record<BatId, number> = { standard: 0, flame: 1, bolt: 2, wave: 3, galaxy: 4, blossom: 5, melon: 6, gold: 7, light: 8, heavy: 9, torpedo: 10, metal: 11, snow: 12, nacre: 13, dokkaebi: 14 };
 /** 배트의 세 가지 색: 바탕, 밝은 곳, 짙은 곳 */
 export const TINT: Record<BatId, [THREE.Color, THREE.Color, THREE.Color]> = {
   standard: [oklch(0.8, 0.15, 75), oklch(0.97, 0.05, 90), oklch(0.6, 0.15, 50)],
@@ -16,6 +16,9 @@ export const TINT: Record<BatId, [THREE.Color, THREE.Color, THREE.Color]> = {
   bolt: [oklch(0.88, 0.18, 98), oklch(0.99, 0.04, 100), oklch(0.6, 0.22, 290)],
   flame: [oklch(0.72, 0.2, 48), oklch(0.96, 0.12, 95), oklch(0.5, 0.21, 28)],
   galaxy: [oklch(0.62, 0.23, 305), oklch(0.97, 0.03, 300), oklch(0.6, 0.18, 250)],
+  snow: [oklch(0.78, 0.11, 228), oklch(0.98, 0.015, 220), oklch(0.5, 0.15, 250)],
+  nacre: [oklch(0.8, 0.13, 185), oklch(0.97, 0.03, 160), oklch(0.62, 0.19, 320)],
+  dokkaebi: [oklch(0.66, 0.18, 242), oklch(0.96, 0.06, 200), oklch(0.42, 0.2, 268)],
   gold: [oklch(0.84, 0.17, 85), oklch(0.98, 0.08, 95), oklch(0.65, 0.15, 65)],
 };
 
@@ -67,7 +70,7 @@ export function createImpact(scene: THREE.Scene) {
         float s = rays(p, 15.0, 0.95 * grow + 0.05, 0.045, uSeed);
         s *= smoothstep(k * 0.9 - 0.12, k * 0.9 + 0.1, r);
         add = mix(uB, uA, smoothstep(0.1, 0.7, r)) * s * fade * 1.3 + uA * ringAt(p, 0.62 * grow, 0.02 + 0.05 * (1.0 - k)) * fade * 0.7;
-      } else if (uStyle == 1) {
+      } else if (uStyle == 1 || uStyle == 14) {
         vec2 q = p; q.y -= 0.25 * k; q.y *= 1.0 - 0.22 * smoothstep(-0.2, 0.6, q.y);
         float R = 0.32 + 0.66 * grow;
         vec2 dir = p / max(r, 0.001);
@@ -81,6 +84,16 @@ export function createImpact(scene: THREE.Scene) {
         al = smoothstep(0.0, 0.12, d);
         add = c * al; al *= 0.75; c *= 0.0;
         add += uC * exp(-r * r * 5.0) * 0.35 * fade;
+        if (uStyle == 14) { // 불길 속에서 뿔과 눈매가 잠깐 드러난다
+          vec2 f = vec2(abs(p.x), p.y - 0.02) / (0.6 + 0.4 * grow);
+          float horn = smoothstep(0.02, 0.0, abs(f.x - 0.2 - 0.34 * sqrt(max(0.0, f.y - 0.2))) - 0.085 * (1.0 - smoothstep(0.2, 0.78, f.y))) * smoothstep(0.2, 0.42, f.y) * step(f.y, 0.78);
+          vec2 e = mat2(0.9, -0.43, 0.43, 0.9) * (f - vec2(0.2, 0.05));
+          float eye = smoothstep(0.03, 0.0, length(e * vec2(1.0, 2.1)) - 0.16) * smoothstep(0.05, 0.03, e.y);
+          float slit = smoothstep(0.02, 0.0, length(e * vec2(1.0, 4.2) + vec2(0.0, 0.05)) - 0.1) * smoothstep(0.03, 0.02, e.y);
+          float face = smoothstep(0.05, 0.22, k) * (1.0 - smoothstep(0.5, 0.85, k));
+          add = mix(add, uC * 0.12, eye * face * 0.95); al = max(al, eye * face);
+          add += (uB * slit * 1.7 + mix(uA, uB, smoothstep(0.3, 0.8, f.y)) * horn * 1.1) * face;
+        }
       } else if (uStyle == 2) {
         float beat = floor(uT * 26.0), g = 0.0, h = 0.0;
         for (int i = 0; i < 7; i++) {
@@ -166,6 +179,36 @@ export function createImpact(scene: THREE.Scene) {
         add = mix(uB, uA, smoothstep(0.0, 0.45, r)) * tw * smoothstep(R, R * 0.5, r) * smoothstep(0.03, 0.2, r) * fade * 1.4;
         add += uA * ringAt(p, R, 0.03) * fade + uC * exp(-r * r * 6.0) * 0.5 * fade;
         add += uB * rays(p, 10.0, 0.85 * grow, 0.03, uSeed) * pop;
+      } else if (uStyle == 12) {
+        float t = a + uSeed + k * 0.35, seg = PI / 3.0, w = abs(mod(t, seg) - seg * 0.5), R = 0.96 * grow; // 여섯 갈래 결정이 자란다
+        vec2 q = vec2(cos(w), sin(w)) * r; float thin = 0.017 * (1.0 - 0.6 * r), d = q.y;
+        for (int i = 0; i < 4; i++) {
+          float x0 = 0.2 + 0.19 * float(i), len = 0.27 - 0.045 * float(i);
+          vec2 b = q - vec2(x0, 0.0); float s = clamp(dot(b, vec2(0.5, 0.866)), 0.0, len);
+          d = min(d, length(b - vec2(0.5, 0.866) * s) * 0.95);
+        }
+        d = min(d, abs(r * cos(mod(t + seg * 0.5, seg) - seg * 0.5) - 0.17));
+        float ice = smoothstep(thin, thin * 0.25, d) * smoothstep(R, R - 0.08, r), halo = exp(-d * 26.0) * smoothstep(R, R * 0.6, r);
+        add = (mix(uB, uA, smoothstep(0.35, 1.0, r)) * ice * 1.5 + uA * halo * 0.55) * fade;
+        float n = fbm(p * 3.4 + uSeed - p * k * 1.6);
+        add += mix(uC, uA, n) * smoothstep(0.42, 0.85, n + 0.25 * (1.0 - r)) * smoothstep(1.0, 0.3, r) * fade * 0.55;
+        add += uB * rays(p, 17.0, 0.95 * grow, 0.03, uSeed) * smoothstep(k * 1.2 - 0.1, k * 1.2 + 0.1, r) * pop * 1.2;
+      } else if (uStyle == 13) {
+        float R = 0.18 + 0.8 * grow, near = 9.0, next = 9.0; vec2 g = p / (0.45 + 0.55 * grow) * 4.2 + uSeed, id = vec2(0.0);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+          vec2 o = floor(g) + vec2(float(i), float(j)), z = o + vec2(hash(o), hash(o + 5.0)) * 0.85 + 0.07;
+          float e = length(g - z);
+          if (e < near) { next = near; near = e; id = o; } else next = min(next, e);
+        }
+        float h = hash(id + 2.0), gap = 0.03 + 0.5 * smoothstep(0.15, 1.0, k) * (0.4 + h), shard = smoothstep(gap, gap + 0.05, next - near);
+        shard *= smoothstep(R, R - 0.14, r + (h - 0.5) * 0.3) * smoothstep(k * 0.8 - 0.25, k * 0.8, r + h * 0.16);
+        shard *= smoothstep(0.24, 0.3, hash(id + 11.0) + 0.5 * (1.0 - smoothstep(0.0, 0.3, k))); // 군데군데 비어야 깨진 조각으로 보인다
+        float hue = h * 1.7 + r * 1.1 + dot(p, vec2(0.6, 0.35)) + uT * 0.9;
+        vec3 pearl = 0.62 + 0.38 * cos(2.0 * PI * (hue + vec3(0.02, 0.3, 0.55)));
+        pearl = mix(pearl * pearl, uB, 0.1 + 0.4 * smoothstep(0.6, 0.0, near) * h) * (0.55 + 0.45 * hash(id + 4.0));
+        c = pearl; al = shard * fade * 0.95;
+        add = uB * pow(hash(id + floor(uT * 14.0)), 9.0) * shard * fade * 1.2;
+        add += mix(uB, uA, r) * rays(p, 15.0, 0.95 * grow, 0.03, uSeed) * pop * 1.1 + uC * exp(-r * r * 5.0) * 0.35 * fade;
       } else {
         float s = rays(p, 46.0, grow, 0.013, uSeed) + rays(p, 31.0, 0.8 * grow, 0.02, uSeed + 5.0);
         s *= smoothstep(k * 1.1 - 0.25, k * 1.1 + 0.05, r);
@@ -201,7 +244,7 @@ export function createImpact(scene: THREE.Scene) {
     void main() {
       float x = vU.x, y = vU.y, tail = pow(1.0 - x, 1.4), e = abs(y);
       float body = smoothstep(1.0, 0.0, e), g;
-      if (uStyle == 1 || uStyle == 9) {
+      if (uStyle == 1 || uStyle == 9 || uStyle == 14) {
         float n = fbm(vec2(x * 9.0 - uT * 7.0, y * 1.8 + uT));
         g = smoothstep(0.0, 0.5, body * 1.3 + (n - 0.62) * 1.5 - x * 0.45);
       } else if (uStyle == 2) {

@@ -14,11 +14,14 @@ const BURSTS: Record<BatId, Burst> = {
   torpedo: { colors: [oklch(0.68, 0.2, 30), oklch(0.9, 0.05, 60)], size: [0.06, 0.14], speed: [5, 12], life: [0.2, 0.5], fall: 2, shape: "ring", grain: SPARK },
   metal: { colors: [oklch(0.97, 0.04, 95), oklch(0.85, 0.16, 75)], size: [0.05, 0.14], speed: [6, 14], life: [0.25, 0.7], fall: 9, grain: SPARK },
   blossom: { colors: [oklch(0.88, 0.08, 5), oklch(0.78, 0.15, 5), oklch(0.96, 0.02, 5)], size: [0.03, 0.06], speed: [1.5, 5], life: [0.8, 1.6], fall: 0.7, grain: PETAL },
+  snow: { colors: [oklch(0.97, 0.02, 220), oklch(0.85, 0.08, 225), oklch(0.75, 0.12, 240)], size: [0.025, 0.06], speed: [2, 7], life: [0.7, 1.5], fall: 1.2, grain: STAR },
   melon: { colors: [oklch(0.64, 0.23, 22), oklch(0.7, 0.2, 18), oklch(0.7, 0.18, 142), oklch(0.2, 0.02, 60)], size: [0.02, 0.055], speed: [2, 8], life: [0.4, 0.9], fall: 10, grain: PETAL },
   wave: { colors: [oklch(0.75, 0.13, 235), oklch(0.96, 0.02, 220), oklch(0.6, 0.15, 250)], size: [0.05, 0.13], speed: [4, 8], life: [0.4, 0.9], fall: 6, shape: "ring", grain: SPARK },
   bolt: { colors: [oklch(0.93, 0.18, 100), oklch(0.98, 0.05, 100), oklch(0.72, 0.17, 290)], size: [0.05, 0.13], speed: [4, 11], life: [0.18, 0.45], fall: 0, grain: SPARK },
+  nacre: { colors: [oklch(0.86, 0.11, 175), oklch(0.8, 0.13, 320), oklch(0.88, 0.1, 230), oklch(0.93, 0.07, 110)], size: [0.02, 0.05], speed: [2, 8], life: [0.6, 1.2], fall: 4, grain: PETAL },
   flame: { colors: [oklch(0.72, 0.2, 45), oklch(0.85, 0.17, 80), oklch(0.6, 0.23, 28)], size: [0.02, 0.05], speed: [1, 5], life: [0.4, 0.9], fall: -5, grain: GLOW },
   galaxy: { colors: [oklch(0.72, 0.18, 305), oklch(0.8, 0.13, 230), oklch(0.97, 0.03, 300)], size: [0.02, 0.05], speed: [2, 6], life: [0.7, 1.5], fall: 0, shape: "ring", grain: GLOW },
+  dokkaebi: { colors: [oklch(0.7, 0.17, 240), oklch(0.88, 0.11, 205), oklch(0.5, 0.2, 265)], size: [0.025, 0.06], speed: [1, 6], life: [0.5, 1.1], fall: -4, grain: GLOW },
   gold: { colors: [oklch(0.87, 0.17, 88), oklch(0.96, 0.09, 95), oklch(0.75, 0.15, 75)], size: [0.05, 0.13], speed: [2.5, 7], life: [0.5, 1.1], fall: 7, grain: SPARK },
 };
 
@@ -31,11 +34,14 @@ const RAIN: Record<BatId, Rain> = {
   torpedo: { grain: SPARK, size: [0.04, 0.1], wide: 0.6 },
   metal: { grain: SPARK, size: [0.03, 0.09], wide: 1.2 },
   blossom: { grain: PETAL, size: [0.018, 0.042], wide: 1 },
+  snow: { grain: STAR, size: [0.014, 0.045], wide: 1.1 },
   melon: { grain: PETAL, size: [0.012, 0.036], wide: 1.1 },
   wave: { grain: DUST, size: [0.007, 0.024], wide: 1 },
   bolt: { grain: SPARK, size: [0.03, 0.08], wide: 1.3 },
+  nacre: { grain: PETAL, size: [0.012, 0.034], wide: 0.9 },
   flame: { grain: GLOW, size: [0.022, 0.065], wide: 0.7 },
   galaxy: { grain: STAR, size: [0.018, 0.055], wide: 0.9 },
+  dokkaebi: { grain: GLOW, size: [0.022, 0.065], wide: 0.8 },
   gold: { grain: STAR, size: [0.018, 0.055], wide: 1.1 },
 };
 
