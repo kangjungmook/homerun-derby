@@ -20,3 +20,9 @@ test("개발자 페이지의 보안 정책이 느슨해지지 않는다", () => 
   const files = import.meta.glob<string>("../dev/*.ts", { query: "?raw", import: "default", eager: true });
   expect(Object.values(files).join("\n")).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|localStorage|sessionStorage/);
 });
+
+test("치는 법은 두 가지만 받고, 없는 옛 버전도 받는다", () => {
+  expect(parsePlay(play)?.way).toBeNull();
+  expect(parsePlay({ ...play, way: "aim" })?.way).toBe("aim");
+  expect(parsePlay({ ...play, way: "x" })).toBeNull();
+});

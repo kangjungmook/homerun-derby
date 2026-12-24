@@ -116,7 +116,7 @@ interface Actions {
   host(mode: Mode, key: string, power: boolean): void;
   join(room: Listed, key: string): void;
   /** 설정이 바뀔 때마다 */
-  changed(): void; voice: (on: boolean) => void;
+  changed(): void;
   /** 사기 전의 배트를 꽂이에서 살펴볼 때 */
   peek(id: BatId): void;
   /** 순위표를 새로 받을 때마다 */
@@ -309,8 +309,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       ${head("설정", `data-go="home"`)}
       <label class="row">소리 크기<input type="range" min="0" max="1" step="0.05" data-k="volume" /></label>
       <label class="row">조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
-      <label class="row">중계 목소리<input type="checkbox" data-k="voice" /></label>
-      <label class="row">중계 자막<input type="checkbox" data-k="cast" /></label>
+      <label class="row">해설 자막<input type="checkbox" data-k="cast" /></label>
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <label class="row" data-id="openRow"><span>프로필 공개<small data-id="openMsg" role="status">순위표에서 내 이름을 누르면 보입니다</small></span><input type="checkbox" data-id="open" /></label>
@@ -1244,7 +1243,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
       Object.assign(settings, { [k]: bool ? i.checked : Number(i.value) });
       save("settings", settings);
       on.changed();
-      if (k === "voice") on.voice(i.checked);
     });
   }
 

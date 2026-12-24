@@ -14,8 +14,7 @@ import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type 
 import { tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
 import { duelBoost } from "./sim/duel";
-import { after, before, CALLS, closing, flying, tip, umpire, type Call, type Scene as Situation } from "./cast";
-import * as voice from "./voice";
+import { after, before, flying, type Scene as Situation } from "./cast";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, batName } from "./menu";
 import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
@@ -246,11 +245,6 @@ const menu = createMenu(root, {
   host: (m, key, power) => void host(m, key, power),
   join: (r, key) => void join(r, key),
   changed: applySettings,
-  voice: (on) => {
-    if (!on) return voice.hush();
-    audio.unlock();
-    void voice.speak("hr1"); // 켜면 한마디 들려준다
-  },
   peek: (id) => scene.peekBat(id),
   look(v, foe) {
     scene.wear(foe, load("uniform", -1));
@@ -318,7 +312,6 @@ function showChampion(b: api.Board) {
 /** 메뉴로 돌아간다. 대결하던 사람은 방 목록으로 간다 */
 function toMenu(screen: "home" | "rank" | "rooms" = match && !saving ? "rooms" : "home") {
   leave();
-  voice.hush();
   game++;
   phase = "menu";
   isDuel = real = rush = false;
@@ -840,32 +833,15 @@ function situation(): Situation {
   while (results[results.length - 1 - row]?.outcome === "homerun") row++;
   return { n: results.length, homers: results.filter((r) => r.outcome === "homerun").length, streak: row, dry: results.length - 1 - last, left: rush || real || isDuel ? 0 : cfg.pitch.count - results.length };
 }
-/** 중계석이 말한다. wait: 자막을 띄우기까지의 틈(ms), mute: 자막 없이 목소리로만 */
-function tellFans(call: Call | null, { wait = 0, mute = false, ...how }: { wait?: number; mute?: boolean; then?: Call | null; soft?: boolean; queue?: boolean } = {}) {
-  if (!call) return;
-  if (settings.cast && !mute) ui.cast(CALLS[call][1], wait);
-  void voice.speak(call, how);
-}
-/** 끝난 뒤의 한마디. 하던 말을 마치고 한다 */
-const sumUp = (call: Call) => tellFans(call, { mute: true, queue: true });
+const tellFans = (text: string | null, wait = 0) => { if (settings.cast) ui.cast(text, wait); };
 
 function judge(r: SwingResult, p: Pitch) {
   const first = r.outcome === "homerun" && !isDuel && !load("homered", false) && !Object.values(load<Record<string, { hr: number }>>("best", {})).some((b) => b.hr);
   if (first) save("homered", true);
   ui.verdict(r, streak, p, turnNote(), first);
   if (r.outcome === "homerun") audio.stamp(true);
+  if (!real && !rush && !drill) tellFans(after(r, situation(), watched), 1000);
   const t = lastPlay();
-  if (real && t) {
-    const s = inning(), loaded = duel.pitcher !== null && (t.call === "hit" || t.call === "walk") && s.bases.every(Boolean);
-    tellFans(umpire(t, s, results.length), { mute: true, then: loaded ? "loaded" : null });
-  } else if (!drill) {
-    const s = situation(), said = after(r, s, watched);
-    if (rush) tellFans(r.outcome === "homerun" ? said : null, { mute: true });
-    else {
-      const why = watched || isDuel ? null : tip(r, s, settings.way === "aim");
-      tellFans(said ?? why, { wait: 1000, mute: !said || r.outcome === "whiff", then: said && why });
-    }
-  }
   if (t) ui.umpire(t, inning(), isDuel ? (watched ? "them" : "me") : "me");
   if (t && !t.play) scene.setMeter(p.plateX, p.plateY, 0.45); // 공이 지나간 자리
   if (rush) {
@@ -941,8 +917,7 @@ function windup(now: number) {
     warmed = false;
     ui.say(`이제 진짜 ${cfg.pitch.count}구`);
   }
-  const word = drill ? null : before(situation());
-  if (word === "open" || (!isDuel && !real && !rush)) tellFans(word, { wait: boost ? 900 : 0, mute: word === "open", queue: true });
+  if (!isDuel && !real && !rush && !drill) tellFans(before(situation()), boost ? 900 : 0);
   if (watched) scene.setMeter(current!.plateX, current!.plateY, null); // 포수가 공이 올 곳에 미트를 댄다
   phase = "windup";
   t0 = now;
@@ -953,7 +928,6 @@ function next(now: number) {
     if (duel.pitcher !== null) return nextTurn();
     const me = saving ? 0 : match!.side(), hr = duel.turns.filter((t) => t.pitcher !== me && t.swing.outcome === "homerun");
     grown = playEnd({ won: duel.winner === me, ...(!saving && { homers: hr.length, best: Math.min(300, Math.max(0, ...hr.map((t) => t.swing.distance))), ...(real && atBats(inning().turns, me)) }) });
-    if (duel.winner !== "draw") sumUp(duel.winner === me ? "win" : "lose");
     if (saving) return endSave();
     endDuel();
     return pay([duel.winner === match!.side() ? ["승리", Math.round(PAY.duel * (match!.power ? coinRate(skin()) : 1))] : ["끝까지 치기", PAY.play]]);
@@ -962,7 +936,6 @@ function next(now: number) {
   phase = "done";
   charge(null);
   const sum = tally(results);
-  sumUp(real ? (duel.winner === 1 ? "win" : "lose") : closing(sum.homeRuns));
   grown = playEnd({ homers: sum.homeRuns, best: Math.min(300, sum.best), won: real ? duel.winner === 1 : null, ...(real && atBats(inning().turns, 1)) });
   scene.follow(false);
   scene.hideBall();
@@ -1607,6 +1580,3 @@ void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promis
 // 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
 if (import.meta.env.DEV)
   Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, clock, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuner = () => null) }) });
-
-// 중계 목소리는 첫 터치 때 받아 둔다
-addEventListener("pointerdown", () => void voice.ready(), { once: true });
