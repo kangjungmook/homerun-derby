@@ -1,3 +1,4 @@
+import { NOTES, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
@@ -87,6 +88,10 @@ const WAY: Record<Exclude<Way, "">, { name: string; note: string; steps: [string
   aim: { name: "조준하고 떼기", note: "배트를 공에 맞추고, 원이 겹칠 때 손을 떼면 칩니다", steps: ["배트를 맞추고", "원이 작아지면", "겹칠 때 떼기"], art: CUTS.aim },
 };
 
+/** 업데이트 내용의 버전마다 붙는 그림 */
+const COVER: Record<Exclude<Art, "rank">, string> = { derby: derbyArt, rush: rushArt, bat: derbyArt, boss: bossArt, real: realArt, icon: "/icon-192.png" };
+const KIND: Record<Kind, string> = { 추가: "new", 개선: "up", 수정: "fix" };
+
 interface Actions {
   solo(level: Level, mode: Mode): void;
   /** 시간이 다 될 때까지 친다 */
@@ -107,12 +112,15 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way";
+type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
   box.className = "menu";
   box.hidden = true;
+  // 하던 사람에게만 새 버전을 한 번 알린다. 처음 온 사람에게는 모두 새것이라 알릴 것이 없다
+  const updated = load("seen", "") !== VERSION && (load("seen", "") !== "" || load("noticed", false) || load("drilled", false) || load("google", false));
+  if (!updated) save("seen", VERSION);
   const head = (title: string, back = "") => `<header>${back && `<button type="button" class="back" ${back} aria-label="뒤로">${ICON.back}</button>`}<h2>${title}</h2></header>`;
   const tile = (k: Pick, art: string) =>
     `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span></label>`;
@@ -125,8 +133,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
-      <div class="notice" data-id="notice"${installed || load("noticed", false) ? " hidden" : ""}>
-        <button type="button" data-go="install"><b>앱으로 설치할 수 있습니다</b><span>방법 보기</span></button>
+      <div class="notice" data-id="notice"${!updated && (installed || load("noticed", false)) ? " hidden" : ""}>
+        ${updated ? `<button type="button" data-go="notes"><b>${VERSION} 업데이트</b><span>내용 보기</span></button>`
+          : `<button type="button" data-go="install"><b>앱으로 설치할 수 있습니다</b><span>방법 보기</span></button>`}
         <button type="button" data-id="noticed" aria-label="공지 닫기">${ICON.close}</button>
       </div>
       <div class="hud">
@@ -135,6 +144,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <button type="button" class="purse" data-go="bat" aria-label="내 코인과 배트"><i class="coin"></i><b class="mycoins"></b></button>
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
       </div>
+      <button type="button" class="ver" data-go="notes"><span>업데이트 <b>${VERSION}</b></span></button>
       <div class="sheet">
         <div class="lead">
           <h2 data-id="title"></h2><p data-id="about"></p>
@@ -228,8 +238,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
       <div class="row"${installed ? " hidden" : ""}>주소창 없이 앱으로 열기<button type="button" class="link" data-go="install">방법 보기</button></div>
+      <div class="row">버전 ${VERSION}<button type="button" class="link" data-go="notes">업데이트 내용</button></div>
       <div class="google" hidden></div>
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
+    </div></section>
+    <section data-s="notes" hidden><div class="sheet">
+      ${head("업데이트 내용", `data-go="settings" data-id="notesBack"`)}
+      <ol class="notes" tabindex="0" aria-label="지금까지의 업데이트">
+        ${NOTES.map((n, i) => `<li>
+          <div class="cover ${n.art}">${n.art === "rank" ? `<i class="t5">${badge(5)}</i>` : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}
+            <p><b>${n.v}</b>${i ? "" : "<em>지금 버전</em>"}</p><h3>${n.title}</h3><time>${n.date}</time></div>
+          <ul>${n.items.map(([k, t]) => `<li><b class="${KIND[k]}">${k}</b><span>${t}</span></li>`).join("")}</ul></li>`).join("")}
+      </ol>
     </div></section>
     <section data-s="way" hidden><div class="sheet">
       ${head("치는 법을 고르세요", `data-go="home"`)}
@@ -644,6 +664,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]"))
     b.addEventListener("click", () => {
       if (b.dataset.go === "install") $("installBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
+      if (b.dataset.go === "notes") {
+        $("notesBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
+        box.querySelector(".notes")!.scrollTop = 0;
+        if (updated) $("notice").hidden = true;
+        save("seen", VERSION);
+      }
       if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
       show(b.dataset.go as Screen);
     });
@@ -675,7 +701,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   guide(DEVICE);
   for (const i of box.querySelectorAll<HTMLInputElement>("[name=device]")) i.addEventListener("change", () => guide(i.value as Device));
   $("noticed").addEventListener("click", () => {
-    save("noticed", true);
+    if (updated) save("seen", VERSION);
+    else save("noticed", true);
     $("notice").hidden = true;
   });
   addEventListener("beforeinstallprompt", (e) => {

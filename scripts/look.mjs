@@ -165,6 +165,10 @@ async function check([w, h], first) {
   await keep("첫 화면");
   await press("[data-id=how]");
   await keep("치는 법");
+  await press("[data-s=home] [data-go=settings]");
+  await keep("설정");
+  await press("[data-s=settings] [data-go=notes]");
+  await keep("업데이트");
   await press(".tabs [data-go=rank]");
   await keep("랭킹전");
   await press("[data-id=try]");
@@ -210,7 +214,7 @@ try {
   await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);
   for (const [w, h] of SIZES) {
     const row = shots.filter((s) => s.w === w);
-    const tall = w > h ? 155 : 490;
+    const tall = w > h ? 112 : 366;
     await sheet.run(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<div style="display:flex;gap:6px;padding:3px">${row.map((s) => `<div>${s.w}x${s.h} ${s.name}<br><img height=${tall} src="data:image/png;base64,${s.data}"></div>`).join("")}</div>`)})`);
   }
   await sheet.run(`Promise.all([...document.images].map((i) => i.decode()))`);
