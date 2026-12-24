@@ -37,6 +37,7 @@ const restRef = (b: Bone) => (b.startsWith("foot") ? UP : FRONT);
 const REST_INV = Object.fromEntries(
   BONES.map((b) => [b, frame(vec(REST[b][0]), vec(REST[b][1]), restRef(b)).invert()]),
 ) as Record<Bone, THREE.Matrix4>;
+const BIG = new V(1.14, 1.12, 1.14);
 const LEN = Object.fromEntries(BONES.map((b) => [b, dist(...REST[b])])) as Record<Bone, number>;
 
 /** 두 마디 팔다리: 길이를 지키면서 끝점에 닿도록 가운데 관절을 구한다 */
@@ -188,14 +189,14 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.022, 0.016, 0.012), nape * step(1.5, vRest.y));
         // 얼굴: 눈, 눈썹, 입, 볼과 턱의 그늘, 모자챙 그늘
         float face = step(vBack, -0.3) * step(1.52, vRest.y);
-        vec2 eye = vec2(ax - 0.031, vRest.y - 1.638) / vec2(0.0145, 0.0065);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.58, 0.54), face * (1.0 - smoothstep(0.8, 1.1, length(eye))));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.02, 0.015), face * (1.0 - smoothstep(0.8, 1.2, length(vec2(ax - 0.031, vRest.y - 1.638) / 0.0062))));
-        float brow = 1.0 - smoothstep(0.7, 1.2, length(vec2(ax - 0.032, vRest.y - 1.6545 + ax * 0.06) / vec2(0.019, 0.0038)));
-        float lips = 1.0 - smoothstep(0.6, 1.2, length(vec2(ax, vRest.y - 1.575) / vec2(0.022, 0.0034)));
-        diffuseColor.rgb *= 1.0 - face * (0.75 * brow + 0.5 * lips + 0.32 * smoothstep(1.64, 1.67, vRest.y) + 0.22 * smoothstep(0.03, 0.065, ax) + 0.2 * smoothstep(1.56, 1.535, vRest.y));
+        vec2 eye = vec2(ax - 0.031, vRest.y - 1.638) / vec2(0.0165, 0.0095);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.78, 0.75), face * (1.0 - smoothstep(0.8, 1.1, length(eye))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.02, 0.015), face * (1.0 - smoothstep(0.8, 1.2, length(vec2(ax - 0.031, vRest.y - 1.638) / 0.0082))));
+        float brow = 1.0 - smoothstep(0.7, 1.2, length(vec2(ax - 0.032, vRest.y - 1.6585 + ax * 0.06) / vec2(0.02, 0.005)));
+        float lips = 1.0 - smoothstep(0.6, 1.2, length(vec2(ax, vRest.y - 1.575) / vec2(0.024, 0.0042)));
+        diffuseColor.rgb *= 1.0 - face * (0.75 * brow + 0.5 * lips + 0.24 * smoothstep(1.655, 1.68, vRest.y) + 0.22 * smoothstep(0.03, 0.065, ax) + 0.2 * smoothstep(1.56, 1.535, vRest.y));
         // 벨트, 앞단추 선, 바지 옆줄, 신발 밑창
-        diffuseColor.rgb = mix(diffuseColor.rgb, uBelt, trunk * (1.0 - smoothstep(0.013, 0.013 + px, abs(vRest.y - 1.04))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uBelt, trunk * (1.0 - smoothstep(0.018, 0.018 + px, abs(vRest.y - 1.04))));
         float torso = trunk * step(1.07, vRest.y) * step(vRest.y, 1.47);
         diffuseColor.rgb = mix(diffuseColor.rgb, uTrim, torso * step(vBack, -0.2) * (1.0 - smoothstep(0.004, 0.004 + px, abs(ax - 0.013))) * 0.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8), step(vRest.y, 0.022));
@@ -241,6 +242,8 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
     set("chest", waist, neck, heading(chestY));
     const look = heading(headY);
     set("head", neck, neck.clone().addScaledVector(UP, 0.145).addScaledVector(spine.normalize(), 0.03).addScaledVector(look, 0.03).sub(neck).setLength(LEN.head).add(neck), look);
+    // 멀리서도 표정과 모자가 읽히게 머리를 조금 키운다
+    M.head.copy(frame(neck, neck.clone().addScaledVector(new V().setFromMatrixColumn(M.head, 1), 1), look).scale(BIG).multiply(REST_INV.head));
     cap.matrix.copy(M.head);
 
     for (const [J, s, hand, elbow, foot, knee, footY, heel] of [

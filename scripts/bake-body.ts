@@ -33,14 +33,16 @@ const egg = (c: P3, r: P3) => (p: P3) => {
 const cloth = (f: (p: P3) => number, amp: number) => (p: P3) =>
   f(p) + amp * sin(p[1] * 52 + 2.2 * sin(p[0] * 27 + 1) + 2 * sin(p[2] * 31)) * (0.5 + 0.5 * sin(p[0] * 13 + p[1] * 11));
 
+// 어깨가 가장 넓고 골반으로 갈수록 좁아진다. 웃옷은 허리띠 위에서 살짝 부푼다
 const parts: Part[] = [
-  { d: cloth(egg([0, 0.965, -0.012], [0.158, 0.115, 0.122]), 0.003), bone: "pelvis", slot: "pants", k: 0.045 },
-  { d: cloth(egg([0, 1.13, 0], [0.138, 0.15, 0.104]), 0.0045), bone: "chest", slot: "shirt", k: 0.05 },
-  { d: cloth(egg([0, 1.31, 0], [0.168, 0.16, 0.118]), 0.0035), bone: "chest", slot: "shirt", k: 0.05 },
-  { d: cloth(limb([-0.12, 1.41, -0.008], [0.12, 1.41, -0.008], [0.068, 0.078, 0.068]), 0.002), bone: "chest", slot: "shirt", k: 0.05 },
-  { d: limb(NECK, [0, 1.59, 0.012], [0.056, 0.05]), bone: "head", slot: "skin", k: 0.02 },
-  { d: egg(HEAD, [0.075, 0.108, 0.092]), bone: "head", slot: "skin", k: 0.02 },
-  { d: egg([0, 1.577, 0.053], [0.05, 0.045, 0.05]), bone: "head", slot: "skin", k: 0.03 },
+  { d: cloth(egg([0, 0.975, -0.012], [0.134, 0.105, 0.108]), 0.001), bone: "pelvis", slot: "pants", k: 0.035 },
+  { d: cloth(egg([0, 1.115, 0.002], [0.142, 0.08, 0.106]), 0.0018), bone: "chest", slot: "shirt", k: 0.05 },
+  { d: cloth(egg([0, 1.2, 0], [0.143, 0.16, 0.105]), 0.0015), bone: "chest", slot: "shirt", k: 0.06 },
+  { d: cloth(egg([0, 1.325, 0.004], [0.176, 0.145, 0.12]), 0.0012), bone: "chest", slot: "shirt", k: 0.06 },
+  { d: limb([-0.125, 1.405, -0.008], [0.125, 1.405, -0.008], [0.068, 0.082, 0.068]), bone: "chest", slot: "shirt", k: 0.06 },
+  { d: limb(NECK, [0, 1.59, 0.012], [0.053, 0.046]), bone: "head", slot: "skin", k: 0.02 },
+  { d: egg(HEAD, [0.076, 0.104, 0.092]), bone: "head", slot: "skin", k: 0.02 },
+  { d: egg([0, 1.572, 0.05], [0.046, 0.04, 0.05]), bone: "head", slot: "skin", k: 0.03 },
   { d: egg([0, 1.62, 0.112], [0.012, 0.022, 0.016]), bone: "head", slot: "skin", k: 0.012 },
 ];
 for (const [J, s] of [[R, "R"], [L, "L"]] as const) {
@@ -50,15 +52,15 @@ for (const [J, s] of [[R, "R"], [L, "L"]] as const) {
   const sh = `shin${s}` as Bone;
   const ft = `foot${s}` as Bone;
   parts.push(
-    { d: cloth(limb(J.shoulder, lerp(J.shoulder, J.elbow, 0.68), [0.072, 0.069, 0.072]), 0.0035), bone: up, slot: "shirt", k: 0.035 },
-    { d: limb(J.shoulder, J.elbow, [0.055, 0.052, 0.043]), bone: up, slot: "under", k: 0.006 },
-    { d: limb(J.elbow, lerp(J.elbow, J.hand, 0.86), [0.043, 0.047, 0.03]), bone: fo, slot: "under", k: 0.02 },
-    { d: egg(J.hand, [0.036, 0.05, 0.042]), bone: fo, slot: "hand", k: 0.012 },
-    { d: cloth(limb(J.hip, J.knee, [0.098, 0.092, 0.07]), 0.0045), bone: th, slot: "pants", k: 0.045 },
-    { d: cloth(limb(J.knee, lerp(J.knee, J.ankle, 0.4), [0.068, 0.07, 0.064]), 0.0045), bone: sh, slot: "pants", k: 0.03 },
-    { d: limb(J.knee, J.ankle, [0.05, 0.057, 0.036]), bone: sh, slot: "sock", k: 0.006 },
-    { d: egg([J.ankle[0], 0.052, 0.0], [0.044, 0.05, 0.078]), bone: ft, slot: "shoe", k: 0.02 },
-    { d: egg([J.toe[0], 0.04, 0.1], [0.048, 0.037, 0.085]), bone: ft, slot: "shoe", k: 0.03 },
+    { d: cloth(limb(J.shoulder, lerp(J.shoulder, J.elbow, 0.68), [0.077, 0.072, 0.07]), 0.0012), bone: up, slot: "shirt", k: 0.06 },
+    { d: limb(J.shoulder, J.elbow, [0.058, 0.056, 0.047]), bone: up, slot: "under", k: 0.006 },
+    { d: limb(J.elbow, lerp(J.elbow, J.hand, 0.86), [0.047, 0.052, 0.034]), bone: fo, slot: "under", k: 0.02 },
+    { d: egg(J.hand, [0.043, 0.058, 0.049]), bone: fo, slot: "hand", k: 0.012 },
+    { d: cloth(limb(J.hip, J.knee, [0.086, 0.083, 0.067]), 0.0015), bone: th, slot: "pants", k: 0.035 },
+    { d: cloth(limb(J.knee, lerp(J.knee, J.ankle, 0.4), [0.067, 0.069, 0.062]), 0.0015), bone: sh, slot: "pants", k: 0.03 },
+    { d: limb(J.knee, J.ankle, [0.05, 0.056, 0.039]), bone: sh, slot: "sock", k: 0.006 },
+    { d: egg([J.ankle[0], 0.054, 0.0], [0.05, 0.054, 0.082]), bone: ft, slot: "shoe", k: 0.02 },
+    { d: egg([J.toe[0], 0.042, 0.1], [0.055, 0.041, 0.09]), bone: ft, slot: "shoe", k: 0.03 },
   );
 }
 
@@ -147,6 +149,20 @@ function save(file: string, m: ReturnType<typeof surfaceNets>, list: Part[], ski
   const own = m.verts.map((p) => list.reduce((a, b) => (b.d(p) < a.d(p) ? b : a)));
   const skin = m.verts.map((p, i) => {
     if (!skinned) return [[0, 1]];
+    // 어깨는 팔을 따라 서서히 넘겨준다. 거리로만 나누면 팔을 들 때 어깨가 공처럼 따로 논다
+    const side = p[0] < 0 ? "R" : "L";
+    const [a, b] = REST[`upper${side}`];
+    const len2 = a.reduce((n, v, k) => n + (b[k] - v) ** 2, 0);
+    const along = a.reduce((n, v, k) => n + (p[k] - v) * (b[k] - v), 0) / Math.sqrt(len2);
+    const up: Bone = `upper${side}`;
+    if ((own[i].bone === "chest" && p[1] > 1.12) || (own[i].bone === up && along < 0.13)) {
+      const ease = (x: number) => { const t = Math.min(1, max(0, x)); return t * t * (3 - 2 * t); };
+      const near = (bone: Bone) => Math.min(...list.filter((q) => q.bone === bone).map((q) => q.d(p)));
+      // 바깥쪽일수록 팔, 안쪽일수록 몸통. 소매 위의 점은 팔 길이 방향으로도 넘겨서 겨드랑이가 늘어나지 않게 한다
+      const out = ease((abs(p[0]) + 0.35 * (p[1] - 1.36) - 0.13) / 0.12);
+      const w = out + (max(out, ease(along / 0.12)) - out) * ease((near("chest") - near(up)) / 0.05);
+      return [[BONES.indexOf("chest"), 1 - w], [BONES.indexOf(up), w]].sort((x, y) => y[1] - x[1]);
+    }
     const cand = [own[i].bone, ...NEAR[own[i].bone]].map((b) => {
       const d = max(0.012, segDist(p, ...REST[b]));
       return [BONES.indexOf(b), d ** -7];
@@ -162,7 +178,11 @@ function save(file: string, m: ReturnType<typeof surfaceNets>, list: Part[], ski
     w[0] += 255 - w[0] - w[1] - w[2] - w[3];
     for (const x of w) o = buf.writeUInt8(x, o);
   }
-  for (const p of own) o = buf.writeUInt8(SLOTS.indexOf(p.slot), o);
+  // 웃옷과 바지는 허리띠(y 1.04)에서 딱 갈라진다
+  own.forEach((p, i) => {
+    const trunk = skinned && (p.slot === "pants" || p.slot === "shirt") && m.verts[i][1] > 0.95 && m.verts[i][1] < 1.15;
+    o = buf.writeUInt8(SLOTS.indexOf(trunk ? (m.verts[i][1] > 1.04 ? "shirt" : "pants") : p.slot), o);
+  });
   for (const t of m.tris) o = buf.writeUInt16LE(t, o);
   writeFileSync(new URL(`../src/assets/${file}`, import.meta.url), buf);
   console.log(file, nv, "정점", m.tris.length / 3, "삼각형", (buf.length / 1024).toFixed(0) + "KB");
