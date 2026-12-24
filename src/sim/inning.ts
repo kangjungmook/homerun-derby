@@ -82,7 +82,7 @@ export function next(s: Real, pitch: Pitch, input: SwingInput | null, swing: Con
     runs = a && b && d ? 1 : 0;
     bases = [true, a || b, (a && b) || d];
   }
-  if (call === "strikeout" || call === "out") outs++;
+  outs += call === "strikeout" ? 1 : play?.outs ?? 0;
   if (!["strike", "ball", "foul"].includes(call)) balls = strikes = 0;
   const batter = (1 - s.pitcher!) as Player;
   const score: [number, number] = [...s.score];

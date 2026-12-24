@@ -246,11 +246,12 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       ball.scale.setScalar(view === "batter" ? seen(ball.position) * 0.8 : 1);
     }
     const crouch = wind > 0.6 && wind < 1.8 ? 1 : 0.35;
-    const kept = fielders.act(dt, time, ball.position, crouch);
+    const kept = fielders.act(dt, time, ball.position, crouch, [p, catcherIdle(mittAt.x, mittAt.y, time)]);
     const ran = runners.act(time, crouch);
     if (kept) {
       ball.position.copy(kept);
       ball.scale.setScalar(seen(kept) * 0.7);
+      if (trailPts.length) trailPts[0].copy(kept); // 꼬리도 던진 공을 따라간다. 잡은 자리에 공이 하나 더 남지 않는다
       shadow.visible = false;
     }
     // 치는 사람의 눈으로 볼 때는 타자와 포수가 보이지 않는다. 카메라가 떠오르면 나타난다

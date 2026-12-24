@@ -74,11 +74,11 @@ export function createRunners(scene: THREE.Scene, batter: ReturnType<typeof crea
         const total = length(m.base, move.to) - LEAD;
         const start = move.tag ? play!.grab!.sec : 0.15;
         const sec = move.tag ? F.tagSec : F.leadSec + (move.to - m.base - 1) * F.baseSec - start;
-        const s = Math.min(1, Math.max(0, (t - start) / sec)) * total;
+        const s = Math.min(move.out ? 0.94 : 1, Math.max(0, (t - start) / sec)) * total; // 잡힌 주자는 루에 닿지 못한다
         const p = along(m.base, LEAD + s);
         m.group.visible = move.to < 4 || s < total;
         if (m.group.visible) moving.unshift({ name: `${m.base}루 주자`, ...p });
-        m.pose(place(s > 0 && s < total ? running(s * 2.1) : readyPose(0, time), p.x, p.z, p.deg));
+        m.pose(place(s > 0 && s < total * (move.out ? 0.94 : 1) ? running(s * 2.1) : readyPose(0, time), p.x, p.z, p.deg));
       }
       const me = play?.moves.at(-1);
       if (!me || t < 0.55) return false;

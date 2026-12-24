@@ -107,6 +107,10 @@ export const CONFIG = {
     inTransfer: 0.85, // 내야수가 잡아서 던지기까지
     outTransfer: 1.15,
     throwSpeed: 33, // m/s, 약 119km/h
+    stepTransfer: 0.2, // 잡은 사람이 직접 루를 밟으러 뛰기까지
+    relayTransfer: 0.6, // 중계나 병살에서 받아서 다시 던지기까지
+    relayOver: 50, // m, 외야에서 이보다 멀면 중계를 거친다
+    contestSec: 1.2, // 홈에 이만큼 늦을 때까지는 그래도 던져 본다
     // 컴퓨터 투수
     zoneShare: 0.6, // 스트라이크를 던질 확률
     behindShare: 0.8, // 3볼이면 존에 넣는다

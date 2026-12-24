@@ -20,8 +20,8 @@ const FULL: Bases = [true, true, true];
 
 describe("수비와 주루", () => {
   it("유격수 정면 땅볼은 1루에서 아웃, 앞에 있던 주자는 한 베이스씩 간다", () => {
-    const p = defend(hit(130, -4, -14, 0), [true, false, true], 0, C);
-    expect(p).toMatchObject({ out: true, fly: false, hit: 0, runs: 1, bases: [false, true, false], toss: { base: 1 } });
+    const p = defend(hit(130, -4, -14, 0), [false, true, true], 0, C);
+    expect(p).toMatchObject({ out: true, outs: 1, fly: false, hit: 0, runs: 1, bases: [false, false, true], throws: [{ base: 1 }] });
     expect(SPOTS[p.grab!.who][0]).toBeLessThan(0);
     expect(defend(hit(130, -4, -14, 0), [true, false, true], 2, C)).toMatchObject({ runs: 0, bases: NONE }); // 세 번째 아웃
   });
@@ -49,10 +49,45 @@ describe("수비와 주루", () => {
       for (const on of [NONE, FULL, [true, false, true], [false, true, false]] as Bases[]) for (const outs of [0, 2]) {
         const p = defend(r, on, outs, C);
         const count = (b: Bases) => b.filter(Boolean).length;
-        if (!(p.out && outs === 2)) expect(count(p.bases) + p.runs + Number(p.out)).toBe(count(on) + 1);
-        if (p.toss) expect(p.toss.end).toBeGreaterThan(p.grab!.sec);
+        expect(outs + p.outs).toBeLessThanOrEqual(3);
+        if (outs + p.outs < 3) expect(count(p.bases) + p.runs + p.outs).toBe(count(on) + 1);
+        // 공은 잡은 사람에게서 시작해 받은 사람이 다시 던지며 이어진다. 던지기 전에 받아야 한다
+        let [who, sec] = [p.grab?.who, p.grab?.sec ?? 0];
+        for (const v of p.throws) {
+          expect(v.by).toBe(who);
+          expect(v.start).toBeGreaterThan(sec);
+          expect(v.end).toBeGreaterThan(v.start);
+          [who, sec] = [v.who, v.end];
+          if (v.who !== v.by) expect(p.posts[v.who]).toEqual([v.x, v.z]);
+        }
       }
     }
+  });
+
+  it("1루에 주자가 있는 땅볼은 병살, 만루면 홈으로 들어오는 주자를 막는다", () => {
+    const p = defend(hit(140, -4, -10, 0), [true, false, false], 0, C);
+    expect(p).toMatchObject({ outs: 2, hit: 0, runs: 0, bases: NONE, throws: [{ base: 2 }, { base: 1 }] });
+    expect(p.throws[1].by).toBe(p.throws[0].who); // 2루에서 받은 사람이 1루로 던진다
+    expect(defend(hit(140, -4, -10, 0), [true, false, false], 2, C).outs).toBe(1);
+    let saved = 0;
+    for (let kmh = 70; kmh <= 160; kmh += 10) for (let spray = -40; spray <= 40; spray += 8) {
+      const q = defend(hit(kmh, -6, spray, 0), FULL, 0, C);
+      if (q.outs && !q.fly && q.moves[0].out) { saved++; expect(q.runs).toBe(0); }
+    }
+    expect(saved).toBeGreaterThan(0);
+  });
+
+  it("먼 외야에서는 중계를 거치고, 중계하러 간 사람의 루는 다른 사람이 지킨다", () => {
+    let relays = 0;
+    for (let kmh = 110; kmh <= 170; kmh += 10) for (let deg = 8; deg <= 30; deg += 6) for (let spray = -40; spray <= 40; spray += 10) {
+      const p = defend(hit(kmh, deg, spray), [false, true, false], 0, C);
+      if (!p.grab || p.throws.length < 2 || p.throws[0].base) continue;
+      relays++;
+      expect(p.throws[0].who).toBeLessThan(4); // 내야수가 받아 넘긴다
+      const spots = p.posts.filter((v) => v !== null).map((v) => v.join());
+      expect(new Set(spots).size).toBe(8); // 모두 다른 자리로 간다
+    }
+    expect(relays).toBeGreaterThan(10);
   });
 
   it("높이 뜬 공은 내려올 때까지 못 잡는다", () => {

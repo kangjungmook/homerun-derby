@@ -85,6 +85,7 @@ let landMs = 0;
 let landed = false;
 let judgeMs = 0; // 판정을 알리는 시각
 let judged = false;
+let passes = 0; // 송구가 글러브에 들어간 횟수
 let caught = Infinity; // 수비수가 타구를 잡는 시각 (ms)
 let opened = false; // 결과판을 폈는가
 let said = false; // 이 타구에 중계 멘트를 했는가
@@ -1449,6 +1450,11 @@ function update(now: number, gap: number) {
       mitted = true;
       audio.mitt();
     }
+    const thrown = mitted ? lastPlay()?.play?.throws.filter((v) => v.by !== v.who && ms >= v.end * 1000).length ?? 0 : 0;
+    if (thrown > passes) {
+      passes = thrown;
+      audio.mitt();
+    }
     const wide = 80; // 이때부터 카메라가 공을 따라간다. 더 늦으면 뜬 공이 화면 위로 사라진다
     if (!told && ms > 180) { // 맞는 순간과 튀어 나가는 공을 글자로 가리지 않는다
       told = true;
@@ -1510,24 +1516,22 @@ function field(r: SwingResult, pitch: Pitch): SwingResult {
   const [x, z] = [f.path[f.landStep * 3], f.path[f.landStep * 3 + 2]];
   const d = Math.hypot(x, z);
   const to = Math.min(d, fenceAt(x, z, cfg.park) - 1.6) / d;
-  scene.play(grab, r.outcome === "foul" ? null : [x * to, z * to], play?.toss);
+  scene.play(grab, r.outcome === "foul" ? null : [x * to, z * to], play);
   if (play) scene.run(play);
   caught = grab ? grab.sec * 1000 : Infinity;
   mitted = false;
+  passes = 0;
   if (!grab) return r;
   const step = Math.round(caught / DT);
   return { ...r, flight: { ...f, path: f.path.slice(0, step * 3 + 3), landStep: Math.min(f.landStep, step) } };
 }
 
-/** 판정이 나는 시각 (ms). 실전의 땅볼은 송구가 1루에 닿을 때, 안타는 타자가 루에 닿거나 공이 앞질러 갈 때 */
+/** 판정이 나는 시각 (ms). 실전의 땅볼은 송구가 루에 닿을 때, 안타는 타자가 루에 닿거나 공이 앞질러 갈 때 */
 function calling(): number {
   if (rush && result!.outcome !== "homerun") return Math.min(Math.max(landMs, 900), 2000); // 담장을 못 넘는 타구는 다 기다리지 않는다
   const p = lastPlay()?.play;
   if (!p || !p.grab || p.fly) return Math.max(landMs, 900);
-  if (p.out) return p.toss!.end * 1000;
-  const R = cfg.real;
-  const home = p.moves.filter((m) => m.from && m.to === 4).map((m) => R.leadSec + (3 - m.from) * R.baseSec);
-  return Math.min(home.length ? Math.max(...home) + 0.2 : R.firstSec + (p.hit - 1) * R.baseSec, p.toss!.end) * 1000;
+  return p.at * 1000;
 }
 
 /** 관중이 숨을 멈출 만한 타구인가 */
@@ -1543,7 +1547,8 @@ function slowdown(r: SwingResult, ms: number): number {
 /** 결과판이 공을 가리지 않고 기다리는 시간 (ms). 땅볼은 구르는 모습을, 나머지는 떨어진 뒤까지 보여 준다 */
 function watchMs(r: SwingResult): number {
   if (rush) return judgeMs + (r.outcome === "homerun" ? 900 : 200);
-  if (lastPlay()?.play && r.outcome !== "homerun") return judgeMs + 1300;
+  const p = lastPlay()?.play;
+  if (p && r.outcome !== "homerun") return Math.max(judgeMs + 1300, ((p.throws.at(-1)?.end ?? 0) + 0.5) * 1000); // 송구가 글러브에 들어갈 때까지 본다
   if (r.outcome === "grounder") return Math.max(1500, Math.min((r.flight!.path.length / 3 - 1) * DT, 3500));
   return Math.max(1500, landMs + (r.outcome === "homerun" ? 1800 : r.outcome === "foul" ? 600 : 1300));
 }
@@ -1606,4 +1611,4 @@ void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promis
 
 // 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
 if (import.meta.env.DEV)
-  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, clock, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuner = () => null) }) });
+  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, clock, fly, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuner = () => null) }) });

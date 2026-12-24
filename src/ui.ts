@@ -562,7 +562,11 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       else if (t.call === "walk") say("볼넷", runs ? `밀어내기 ${runs}` : "1루로 걸어 나갑니다", me);
       else if (t.call === "out") {
         if (t.play!.fly && t.points) return say("희생플라이", line(runs, outs), me);
-        say(t.play!.fly ? (r.outcome === "fly" ? "뜬공 아웃" : "직선타 아웃") : "땅볼 아웃", line(outs, runs), !me);
+        const p = t.play!;
+        const front = p.moves.find((m) => m.from && m.out); // 타자 대신 잡힌 앞 주자
+        if (p.outs > 1) return say("병살", line(outs, runs), !me);
+        if (front) return say(`${["", "", "2루", "3루", "홈"][front.to]}에서 아웃`, line(outs, runs), !me);
+        say(p.fly ? (r.outcome === "fly" ? "뜬공 아웃" : "직선타 아웃") : "땅볼 아웃", line(outs, runs), !me);
       } else if (t.play!.hit === 4) {
         $("what").textContent = "홈런";
         pop(t.points === 4 ? "만루 홈런" : "홈런", t.points > 1 ? runs : "", "gold huge");
