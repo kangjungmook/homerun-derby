@@ -74,6 +74,14 @@ async function handle(q: Record<string, unknown>) {
     return { recorded: true };
   }
   if (q.do === "profile") return token ? db("rpc/derby_profile", "POST", { p_token: hash }) : null;
+  if (q.do === "peek") {
+    const name = String(q.name ?? "").normalize("NFC");
+    return name.length >= 2 && name.length <= 8 ? db("rpc/derby_peek", "POST", { p_name: name }) : null;
+  }
+  if (q.do === "private") {
+    if (!token || typeof q.on !== "boolean") throw new Refuse("로그인한 뒤에 바꿀 수 있습니다");
+    return { private: await db("rpc/derby_private", "POST", { p_token: hash, p_on: q.on }) };
+  }
   if (q.do === "site") {
     const s = await db("rpc/derby_site", "POST", {});
     return s.doc?.closed?.on ? { ...s, staff: await staff(hash) } : s;

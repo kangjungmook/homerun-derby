@@ -50,6 +50,10 @@ export const start = (power: boolean) => call<{ run: string; seed: number }>({ d
 export const finish = (run: string, inputs: (SwingInput | null)[], bat: BatKind, skin?: BatId) => call<Board>({ do: "finish", run, inputs, bat, ...able(!!skin), ...(skin && { skin }) });
 /** 내 지금까지 기록. 서버에 없는 계정이면 null */
 export const profile = () => call<Profile | null>({ do: "profile" });
+/** 남의 프로필. 비공개면 private만 온다. 없는 사람이면 null */
+export const peek = (name: string) => call<Profile | { private: true } | null>({ do: "peek", name });
+/** 내 프로필을 남에게 보일지 정한다 */
+export const hideProfile = (on: boolean) => call<{ private: boolean | null }>({ do: "private", on });
 /** 구글 계정으로 로그인한다. 이 계정에 닉네임이 아직 없으면 null */
 export async function google(credential: string) {
   const r = await call<{ token: string; name: string; merged: boolean } | { name: null }>({ do: "google", credential });

@@ -149,8 +149,9 @@ async function open() {
 
 /** 지금 접속한 사람. 페이지를 보는 동안 30초마다 이것만 다시 받는다 */
 let live: Live = { guests: 0, ids: [] }, online = new Set<number>(), relist = () => {};
-const inNow = () => `지금 ${n(live.ids.length + live.guests)}명 온라인`;
-const inWho = () => `계정 ${n(live.ids.length)}명, 로그인 없이 ${n(live.guests)}명. 누르면 누구인지 봅니다`;
+// 표에는 계정만 있어, 손님까지 더한 수만 적으면 표와 달라 보인다
+const inNow = () => (live.guests ? `온라인 계정 ${n(live.ids.length)}명, 손님 ${n(live.guests)}명` : `지금 ${n(live.ids.length)}명 온라인`);
+const inWho = () => `손님은 로그인하지 않은 사람입니다. 누르면 온라인인 계정을 봅니다`;
 function heard(v: Live) {
   live = v;
   online = new Set(v.ids);
@@ -325,7 +326,7 @@ function people(s: Stats) {
       h("th", { scope: "row" }, h("button", { type: "button", class: "who", "data-id": a.id, "aria-pressed": String(a === now) }, face(a), h("span", {}, a.name))), ...COLS.slice(1).map((c) => h("td", {}, c[1] === seenAt && online.has(a.id) ? h("small", { class: "pill up" }, "온라인") : c[1](a))))));
     const go = (to: number, label: string, ...kids: Kids) => h("button", { type: "button", "aria-label": label, disabled: to < 0 || to >= pages, "aria-current": to === view.at ? "page" : undefined, onclick: () => { view.at = to; chosen = -1; fill(); } }, ...kids);
     const near = [...new Set([0, view.at - 1, view.at, view.at + 1, pages - 1])].filter((i) => i >= 0 && i < pages);
-    foot.replaceChildren(h("p", { class: "note", role: "status" }, list.length ? `${n(list.length)}명 중 ${n(view.at * PER + 1)}~${n(view.at * PER + seen.length)}` : "맞는 계정이 없습니다", view.only === 1 && live.guests ? `. 계정 없이 온라인인 ${n(live.guests)}명은 목록에 없습니다` : ""),
+    foot.replaceChildren(h("p", { class: "note", role: "status" }, list.length ? `${n(list.length)}명 중 ${n(view.at * PER + 1)}~${n(view.at * PER + seen.length)}` : "맞는 계정이 없습니다", view.only === 1 && live.guests ? `. 로그인하지 않은 손님 ${n(live.guests)}명은 이름이 없어 목록에 나오지 않습니다` : ""),
       h("div", {}, go(view.at - 1, "앞쪽", icon("left")), ...near.flatMap((i, k) => [k && i - near[k - 1] > 1 ? h("span", {}, "…") : null, go(i, `${i + 1}쪽`, i + 1)]), go(view.at + 1, "뒤쪽", icon("right"))));
     detail(now);
   }
@@ -369,9 +370,14 @@ function visits(s: Stats) {
     return card("mix", name, "", list.length ? donut(list, "번") : h("p", { class: "note" }, "아직 기록이 없습니다"));
   };
   const top = Math.max(...s.hours), open = s.days === 1 && s.since.entries && kday.format(new Date(s.since.entries)) === s.daily.at(-1)!.d ? Math.max(0, Math.min(16, s.hours.findIndex((v) => v))) : 0;
+  const ways = () => {
+    const list = ([["up", "위로 휘두르기"], ["aim", "조준하고 떼기"]] as const).map(([k, name]) => ({ name, ...(s.ways?.[k] ?? { plays: 0, people: 0, homers: null }) }));
+    const plays = list.reduce((t, w) => t + w.plays, 0), hr = list.filter((w) => w.homers !== null).map((w) => `${w.name} ${w.homers}개`).join(", ");
+    return card("mix", "치는 법", hr ? `한 판 평균 홈런: ${hr}` : "", plays ? donut(list.map((w) => ({ name: `${w.name} (${n(w.people)}명)`, value: w.plays })), "판") : h("p", { class: "note" }, "아직 기록이 없습니다"));
+  };
   return [card("hours", "몇 시에 많이 오나", top ? `${s.hours.indexOf(top)}시에 가장 많이 옵니다. 릴스와 게시물은 그 조금 전에 올려 보세요` : "", bars(s.hours.map((v, i) => ({ label: `${i}시`, title: `${i}시부터 ${i + 1}시`, value: v, now: !!v && v === top })).slice(open), ["입장", "번"])),
     card("back", "다시 온 사람", "처음 온 날에서 그만큼 지난 날", rows(s.back.map((b) => ({ name: `${b.after}일 뒤`, value: b.came, note: b.of ? `${n(b.of)}명 중 ${pct(b.came, b.of)}` : "아직 날이 안 됨" })), "명", Math.max(1, ...s.back.map((b) => b.of)))),
-    mix("로그인", "method"), mix("기기", "device"), mix("운영체제", "platform"), mix("브라우저", "browser"), mix("언어", "language"), mix("게임 버전", "version"),
+    ways(), mix("로그인", "method"), mix("기기", "device"), mix("운영체제", "platform"), mix("브라우저", "browser"), mix("언어", "language"), mix("게임 버전", "version"),
     card("daily", "하루하루 숫자", "", table("하루하루 숫자", ["날짜", "온 사람", "입장", "게임", "랭킹전", "새 계정"], s.daily.filter((d) => d.d >= (s.since.people ? kday.format(new Date(s.since.people)) : "")).reverse().map((d) => [`${+d.d.slice(5, 7)}월 ${+d.d.slice(8)}일`, n(d.people), n(d.entries), n(d.plays), n(d.ranked), n(d.signups)])))];
 }
 

@@ -116,7 +116,7 @@ interface Actions {
   host(mode: Mode, key: string, power: boolean): void;
   join(room: Listed, key: string): void;
   /** 설정이 바뀔 때마다 */
-  changed(): void;
+  changed(): void; voice: (on: boolean) => void;
   /** 사기 전의 배트를 꽂이에서 살펴볼 때 */
   peek(id: BatId): void;
   /** 순위표를 새로 받을 때마다 */
@@ -309,9 +309,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       ${head("설정", `data-go="home"`)}
       <label class="row">소리 크기<input type="range" min="0" max="1" step="0.05" data-k="volume" /></label>
       <label class="row">조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
-      <label class="row">해설 자막<input type="checkbox" data-k="cast" /></label>
+      <label class="row">중계 목소리<input type="checkbox" data-k="voice" /></label>
+      <label class="row">중계 자막<input type="checkbox" data-k="cast" /></label>
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
+      <label class="row" data-id="openRow"><span>프로필 공개<small data-id="openMsg" role="status">순위표에서 내 이름을 누르면 보입니다</small></span><input type="checkbox" data-id="open" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
       <div class="row"${installed ? " hidden" : ""}>주소창 없이 앱으로 열기<button type="button" class="link" data-go="install">방법 보기</button></div>
       <div class="row">버전 ${VERSION}<button type="button" class="link" data-go="notes">패치노트</button></div>
@@ -319,7 +321,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
     </div></section>
     <section data-s="profile" hidden><div class="sheet">
-      ${head("프로필", `data-go="home"`)}
+      ${head("프로필", `data-go="home" data-id="profileBack"`)}
       <div class="idcard"><p class="lv"><small>LEVEL</small><b data-id="pLv"></b></p><h3 data-id="pName"></h3><i class="meter" data-id="pBar"></i><p class="note" data-id="pXp"></p></div>
       <dl class="stats" data-id="stats"></dl>
       <button type="button" class="card" data-id="pTier" data-go="tiers"></button>
@@ -402,7 +404,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     el.hidden = !GOOGLE_CLIENT || (s === "name" && (!!pending || load("google", false)));
     if (el.hidden) return;
     const on = load("google", false);
-    if ((s === "rank" || s === "profile") && on) return void (el.hidden = true); // 로그인했으면 도전 버튼이나 기록이 대신 보인다
+    if (((s === "rank" || s === "profile") && on) || (s === "profile" && peeked)) return void (el.hidden = true); // 로그인했으면 도전 버튼이나 기록이 대신 보인다
     const note = (text: string) => Object.assign(document.createElement("p"), { className: "note", textContent: text });
     const link = (text: string, act: (b: HTMLButtonElement) => void) => {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: text });
@@ -612,9 +614,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat", "rooms"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
+    if (s === "settings") drawOpen();
     if (s === "profile") {
+      if (peeked) $("profileBack").dataset.go = "rank";
+      else $("profileBack").dataset.go = "home";
       drawProfile();
-      void study();
+      if (!peeked) void study();
     }
     if (s === "news") {
       // 목록을 열면 종의 숫자는 지우고, 무엇이 새것인지는 누를 때까지 줄마다 보인다
@@ -859,14 +864,50 @@ export function createMenu(root: HTMLElement, on: Actions) {
     } catch (e) { puzzled = (e as Error).message; }
     home();
     drawProfile();
+    drawOpen();
   }
+  /** 순위표에서 누른 사람. p는 아직 받는 중이면 undefined, 없는 사람이면 null */
+  let peeked: { name: string; p?: Awaited<ReturnType<typeof api.peek>>; why?: string } | null = null;
+  async function visit(name: string) {
+    if (name === load("name", "") && load("google", false)) {
+      peeked = null;
+      show("profile");
+      return void ($("profileBack").dataset.go = "rank");
+    }
+    const v = (peeked = { name } as NonNullable<typeof peeked>);
+    show("profile");
+    try { v.p = await api.peek(name); } catch (e) { v.why = (e as Error).message; }
+    if (peeked === v) drawProfile();
+  }
+  /** 설정의 프로필 공개. 로그인한 사람에게만 보인다 */
+  function drawOpen() {
+    const p = load("google", false) ? profile() : null;
+    $("openRow").hidden = !p;
+    if (p) $<HTMLInputElement>("open").checked = !p.private;
+  }
+  $("open").addEventListener("input", async () => {
+    const box = $<HTMLInputElement>("open"), on = box.checked;
+    box.disabled = true;
+    try {
+      const r = await api.hideProfile(!on), p = profile();
+      if (r.private === null) throw new Error("바꾸지 못했습니다. 다시 로그인해 주세요");
+      if (p) keepProfile({ ...p, private: r.private });
+      $("openMsg").textContent = on ? "순위표에서 내 이름을 누르면 보입니다" : "이제 나만 봅니다";
+    } catch (e) {
+      $("openMsg").textContent = (e as Error).message;
+    }
+    box.disabled = false;
+    drawOpen();
+  });
   function drawProfile() {
-    const on = load("google", false), p = profile(), num = (n: number) => n.toLocaleString("ko");
+    const v = peeked, secret = !!v?.p?.private;
+    const on = !!v || load("google", false), p = v ? (v.p && "games" in v.p ? v.p : null) : profile(), num = (n: number) => n.toLocaleString("ko");
     const { level, have, need } = levelOf(p ? xpOf(p) : 0);
     $("pLv").textContent = on && !p ? "-" : String(level);
-    $("pName").textContent = load("name", "") || "게스트";
+    $("pName").textContent = v?.name ?? (load("name", "") || "게스트");
     $("pBar").style.setProperty("--x", (have / need).toFixed(3));
-    $("pXp").textContent = !on ? "로그인하면 레벨이 오르고 기록이 쌓입니다" : p ? `경험치 ${have}/${need}` : puzzled ? "" : "기록을 불러오는 중입니다";
+    $("pXp").textContent = secret ? "비공개 프로필입니다" : v?.why ?? (v?.p === null ? "프로필을 찾지 못했습니다" : "");
+    if (!$("pXp").textContent) $("pXp").textContent = !on ? "로그인하면 레벨이 오르고 기록이 쌓입니다" : p ? `경험치 ${have}/${need}` : puzzled && !v ? "" : "기록을 불러오는 중입니다";
     $("stats").hidden = !p;
     const cell = (name: string, value: string, unit = "", note = "") => {
       const div = document.createElement("div"), put = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
@@ -880,14 +921,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
       cell("홈런", num(p.homers), "개", `한 판 최다 ${num(p.most)}개`),
       cell("최장 비거리", p.best ? p.best.toFixed(1) : "-", "m"), cell("경기", num(p.games), "판"),
       cell("승률", p.won + p.lost ? `${Math.round((100 * p.won) / (p.won + p.lost))}` : "-", "%", ""), cell("승리", num(p.won), "번"));
-    const seat = on ? latest : null, rp = seat?.rp ?? 0, card = $("pTier");
+    const theirs = v && latest?.tiers?.find((t) => t.name === v.name);
+    const seat = v ? theirs && { seat: theirs.rank, rp: theirs.rp } : on ? latest : null, rp = seat?.rp ?? 0, card = $("pTier");
     card.hidden = !seat?.seat;
     if (seat?.seat) {
       const line = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
       card.className = `card t${tierOf(rp)}`;
       card.replaceChildren(art(badge(tierOf(rp))), line("who", place(rp).name), line("big", `${seat.seat}위`), line("sub", `랭킹전 ${num(rp)}포인트`));
     }
-    $("pNote").textContent = puzzled && on ? puzzled : `한 판에 ${XP.play}, 홈런 하나에 ${XP.homer}, 이기면 ${XP.win} 경험치를 받습니다. 레벨이 오르면 ${XP.coins}코인을 받습니다`;
+    $("pNote").textContent = v ? "" : puzzled && on ? puzzled : `한 판에 ${XP.play}, 홈런 하나에 ${XP.homer}, 이기면 ${XP.win} 경험치를 받습니다. 레벨이 오르면 ${XP.coins}코인을 받습니다`;
   }
 
   const cells = (el: HTMLElement, texts: string[]) => {
@@ -899,9 +941,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const row = (rank: number, name = "", pic = "", more = "", value = "", unit = "", tier = "") => {
     const li = document.createElement("li"), put = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
     li.className = `p${rank} ${tier}${name && name === shown()?.name ? " me" : ""}`;
-    li.append(put("n", String(rank)), art(pic), put("w", name || "비어 있습니다"), put("s", more), put("v", value), put("u", unit));
+    li.append(put("n", String(rank)), art(pic), name ? who(name) : put("w", "비어 있습니다"), put("s", more), put("v", value), put("u", unit));
     return li;
   };
+  function who(name: string) {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "w", textContent: name });
+    b.setAttribute("aria-label", `${name} 프로필 보기`);
+    b.addEventListener("click", () => void visit(name));
+    return b;
+  }
   const seatRow = (r: api.Seat) => row(r.rank, r.name, badge(tierOf(r.rp)), place(r.rp).name, r.rp.toLocaleString("ko"), "포인트", `t${tierOf(r.rp)}`);
   const hitRow = (r: api.Rank) => row(r.rank, r.name, r.skin ? emblem(r.skin) : "", `홈런 ${r.hr}개`, r.pts.toLocaleString("ko"), "점");
   const none = (text: string) => Object.assign(document.createElement("li"), { className: "none", textContent: text });
@@ -1075,6 +1123,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       save("seen", VERSION);
     }
     if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
+    if (b.dataset.go === "profile") peeked = null;
     show(b.dataset.go as Screen);
   }
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]")) b.addEventListener("click", () => follow(b));
@@ -1195,6 +1244,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       Object.assign(settings, { [k]: bool ? i.checked : Number(i.value) });
       save("settings", settings);
       on.changed();
+      if (k === "voice") on.voice(i.checked);
     });
   }
 

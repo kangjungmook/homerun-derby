@@ -357,6 +357,12 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .ranks .n { grid-area: 1 / 1 / span 2; font: 800 1.5rem / 1 var(--num); text-align: center; }
 .ranks i { grid-area: 1 / 2 / span 2; width: 42px; height: 37px; }
 .ranks i:has(.emblem) { width: 38px; height: 38px; }
+/* 이름이 버튼이다. 누르는 자리는 줄 전체 */
+.ranks li { position: relative; }
+.ranks button.w { width: 100%; min-height: 0; padding: 0; text-align: left; }
+.ranks button.w::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.ranks button.w:active { scale: none; }
+.ranks button.w:active::after { background: oklch(1 0 0 / 0.08); }
 .ranks .w { grid-area: 1 / 3; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ranks .s { grid-area: 2 / 3; color: color-mix(in oklab, var(--a, var(--muted)) 82%, white); font-size: 0.875rem; font-weight: 700; line-height: 1.25; }
 .ranks .v { grid-area: 1 / 4; font: 800 1.5rem / 1 var(--num); text-align: right; white-space: nowrap; }

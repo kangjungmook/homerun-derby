@@ -6,7 +6,7 @@ import { isId, newId, parsePlay } from "../src/play-event";
 const play = { id: "0123456789abcdef0123456789abcdef", mode: "rush", level: "normal", done: true, homers: 3, best: 121.5, won: null };
 
 test("경기 통계는 아는 값만 받는다", () => {
-  expect(parsePlay({ ...play, token: "x" })).toEqual({ ...play, ab: null, hits: null });
+  expect(parsePlay({ ...play, token: "x" })).toEqual({ ...play, ab: null, hits: null, way: null });
   for (const bad of [{ id: "x" }, { mode: "<b>" }, { level: "" }, { done: 1 }, { homers: -1 }, { homers: 1.5 }, { homers: 1000 }, { best: 301 }, { best: NaN }, { won: "yes" }])
     expect(parsePlay({ ...play, ...bad })).toBeNull();
   for (const bad of [null, "x", [], {}]) expect(parsePlay(bad)).toBeNull();

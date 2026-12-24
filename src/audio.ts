@@ -8,6 +8,7 @@ let noise: AudioBuffer;
 let master: GainNode | null = null;
 let loud = 1;
 let crowdGain: GainNode;
+let stands: GainNode; // 중계석이 말하는 동안 관중을 낮춘다
 let crowdTone: BiquadFilterNode;
 const MURMUR = 0.12;
 
@@ -52,7 +53,8 @@ export function setup(c: BaseAudioContext) {
   crowdTone = c.createBiquadFilter();
   crowdTone.type = "lowpass";
   crowdTone.frequency.value = 900;
-  crowdTone.connect(crowdGain).connect(out);
+  stands = c.createGain();
+  crowdTone.connect(crowdGain).connect(stands).connect(out);
   for (const [f, q, rate, wob] of [[480, 0.9, 1, 0.23], [1050, 1.1, 0.83, 0.37], [2100, 1.2, 1.13, 0.61]]) {
     const src = c.createBufferSource();
     src.buffer = noise;
@@ -73,6 +75,12 @@ export function setup(c: BaseAudioContext) {
     src.start();
     lfo.start();
   }
+}
+
+/** 중계석 목소리가 나갈 곳. 첫 터치 전에는 없다 */
+export const bus = () => ctx && { ctx, out };
+export function duck(on: boolean) {
+  if (ctx) stands.gain.setTargetAtTime(on ? 0.4 : 1, ctx.currentTime, on ? 0.06 : 0.3);
 }
 
 /** 0 = 무음, 1 = 기본 */

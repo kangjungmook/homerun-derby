@@ -24,7 +24,7 @@ async function rpc(name: string, body: object) {
 async function stats(email: string, google: string, days: unknown) {
   const p_days = [1, 7, 30, 90].includes(days as number) ? days : 30;
   const data = await rpc("derby_admin", { p_email: email, p_google: google, p_days });
-  return data && { ...data, more: await rpc("derby_admin_more", { p_days }), live: await rpc("derby_online", {}) };
+  return data && { ...data, more: await rpc("derby_admin_more", { p_days }), live: await rpc("derby_online", {}), ways: await rpc("derby_ways", { p_days }) };
 }
 /** 지금 접속한 사람만. 페이지가 열려 있는 동안 자주 부르므로 통계는 다시 세지 않는다 */
 const live = async (email: string, google: string) => (await rpc("derby_is_admin", { p_email: email, p_google: google })) ? rpc("derby_online", {}) : null;

@@ -5,7 +5,9 @@ import type { Player } from "./sim/duel";
 
 /** 로그인한 사람의 지금까지 기록. 서버가 계정의 끝난 판을 모두 더해 준다.
  *  paid: 경험치로 치는 홈런 (한 판에 XP.cap개까지), most: 한 판에 가장 많이 친 홈런, ab: 실전의 타수 */
-export interface Profile { games: number; homers: number; paid: number; best: number; most: number; won: number; lost: number; ab: number; hits: number }
+export interface Profile { games: number; homers: number; paid: number; best: number; most: number; won: number; lost: number; ab: number; hits: number;
+  /** 남에게 보이지 않기로 했다 */
+  private?: boolean }
 export const XP = { play: 10, homer: 5, win: 20, cap: 40, coins: 50 }; // cap은 서버의 derby_profile과 같아야 한다
 
 export const xpOf = (p: Profile) => p.games * XP.play + p.paid * XP.homer + p.won * XP.win;
@@ -20,7 +22,7 @@ type End = Partial<Pick<PlayEvent, "homers" | "best" | "won" | "ab" | "hits">>;
 export function plus(p: Profile, e: End): Profile {
   const hr = e.homers ?? 0;
   return {
-    games: p.games + 1, homers: p.homers + hr, paid: p.paid + Math.min(XP.cap, hr), best: Math.max(p.best, e.best ?? 0), most: Math.max(p.most, hr),
+    ...p, games: p.games + 1, homers: p.homers + hr, paid: p.paid + Math.min(XP.cap, hr), best: Math.max(p.best, e.best ?? 0), most: Math.max(p.most, hr),
     won: p.won + +(e.won === true), lost: p.lost + +(e.won === false), ab: p.ab + (e.ab ?? 0), hits: p.hits + (e.hits ?? 0),
   };
 }

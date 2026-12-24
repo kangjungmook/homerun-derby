@@ -23,4 +23,6 @@ export interface Stats {
   back: { after: number; of: number; came: number }[];
   mix: Record<string, Record<string, number>> | null;
   accounts: Account[]; more: More; live: Live;
+  /** 치는 법마다 쓰는 사람과 판 수, 한 판 평균 홈런 */
+  ways?: Record<"up" | "aim", { plays: number; people: number; homers: number | null }>;
 }
