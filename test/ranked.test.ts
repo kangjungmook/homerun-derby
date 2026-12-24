@@ -7,7 +7,7 @@ import { makePitches, type Pitch } from "../src/sim/pitch";
 import { gains, goesOn, playRanked, points, RANKED } from "../src/sim/ranked";
 
 const hr = (distance: number) => ({ outcome: "homerun" as const, distance });
-const out = { outcome: "fly" as const, distance: 90 };
+const out = { outcome: "fly" as const, distance: 60 };
 /** 한가운데를 정확히 맞혀 넘기는 스윙 */
 const hit = (p: Pitch) => ({ t: Math.round(p.plateSec * 10000), x: Math.round(p.plateX * 1000), y: Math.round(p.plateY * 1000) - 25, a: 0, s: 9000 });
 const swings = (seed: number, n: number) => makePitches(seed, C, n).map(hit);
@@ -17,6 +17,12 @@ test("홈런 거리가 점수이고, 이어 치면 더 붙다가 cap에서 멈�
   expect(points([hr(120), hr(120), hr(120)])).toBe(360 + 20 + 40);
   expect(gains(Array(8).fill(hr(100))).map((g) => g.bonus)).toEqual([0, 20, 40, 60, 80, 100, 100, 100]);
   expect(points([out, out])).toBe(0);
+});
+
+test("넘어가지 않아도 80m를 넘긴 페어 타구는 거리의 절반을 받고, 연속 홈런은 끊긴다", () => {
+  const far = (outcome: "fly" | "liner" | "foul", distance: number) => ({ outcome, distance });
+  expect(points([far("fly", 110), far("liner", 80), far("fly", 79.9), far("foul", 120)])).toBe(55 + 40);
+  expect(points([hr(120), far("fly", 100), hr(120)])).toBe(120 + 50 + 120);
 });
 
 test("마지막 공부터는 홈런을 치는 동안만 이어진다", () => {

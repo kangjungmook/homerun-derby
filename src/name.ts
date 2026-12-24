@@ -14,14 +14,18 @@ const LEET: Record<string, string> = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7
 /** 대소문자만 다른 이름은 같은 이름으로 본다 */
 export const nameKey = (name: string) => name.normalize("NFC").toLowerCase();
 
+/** 이름에 쓸 수 없는 말이 들어 있는가. n은 소문자이고 띄어쓰기가 없다.
+ *  숫자를 끼우거나(시1발) 숫자로 바꾸거나(sh1t) 글자를 늘인(fuuck) 것도 함께 본다 */
+export function rude(n: string): boolean {
+  const forms = [n, n.replace(/\d/g, ""), n.replace(/[013457]/g, (d) => LEET[d])];
+  return forms.flatMap((f) => [f, f.replace(/(.)\1+/g, "$1")]).some((f) => BAD.some((r) => r.test(f)));
+}
+
 /** 쓸 수 없으면 이유를, 쓸 수 있으면 null을 준다 */
 export function nameProblem(name: string): string | null {
   const n = nameKey(name);
   if (!/^[가-힣a-z0-9]*$/.test(n)) return "한글, 영문, 숫자만 쓸 수 있습니다. 띄어쓰기와 자음만 쓰기는 안 됩니다";
   if (n.length < 2 || n.length > 8) return "2자에서 8자까지 쓸 수 있습니다";
   if (!/[가-힣a-z]/.test(n)) return "숫자만으로는 만들 수 없습니다";
-  // 숫자를 끼우거나(시1발) 숫자로 바꾸거나(sh1t) 글자를 늘인(fuuck) 것도 함께 본다
-  const forms = [n, n.replace(/\d/g, ""), n.replace(/[013457]/g, (d) => LEET[d])];
-  const bad = forms.flatMap((f) => [f, f.replace(/(.)\1+/g, "$1")]).some((f) => BAD.some((r) => r.test(f)));
-  return bad ? "쓸 수 없는 말이 들어 있습니다" : null;
+  return rude(n) ? "쓸 수 없는 말이 들어 있습니다" : null;
 }

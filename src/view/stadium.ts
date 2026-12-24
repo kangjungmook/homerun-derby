@@ -5,11 +5,12 @@ import type { Config } from "../config";
 import logoUrl from "../assets/jungmook.webp";
 import { fenceAt } from "../sim/flight";
 import { oklch } from "./color";
+import { dust, halo, lit, rays } from "./glow";
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const BLOCKS = 16; // 관중석을 나눠 그리는 구역 수
 const EDGE = 112; // 관중석이 둘러싼 각도 (0 = 중견수 방향)
-const HAZE = oklch(0.27, 0.022, 255);
+const HAZE = oklch(0.31, 0.035, 258);
 const LOWER = { near: 2, far: 25, y0: 3.4, y1: 15 };
 const UPPER = { near: 23, far: 41, y0: 19.5, y1: 32 };
 
@@ -189,7 +190,7 @@ function groundMaterial(park: Config["park"]) {
 
         // 조명탑 빛이 겹치는 내야가 가장 밝다
         col *= mix(1.22, 0.66, smoothstep(6.0, 125.0, length(vP - vec2(0.0, -14.0))));
-        col = mix(col, uHaze, smoothstep(60.0, 260.0, vD) * 0.4);
+        col = mix(col, uHaze, smoothstep(50.0, 230.0, vD) * 0.5);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -339,7 +340,7 @@ function crowd(park: Config["park"]) {
         t.rgb /= t.a;
         vec3 c = (t.r * vShirt + t.g * uSkin * 0.8 + t.b * vec3(0.02, 0.016, 0.014)) * vLit;
         c = mix(c, vec3(1.0), vFlash * step(0.5, vU.y));
-        gl_FragColor = vec4(mix(c, uHaze, smoothstep(40.0, 260.0, vD) * 0.36), 1.0);
+        gl_FragColor = vec4(mix(c, uHaze, smoothstep(40.0, 240.0, vD) * 0.46), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -609,7 +610,7 @@ function floodlights(park: Config["park"], scene: THREE.Scene) {
     new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec2 vU; void main() { float g = max(0.0, 1.0 - length(vU)); gl_FragColor = vec4(vec3(1.0, 0.96, 0.88) * (g * g * g * 0.5 + 0.22 * max(0.0, 1.0 - abs(vU.x)) * exp(-abs(vU.y) * 38.0)), 1.0); }`,
+      fragmentShader: `varying vec2 vU; void main() { float g = max(0.0, 1.0 - length(vU)); gl_FragColor = vec4(vec3(1.0, 0.96, 0.88) * (g * g * g * ${lit("bloom") ? "0.8 + g * 0.07" : "0.5"} + 0.22 * max(0.0, 1.0 - abs(vU.x)) * exp(-abs(vU.y) * 38.0)), 1.0); }`,
     }), angles.length,
   );
   const o = new THREE.Object3D();
@@ -647,6 +648,9 @@ function floodlights(park: Config["park"], scene: THREE.Scene) {
     m.frustumCulled = false;
     scene.add(m);
   }
+  const beams = rays(angles.map((t) => new THREE.Vector3(Math.sin(rad(t)), 0, -Math.cos(rad(t))).multiplyScalar(edge(t, park) + 45).setY(Math.abs(t) > 80 ? 44 : 52)));
+  if (lit("rays")) scene.add(beams.mesh);
+  return beams;
 }
 
 export interface Hero { title: string; name: string; detail: string }
@@ -667,6 +671,9 @@ function scoreboard(park: Config["park"], scene: THREE.Scene) {
   const back = new THREE.Mesh(new THREE.BoxGeometry(37.6, 17.4, 1), steel);
   back.position.set(0, 42.5, z - 0.7);
   scene.add(board, back);
+  const shine = halo(78, 48, oklch(0.6, 0.08, 235), 0.55);
+  shine.position.set(0, 42.5, z - 1.5);
+  if (lit("bloom")) scene.add(shine);
   for (const x of [-12, 0, 12]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(1, 14, 1), steel);
     leg.position.set(x, 28, z - 1);
@@ -779,7 +786,8 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
   }
   const people = crowd(park);
   scene.add(people.mesh);
-  floodlights(park, scene);
+  const beams = floodlights(park, scene), motes = dust();
+  if (lit("dust")) scene.add(motes.mesh);
   const screen = scoreboard(park, scene);
   return {
     crowd: people.mat.uniforms,
@@ -790,7 +798,9 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
     ribbon: led.say,
     /** 화면에 안 잡히는 시점에서는 관중을 그리지 않는다 */
     showCrowd: (on: boolean) => void (people.mesh.visible = on),
-    tick(time: number) {
+    tick(time: number, px: number) {
+      beams.tick(time);
+      motes.tick(time, px);
       people.mat.uniforms.uTime.value = time;
       led.map.offset.x = (time * 0.02) % 1;
     },

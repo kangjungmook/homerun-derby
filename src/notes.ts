@@ -1,7 +1,7 @@
 export type Kind = "추가" | "개선" | "수정";
 export type Art = "load" | "derby" | "rank" | "rush" | "bat" | "boss" | "real" | "icon";
 /** 글 아래에 넣는 사진. src/assets/notes의 파일 이름이고 scripts/note-pic.py로 만든다 */
-export type Pic = "pitches" | "toss" | "quests" | "shop" | "cheer" | "aim" | "field" | "field2" | "tiger" | "profile";
+export type Pic = "pitches" | "toss" | "quests" | "shop" | "cheer" | "aim" | "field" | "field2" | "tiger" | "profile" | "club" | "night";
 interface Note { v: string; art: Art; date: string; title: string; items: [Kind, string, Pic?][] }
 
 /**
@@ -9,6 +9,13 @@ interface Note { v: string; art: Art; date: string; title: string; items: [Kind,
  * 가운데 숫자는 새로 할 것이 생겼을 때, 끝 숫자는 고치기만 했을 때 올린다. 게임하는 사람이 알아들을 말로 적는다
  */
 export const NOTES: Note[] = [
+  { v: "1.22.0", art: "real", date: "2026.12.25", title: "구단과 야간 경기장", items: [
+    ["추가", "구단: 최대 5명이 모여 다른 구단과 3연전을 합니다. 하루에 한 타석씩 치고, 많이 친 3명의 홈런을 더해 이깁니다. 300코인으로 만들거나 모집 중인 구단에 들어가세요", "club"],
+    ["추가", "구단 채팅: 우리 구단끼리만 봅니다. 불쾌한 글은 신고하거나 그 사람을 차단할 수 있습니다"],
+    ["추가", "소식: 누가 어떤 기록을 냈고 어느 구단이 이겼는지 보고 박수를 보냅니다"],
+    ["개선", "랭킹전에서 홈런이 아니어도 80m 넘게 날아간 타구는 거리의 절반을 점수로 받습니다. 목표에 못 미쳤을 때 깎이는 포인트도 줄었습니다"],
+    ["개선", "경기장 조명을 새로 했습니다. 조명탑에서 빛줄기가 내려오고 잔디와 유니폼의 색이 또렷해졌습니다", "night"],
+  ] },
   { v: "1.21.0", art: "real", date: "2026.12.25", title: "너클볼과 쉬워진 투수", items: [
     ["추가", "새 구종: 너클볼, 포크볼, 커터, 슬로커브를 던질 수 있습니다. 너클볼은 어디로 휠지 던지는 사람도 모릅니다. 실전 야구와 도장깨기의 투수도 새 공을 던집니다", "pitches"],
     ["개선", "던지는 법이 쉬워졌습니다. 화살표 쪽으로 긋지 않아도 되고, 흰 선이 금색 칸에 올 때 누르기만 하면 노린 곳으로 갑니다", "toss"],

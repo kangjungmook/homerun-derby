@@ -410,3 +410,11 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
 .uses .rows { margin-top: 22px; }
 .modes > .daily { grid-column: 1 / -1; }
 .trio { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: var(--gap); }
+
+/* 신고 */
+.page.reports { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.report blockquote { margin: 16px 0 0; padding: 14px 16px; border-radius: 15px; background: var(--soft); font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+.report .who2 { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.judge { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.judge .note { flex-basis: 100%; }
+nav small.hot { background: #d93025; }

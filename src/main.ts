@@ -2,6 +2,9 @@ import "@fontsource/barlow-condensed/latin-600.css";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/barlow-condensed/latin-800.css";
 import "./style.css";
+import "./club.css";
+import type { AtBat } from "./club-api";
+import { needed, withMine } from "./club-ui";
 import { Vector3 } from "three";
 import * as audio from "./audio";
 import * as api from "./api";
@@ -125,6 +128,7 @@ let pace = 1;
 let loose = false; // 멈췄던 공이 튀어 나갔는가
 let told = false; // 얼마나 잘 맞았는지 알렸는가
 let run: string | null = null; // 랭킹전이면 서버가 준 판 번호
+let bout: AtBat | null = null; // 구단 3연전의 타석이면 서버가 준 공과 지금 점수
 let able = false; // 능력 랭킹전인가
 let armed: BatId = "standard"; // 능력 랭킹전에 들고 나온 배트. 자정에 오늘의 배트가 바뀌어도 이 판은 그대로 친다
 let game = 0; // 늦게 온 서버 응답이 다음 판의 화면을 바꾸지 않게 한다
@@ -223,6 +227,11 @@ function showScore(n: number) {
     else ui.net(!b ? "" : king && total <= king.pts ? `${batName(armed)} ${king.name === b.name ? "내 1등 기록" : "1등"}까지 ${pt(king.pts - total)}` : !total ? `${batName(armed)} 1등 자리가 비어 있습니다` : `지금 ${batName(armed)} 1등 점수입니다${rank ? `. 전체 ${rank}위` : ""}`);
     return scene.board(["BALL", "HR", "SCORE"], [more ? `+${n - cfg.pitch.count}` : `${n}/${cfg.pitch.count}`, String(g.homeRuns), String(total)]);
   }
+  if (bout) {
+    const [us, need] = [withMine(bout, g.homeRuns), needed(bout) - g.homeRuns], left = cfg.pitch.count - results.length;
+    ui.net(need <= 0 ? (us > bout.them ? `${us} : ${bout.them}, 이기고 있습니다` : `${us} : ${bout.them}`) : need > left ? `지금 ${us} : ${bout.them}` : `지금 ${us} : ${bout.them}, 홈런 ${need}개면 앞섭니다`);
+    return scene.board(["US", "BALL", "THEM"], [String(us), `${n}/${cfg.pitch.count}`, String(bout.them)]);
+  }
   ui.net("");
   scene.board(["BALL", "HR", "BEST"], [drill ? "연습" : `${n}/${cfg.pitch.count}`, String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
@@ -262,6 +271,17 @@ const menu = createMenu(root, {
     scene.follow(false);
   },
   board: showChampion,
+  dye(mine, foe) {
+    scene.dye(mine, foe);
+    scene.follow(false);
+  },
+  club(b, mine, foe) {
+    real = false;
+    setLevel("normal", duelBat(bat()));
+    wield();
+    scene.dye(mine, foe, false);
+    newGame(null, b.seed, false, b);
+  },
 });
 
 /** 이번 공에 배트의 능력을 건다. 앞 공에 걸린 것은 먼저 푼다. 수치를 직접 바꾼 판에는 걸지 않는다 */
@@ -278,7 +298,7 @@ function charge(b: Boost | null) {
   base = JSON.stringify(cfg);
 }
 /** 혼자 하는 판에서 능력이 걸리는 것은 홈런 더비, 30초 더비, 능력 랭킹전이다 */
-const powered = () => !isDuel && !real && (!run || able) && !drill;
+const powered = () => !isDuel && !real && (!run || able) && !bout && !drill;
 
 function setLevel(l: Level, b = held) {
   plain = boost = null;
@@ -325,7 +345,7 @@ function showChampion(b: api.Board) {
 }
 
 /** 메뉴로 돌아간다. 대결하던 사람은 방 목록으로 간다 */
-function toMenu(screen: "home" | "rank" | "rooms" | "quests" = match && !saving ? "rooms" : "home") {
+function toMenu(screen: "home" | "rank" | "rooms" | "quests" | "club" = match && !saving ? "rooms" : "home") {
   leave();
   game++;
   phase = "menu";
@@ -395,6 +415,22 @@ async function report(id: string, sent: (SwingInput | null)[], used?: BatId) {
     ui.after(best ? `이번 주 최고 기록입니다. ${pt(me.pts)}` : `${seatGap(seat, rp, b.tiers ?? [])}. 이번 주 내 최고 ${pt(me.pts)}`, again, board);
   } catch (e) {
     if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void report(id, sent, used)], board);
+  }
+}
+
+/** 구단 3연전의 타석을 보내고 구단 화면으로 돌아간다 */
+async function hand(b: AtBat, sent: (SwingInput | null)[]) {
+  const mine = game, kind = held;
+  const back: Act = ["우리 구단 보기", () => { menu.club.toGame(); toMenu("club"); }];
+  ui.after("기록을 보내는 중입니다", back, ["", () => {}], true);
+  try {
+    const s = await menu.club.finish(b.id, sent, kind);
+    if (mine !== game) return;
+    const now = s?.scores[s.game - 1];
+    if (now && now[0] > now[1]) audio.fanfare();
+    ui.after(now ? `오늘 경기 ${now[0]} : ${now[1]}${now[0] > now[1] ? ", 이기고 있습니다" : ""}` : "", back, ["", () => {}]);
+  } catch (e) {
+    if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void hand(b, sent)], back);
   }
 }
 
@@ -479,11 +515,12 @@ async function retry() {
   await menu.challenge(() => toMenu("rank"));
 }
 
-function newGame(id: string | null = null, given?: number, power = false) {
+function newGame(id: string | null = null, given?: number, power = false, at: AtBat | null = null) {
   game++;
   isDuel = false;
   watched = false;
   run = id;
+  bout = at;
   able = power;
   playStart(id ? "ranked" : foe() ? "boss" : real ? "real" : rush ? "rush" : "derby", level);
   audio.unlock();
@@ -497,7 +534,7 @@ function newGame(id: string | null = null, given?: number, power = false) {
   inputs = [];
   results = [];
   streak = 0;
-  drill = id || real || rush || load(drillKey(), false) ? 0 : PRACTICE.length;
+  drill = id || at || real || rush || load(drillKey(), false) ? 0 : PRACTICE.length;
   touched = warmed = false;
   spare = 3;
   ui.mode(real ? "real" : rush ? "rush" : "alone");
@@ -996,6 +1033,7 @@ function next(now: number) {
   ui.end(g, tuned, run ? gains(g.results) : null);
   if (!tuned) pay([["끝까지 치기", PAY.play], homerPay(g.homeRuns), ["랭킹전", run ? PAY.ranked : 0]]);
   if (run) return void report(run, inputs, able ? armed : undefined);
+  if (bout) return void hand(bout, inputs);
   const best = !tuned && keepBest(level, g.homeRuns, g.best);
   ui.after(best ? "이 난이도의 내 최고 기록입니다" : "", ["10구 다시 치기", () => newGame()], ["메뉴로", () => toMenu()], false, tuned ? null : suggest(g.homeRuns));
 }
@@ -1620,6 +1658,12 @@ void menu.refresh();
 void menu.sync(true);
 countStay();
 // 초대 링크로 들어왔다. 소리를 켜려면 한 번 눌러야 하므로 바로 시작하지 않는다
+const summoned = params.get("club");
+if (summoned && /^\d{4,6}(\.[0-9a-f]{0,32})?$/.test(summoned)) {
+  save("clubInvite", summoned);
+  history.replaceState(null, "", location.pathname);
+  if (menu.entered()) menu.show("home");
+}
 const invited = params.get("room");
 if (isRoom(invited)) enter(invited, history.state?.role === 0 ? 0 : 1, params.get("mode") === "real" ? "real" : "derby", params.get("power") === "1", true, history.state?.listed ?? null);
 

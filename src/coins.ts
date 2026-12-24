@@ -3,7 +3,7 @@ import { isBat, type Level } from "./config";
 import { load, save } from "./store";
 export * from "./bats";
 
-export const PAY = { daily: 50, play: 10, homer: { easy: 5, normal: 10, hard: 15 }, ranked: 20, win: { easy: 20, normal: 30, hard: 45 }, boss: 100, duel: 30, king: 30 };
+export const PAY = { daily: 50, play: 10, homer: { easy: 5, normal: 10, hard: 15 }, ranked: 20, win: { easy: 20, normal: 30, hard: 45 }, boss: 100, duel: 30, king: 30, series: { win: 150, play: 60 }, practice: { win: 60, play: 30 } };
 
 // 코인이 생기기 전에 이긴 투수의 몫을 한 번 준다
 if (load("coins", -1) < 0) save("coins", PAY.boss * load("beaten", 0));

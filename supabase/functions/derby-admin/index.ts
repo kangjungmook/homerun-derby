@@ -39,6 +39,10 @@ async function change(email: string, google: string, act: unknown, text: string)
     if (!Number.isSafeInteger(v.id) || typeof v.on !== "boolean") throw new Refuse("잘못된 요청입니다");
     return rpc("derby_hide", { p_email: email, p_google: google, p_player: v.id, p_on: v.on });
   }
+  if (act === "judge") {
+    if (!Number.isSafeInteger(v.id) || !["ok", "drop", "mute", "rename"].includes(v.did)) throw new Refuse("잘못된 요청입니다");
+    return rpc("club_judge", { p_email: email, p_google: google, p_id: v.id, p_did: v.did });
+  }
   const next = parseSite(v.site);
   if (!next || !Number.isInteger(v.rev)) throw new Refuse("적은 내용을 다시 확인해 주세요");
   const now = await rpc("derby_site", {}), what = changes((now.doc && parseSite(now.doc)) ?? PLAIN, next);
@@ -56,7 +60,7 @@ async function byGoogle(q: Record<string, unknown>) {
   if (!c || c.nonce !== ADMIN_NONCE || c.email_verified !== true || typeof c.email !== "string") return null;
   const [email, google] = [await sha(c.email.toLowerCase()), await sha(`google:${c.sub}`)];
   if (q.act === "live") return live(email, google);
-  if (q.act !== undefined) return (q.act === "set" || q.act === "hide") && typeof q.text === "string" ? change(email, google, q.act, q.text) : null;
+  if (q.act !== undefined) return (q.act === "set" || q.act === "hide" || q.act === "judge") && typeof q.text === "string" ? change(email, google, q.act, q.text) : null;
   const data = await stats(email, google, q.days), key = halfOf(q.key);
   return data && key ? { ...data, device: await rpc("derby_device_add", { p_email: email, p_google: google, p_x: key.x, p_y: key.y }) } : data;
 }

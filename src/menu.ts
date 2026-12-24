@@ -25,6 +25,8 @@ import { isKey, watchRooms, type Listed } from "./net";
 import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { gains, points, RANKED } from "./sim/ranked";
+import type { AtBat } from "./club-api";
+import { createClub } from "./club-ui";
 import { nextSeason, place, PLACING, pt, TIERS, tierOf, timeLeft } from "./rank";
 import { BAT_IDS, FRESH, PAY, SHOP, arm, arms, bat, buy, coins, everything, inShop, kindOf, lent, openAll, owns, skin, woodSkin, type BatId } from "./coins";
 import { average, keepProfile, levelOf, profile, XP, xpOf } from "./profile";
@@ -52,7 +54,7 @@ export function keepBest(level: Level, hr: number, best: number): boolean {
 }
 
 /** 점수 보는 법에 보이는 예시. 점수는 진짜 규칙으로 센다 */
-const SAMPLE = ([123, 118, 130, 0] as const).map((distance) => ({ outcome: distance ? "homerun" as const : "fly" as const, distance }));
+const SAMPLE = ([123, 118, 104, 52] as const).map((distance) => ({ outcome: distance > 110 ? "homerun" as const : "fly" as const, distance }));
 
 type Ninth = { streak: number; best: number };
 /** 혼자 하는 실전(ninth)과 투수 모드(saves)의 난이도별 연승 */
@@ -129,6 +131,10 @@ interface Actions {
   peek(id: BatId): void;
   /** 유니폼을 입어 보고 세리머니를 미리 볼 때 */
   tryOn(fit: number, cheer: Cheer | ""): void;
+  /** 구단 화면 뒤의 선수에게 구단 색을 입힌다. foe가 있으면 상대와 마주 세운다 */
+  dye(mine: number, foe?: number | null): void;
+  /** 구단 3연전의 타석에 선다 */
+  club(b: AtBat, mine: number, foe: number | null): void;
   /** 순위표를 새로 받을 때마다 */
   board(b: api.Board): void;
   /** 화면 뒤로 보일 장면이 바뀔 때마다 */
@@ -252,9 +258,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="score" hidden><div class="sheet">
       ${head("점수 보는 법", `data-go="tiers"`)}
-      <p class="say">홈런이 날아간 거리가 점수입니다</p>
+      <p class="say">홈런은 날아간 거리만큼, 넘어가지 않아도 ${RANKED.far}m를 넘기면 거리의 절반을 받습니다</p>
       <ol class="sample" aria-label="점수 예시">
-        ${gains(SAMPLE).map((g, i) => `<li${g.chain ? "" : ` class="miss"`}><span>${i + 1}구</span><b>${g.chain ? `홈런 ${g.far}m` : "뜬공"}</b><em>${g.bonus ? `${g.chain}개 연속 +${g.bonus}` : ""}</em><strong>${pt(g.far + g.bonus)}</strong></li>`).join("")}
+        ${gains(SAMPLE).map((g, i) => `<li${g.far ? "" : ` class="miss"`}><span>${i + 1}구</span><b>${g.chain ? "홈런" : "뜬공"} ${SAMPLE[i].distance}m</b><em>${g.bonus ? `${g.chain}개 연속 +${g.bonus}` : g.far && !g.chain ? "거리의 절반" : ""}</em><strong>${pt(g.far + g.bonus)}</strong></li>`).join("")}
         <li class="sum"><b>합계</b><strong>${pt(points(SAMPLE))}</strong></li>
       </ol>
       <ul class="facts">
@@ -274,15 +280,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       </ol>
       <p class="note" data-id="season"></p>
     </div></section>
-    <section data-s="club" hidden><div class="sheet">
-      ${head("구단")}
-      <p class="soon">구단은 준비 중입니다</p>
-      <ul class="plan">
-        <li>구단을 만들고 친구를 초대합니다</li>
-        <li>단원들의 홈런을 모아 구단끼리 겨룹니다</li>
-        <li>우리 구단 색 유니폼을 함께 입습니다</li>
-      </ul>
-    </div></section>
+    <section data-s="club" hidden></section>
     <section data-s="rooms" hidden><div class="sheet">
       <header><h2>대결방 <small data-id="roomCount"></small></h2></header>
       <ul class="rooms" data-id="rooms" tabindex="0" aria-label="지금 열린 방"></ul>
@@ -390,7 +388,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <nav class="tabs" aria-label="메뉴">
       <button type="button" data-go="home">${TAB.home}<span>홈</span></button>
       <button type="button" data-go="rank">${TAB.rank}<span>랭킹전</span></button>
-      <button type="button" data-go="club">${TAB.club}<span>구단</span></button>
+      <button type="button" data-go="club">${TAB.club}<span>구단</span><em class="many" data-id="clubMany" hidden></em></button>
       <button type="button" data-go="bat">${TAB.bat}<span>상점</span></button>
       <button type="button" data-go="rooms">${TAB.duel}<span>대결</span></button>
     </nav>
@@ -476,6 +474,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         return void ($("nameMsg").textContent = "이 구글 계정으로 쓸 닉네임을 정해 주세요");
       }
       guest = false;
+      club.reset();
       await recheck();
       const to = s === "name" ? back : s === "login" ? "home" : s;
       show(to);
@@ -626,6 +625,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
       s = "closed";
     } else if (s === "closed") s = "home";
     if (s === "home") void sync();
+    // 구단 초대 링크로 들어왔으면 로그인 화면을 지난 뒤 그 구단부터 보인다
+    if (s === "home" && load("clubInvite", "") && (guest || !GOOGLE_CLIENT || load("google", false))) s = "club";
     if ((s === "make" || s === "key") && off("duel")) s = "rooms";
     // 로그인하지 않았으면 들어올 때마다 로그인 화면부터 보인다
     if (s === "home" && GOOGLE_CLIENT && !load("google", false) && !guest) s = "login";
@@ -639,7 +640,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (s === "home" || s === "settings") home();
     if (s === "settings") drawOpen();
     if (s === "profile") {
-      if (peeked) $("profileBack").dataset.go = "rank";
+      if (peeked) $("profileBack").dataset.go = visitedFrom;
       else $("profileBack").dataset.go = "home";
       drawProfile();
       if (!peeked) void study();
@@ -667,7 +668,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (s === "rank") on.look(s, -1);
     else if (s === "bat") { /* 고른 종류에 맞는 장면을 stock이 띄운다 */ }
     else if (s === "tiers" || s === "score" || s === "kings") on.look("rank", -1);
-    else look();
+    else if (s !== "club") look();
+    club.show(s === "club");
+    if (s === "home") club.peek();
     purse();
     if (s === "bat") {
       fresh.clear();
@@ -849,6 +852,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
     pick(i);
   });
 
+  const club = createClub(box.querySelector('[data-s="club"]')!, {
+    stage: on.dye,
+    plain: () => on.look("rank", -1),
+    tabs: (v) => void (box.querySelector<HTMLElement>(".tabs")!.hidden = !v),
+    badge(n) { $("clubMany").hidden = !n; $("clubMany").textContent = String(n); },
+    login: () => show("login"),
+    visit: (name) => void visit(name, "club"),
+    choose: (go) => (settings.way ? go() : choosing(() => { show("club"); go(); })),
+    play(b, mine, foe) { box.hidden = true; club.show(false); on.club(b, mine, foe); },
+    prize: on.prize,
+    purse,
+  });
   /** 도장깨기면 고른 투수가 그 옷을 입고 나온다 */
   const look = () => on.look(mode === "boss" ? "real" : mode === "rush" ? "derby" : mode, mode === "boss" ? foe : mode === "save" ? load("uniform", -1) : -1);
   const choose = (m: Pick) => {
@@ -980,11 +995,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
   /** 순위표에서 누른 사람. p는 아직 받는 중이면 undefined, 없는 사람이면 null */
   let peeked: { name: string; p?: Awaited<ReturnType<typeof api.peek>>; why?: string } | null = null;
-  async function visit(name: string) {
+  let visitedFrom: Screen = "rank";
+  async function visit(name: string, from: Screen = "rank") {
+    visitedFrom = from;
     if (name === load("name", "") && load("google", false)) {
       peeked = null;
       show("profile");
-      return void ($("profileBack").dataset.go = "rank");
+      return void ($("profileBack").dataset.go = from);
     }
     const v = (peeked = { name } as NonNullable<typeof peeked>);
     show("profile");
@@ -1337,6 +1354,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     b.disabled = true;
     try {
       await api.leave();
+      club.reset();
       guest = false;
       show("home"); // 로그인하지 않았으니 로그인 화면이 나온다
       void refresh();
@@ -1440,7 +1458,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
 
   void study();
-  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, sync, latest: (able = false) => (able ? abled : latest), pick: (l: Level) => {
+  return { club, entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, sync, latest: (able = false) => (able ? abled : latest), pick: (l: Level) => {
     level = l;
     save("level", l);
     home();

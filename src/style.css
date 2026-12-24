@@ -1,3 +1,5 @@
+@font-face { font-family: "Poster"; src: url("./assets/poster.woff2") format("woff2"); font-display: swap; unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7A3; }
+@font-face { font-family: "Poster"; src: url("./assets/poster-latin.woff2") format("woff2"); font-display: swap; unicode-range: U+0020-007E; }
 @font-face { font-family: "Call"; src: url("./assets/call.woff") format("woff"); font-display: swap; }
 /* 상자를 쌓지 않는다. 아래에서 올라오는 어둠 위에 글자를 얹고, 고른 것은 하양, 할 일은 주황 하나로 보인다 */
 :root {
@@ -13,6 +15,7 @@
   --team-b: oklch(0.62 0.12 255);
   --num: "Barlow Condensed", "Arial Narrow", sans-serif;
   --body: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --poster: "Poster", "Call", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --head: "Call", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --fs-s: clamp(0.8125rem, 0.75rem + 0.3vw, 0.9375rem);
   --fs-m: clamp(1rem, 0.92rem + 0.4vw, 1.1875rem);

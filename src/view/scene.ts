@@ -4,11 +4,13 @@ import { FITS, type Cheer } from "../closet";
 import type { Config } from "../config";
 import { createBats, createRack } from "./bat";
 import { createReticle } from "./reticle";
+import { edge, lit } from "./glow";
 import { oklch } from "./color";
 import { createFielders } from "./fielders";
 import { batterEnter, batterIdle, batterLoop, faceBatter, facePitcher, batterSwing, catcherIdle, createPerson, pitcherPose, place, type Kit } from "./people";
 import { CHEER_SEC, cheerPose } from "./cheer";
 import { createFx } from "./fx";
+import { hue } from "../crest";
 import { type Arm, forearmGeometry, gripGeometry, placeArm, upperArmGeometry } from "./hands";
 import type { Bases } from "../sim/field";
 import type { Arm as Form } from "../sim/pitch";
@@ -21,7 +23,7 @@ const HOME_LOOK = new THREE.Vector3(0, 0.45, -18.44);
 const HOME_FOV = 46;
 /** 메인 화면의 배경. derby 휘두르는 타자, real 마주 선 투수, save 마운드에서 본 타자, rank 전광판, bat 배트 꽂이, fit 옷과 세리머니를 보는 타자 */
 type Lch = [number, number, number];
-export type Backdrop = "derby" | "real" | "save" | "rank" | "bat" | "fit";
+export type Backdrop = "derby" | "real" | "save" | "rank" | "bat" | "fit" | "club";
 export type View = "batter" | "cheer" | "pitcher" | "enter" | "versus" | Backdrop;
 // 투수 시점은 센터 쪽 중계 카메라처럼 멀리서 당겨 찍는다
 const VIEWS = {
@@ -38,6 +40,8 @@ const VIEWS = {
   // 홈런을 치고 이쪽을 보는 타자. 낮은 데서 올려다봐 하늘과 외야가 뒤에 깔린다
   cheer: { pos: new THREE.Vector3(0.3, 0.55, 6.4), look: new THREE.Vector3(0, 1.3, 0), fov: 30, near: 0.05 },
   fit: { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 24, near: 0.05 },
+  // 구단 옷을 입고 이쪽을 보는 타자
+  club: { pos: new THREE.Vector3(0.35, 0.95, 5), look: new THREE.Vector3(0, 1.12, 0), fov: 30, near: 0.05 },
   bat: { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, near: 0.05 },
 };
 const HITTERS = ["7", "8", "10", "25", "3", "13", "22", "34", "5"]; // 타순대로의 등번호
@@ -80,6 +84,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   const sun = new THREE.DirectionalLight(oklch(0.98, 0.01, 90), 2.2);
   sun.position.set(-4, 10, 6);
   scene.add(sun);
+  const vignette = edge();
+  vignette.visible = lit("edge");
+  scene.add(vignette);
 
   // 선수들. 투수가 공을 놓는 손이 투구 궤적의 시작점과 겹치도록 세운다
   const RUBBER = { x: 0.45, z: -cfg.pitch.distance - 1.56 };
@@ -140,7 +147,12 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     own.add(hand, fore, upper);
     return { hand, fore, upper };
   });
-  let worn = -1;
+  let worn = -1, dyed = "";
+  const sleeves = (k?: Kit) => {
+    for (const g of new Set(arms.flatMap((a) => [a.hand.geometry, a.fore.geometry, a.upper.geometry]))) g.dispose();
+    const [hand, fore, upper] = k ? [gripGeometry(k.under, k.glove), forearmGeometry(k.under), upperArmGeometry(k.under, k.shirt)] : [gripGeometry(), forearmGeometry(), upperArmGeometry()];
+    for (const a of arms) [a.hand.geometry, a.fore.geometry, a.upper.geometry] = [hand, fore, upper];
+  };
   own.add(bat);
   scene.add(own);
   const POLES = [new THREE.Vector3(-0.1, -1, -0.3), new THREE.Vector3(0.1, -1, 0.5)]; // 팔꿈치가 벌어지는 쪽
@@ -267,7 +279,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       heldBat.quaternion.setFromUnitVectors(UP, dir.set(...f.dir).normalize());
       return;
     }
-    if (view === "cheer" || view === "fit") {
+    if (view === "cheer" || view === "fit" || view === "club") {
       catcher.group.visible = false;
       batter.group.visible = true;
       if (view === "fit" && party && time - partyAt > CHEER_SEC + 0.7) celebrate(party); // 상점에서는 되풀이해 보여 준다
@@ -376,6 +388,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       lens.material.uniforms.uAspect.value = w / h;
     }
     for (const w of who) w.visible = false;
+    vignette.visible = false; // 아래 lens가 가장자리를 어둡게 한다
     renderer.setViewport(0, 0, sw / pixelRatio, sh / pixelRatio);
     renderer.render(scene, camera);
     renderer.copyFramebufferToTexture(behind);
@@ -385,6 +398,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     lens.material.uniforms.uBlur.value = 0;
     renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
     renderer.render(lens, camera);
+    vignette.visible = lit("edge");
     for (const w of who) w.visible = true;
     for (const o of [...who, sky, sun]) o.traverse((c) => c.layers.enable(1));
     const [day, at] = [[sky.intensity, sun.intensity], sun.position.clone()];
@@ -427,6 +441,20 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       camera.position.copy(v.pos);
       look.copy(v.look.set(0, 1.08, 0));
       camera.setViewOffset(w, h, side ? Math.min(w * 0.46, 400) / 2 : 0, h / 2 - (top + end) / 2, w, h);
+      camera.updateProjectionMatrix();
+    }
+    // 구단 화면의 아래 판은 내용마다 높이가 다르다. 그 위 빈 곳에 선수가 오게 한다
+    const sheet = view === "club" || view === "versus" ? document.querySelector(".menu:not([hidden]) .clubpage .stage + .sheet") : null;
+    if (sheet && !(h <= 520 && w > h)) {
+      // 머리끝(1.72m)을 빈 곳의 맨 위에 두고, 적어도 허리(1m)까지는 보이게 줄인다
+      const top = (document.querySelector(".clubpage .own")?.getBoundingClientRect().bottom ?? 26) + 22;
+      const v = VIEWS[view], eye = new THREE.PerspectiveCamera(v.fov, w / h, 0.05, 100);
+      eye.position.copy(v.pos);
+      eye.lookAt(v.look);
+      eye.updateMatrixWorld();
+      const [head, waist] = [1.72, 0.95].map((y) => (-new THREE.Vector3(0, y, 0).project(eye).y * h) / 2);
+      camera.zoom = Math.max(0.5, Math.min(1.1 * fit, (sheet.getBoundingClientRect().top + 34 - top) / (waist - head)));
+      camera.setViewOffset(w, h, 0, h / 2 + head * camera.zoom - top, w, h);
       camera.updateProjectionMatrix();
     }
     if (view === "bat") {
@@ -473,15 +501,36 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       batter.dress(hitter(0), second ? 1 : 0.008);
       this.setView("versus");
     },
+    /** 구단 색으로 만든 옷. 던지는 사람은 foe, 치는 사람은 mine. show가 있으면 메뉴 뒤에 세우고, 아니면 타석에 선다. null이면 연습 구단 */
+    dye(mine: number, foe?: number | null, show = true) {
+      const kit = (i: number | null): Kit => {
+        const [a, b] = i === null ? ["0.52 0.02 262", "0.9 0.01 90"] : hue(i).map((c) => c.slice(6, -1));
+        const [main, edge] = [a, b].map((c) => c.split(" ").map(Number) as Lch), pale = main[0] > 0.8;
+        const deep: Lch = pale ? edge : [main[0] * 0.82, main[1], main[2]];
+        return { shirt: oklch(...main), cap: oklch(...deep), under: oklch(...deep), trim: oklch(...edge), pants: pale ? oklch(0.9, 0.01, 90) : oklch(0.86, 0.008, 90), number: "10" };
+      };
+      const key = `${mine},${foe},${show}`;
+      if (key === dyed && show) return resize();
+      [KITS[0], KITS[1]] = show && foe !== undefined ? [kit(mine), kit(foe)] : [foe === undefined ? PLAIN[0] : kit(foe), kit(mine)];
+      sleeves(KITS[1]);
+      worn = -2;
+      dyed = "";
+      if (!show) return dress(kitOf);
+      if (foe !== undefined) this.versus(true, true);
+      else {
+        party = "";
+        this.setAlone("club");
+      }
+      dyed = key;
+    },
     /** 도장깨기의 몇 번째 투수가 던지고, 나는 누구에게서 얻은 옷을 입는가. -1이면 원래 옷 */
     wear(foe: number, mine: number) {
+      dyed = "";
       KITS[0] = SUITS[foe] ?? PLAIN[0];
       const k = KITS[1] = SUITS[mine] ?? PLAIN[1];
       if (mine !== worn) {
         worn = mine;
-        for (const g of new Set(arms.flatMap((a) => [a.hand.geometry, a.fore.geometry, a.upper.geometry]))) g.dispose();
-        const [hand, fore, upper] = SUITS[mine] ? [gripGeometry(k.under, k.glove), forearmGeometry(k.under), upperArmGeometry(k.under, k.shirt)] : [gripGeometry(), forearmGeometry(), upperArmGeometry()];
-        for (const a of arms) [a.hand.geometry, a.fore.geometry, a.upper.geometry] = [hand, fore, upper];
+        sleeves(SUITS[mine] && k);
       }
       dress(kitOf);
     },
@@ -785,7 +834,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     render(dt: number, pace = 1) {
       time += dt * pace;
       for (const who of [pitcher, batter, catcher]) who.detail(view !== "batter"); // 타석에서는 투수도 18m 밖에 있다
-      stadium.tick(time);
+      stadium.tick(time, renderer.domElement.height);
       stadium.crowd.uBall.value.copy(following ? ball.position : FAR);
       act(dt);
       if (view === "bat") rack.tick(dt, time, drifting);

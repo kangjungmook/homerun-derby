@@ -127,3 +127,20 @@ export async function invite(url: string): Promise<string> {
     return `이 주소를 친구에게 보내세요: ${url}`; // https가 아니거나 복사가 막힌 브라우저
   }
 }
+
+/** 구단 채팅에 새 글이 있다는 신호. 줄 이름은 구단원만 서버에서 받는다. 글은 싣지 않는다 */
+export async function hearPing(name: string, hear: () => void): Promise<{ ping(): void; close(): void }> {
+  const client = await dial();
+  const channel = client.channel(`derby-club-${name}`);
+  channel.on("broadcast", { event: "ping" }, hear);
+  channel.subscribe();
+  const wake = () => { if (!document.hidden && !client.isConnected()) client.connect(); };
+  document.addEventListener("visibilitychange", wake);
+  return {
+    ping: () => void channel.send({ type: "broadcast", event: "ping", payload: {} }),
+    close() {
+      document.removeEventListener("visibilitychange", wake);
+      void client.disconnect();
+    },
+  };
+}

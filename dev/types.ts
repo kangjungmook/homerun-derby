@@ -1,7 +1,10 @@
 export interface Day { d: string; entries: number; people: number; plays: number; signups: number; ranked: number }
 /** 한 사람이 쓴 시간(초). play는 경기한 시간, most는 하루에 가장 오래, longest와 usual은 한 판, last는 최근 14일 */
 export interface Spent { hidden: boolean; rp: number; secs: number; play: number; today: number; week: number; most: number; days: number; last: Record<string, number>; longest: number | null; usual: number | null; modes: Record<string, number>; hours: Record<string, number> }
+/** 처리하지 않은 신고 */
+export interface Report { id: number; at: string; reason: number; text: string; chat: boolean; name: string | null; player: number | null; muted: boolean | null; club: string | null; before: number }
 export interface More {
+  reports?: Report[];
   /** 모드와 난이도마다 끝까지 한 판과 이긴 판, 그리고 구종과 상점과 도전과제를 쓴 개수 */
   fresh?: { modes: { mode: string; level: string; plays: number; finished: number; judged: number; won: number }[]; uses: { kind: string; item: string; n: number }[] };
   site: { rev: number; doc: unknown; at: string }; log: { at: string; what: string[] }[]; who: Record<string, Spent>;

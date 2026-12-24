@@ -17,6 +17,7 @@ import { forget, keep, saved, type Device } from "./device";
 import { h } from "./dom";
 import stadium from "./stadium.webp";
 import { manage } from "./manage";
+import { reports } from "./reports";
 import { clock, spent } from "./time";
 import type { Account, Live, Stats } from "./types";
 import { button, card, hms, icon, ICON, picture, table, type Kids, toGame } from "./ui";
@@ -106,7 +107,7 @@ async function leave() {
 }
 
 /** 바꾸는 요청을 보낸다. 되면 빈 글, 안 되면 까닭을 준다 */
-async function post(act: "set" | "hide", value: object): Promise<string> {
+async function post(act: "set" | "hide" | "judge", value: object): Promise<string> {
   const text = JSON.stringify(value), d = device;
   try {
     const r = await send(d ? await asDevice(d, act, text) : { credential, act, text });
@@ -186,7 +187,7 @@ const span = (s: Stats) => (s.days === 1 ? "오늘" : `최근 ${s.days}일`);
 const said = (v: number, unit = "") => (v ? `${n(v)}${unit}` : "-");
 
 // 메뉴. 주소 뒤 #에는 메뉴 이름만 들어가고, 여기 없는 이름은 요약으로 본다
-const PAGES = { home: ["요약", "home", home], people: ["계정", "people", people], time: ["시간", "clock", (s: Stats) => clock(s, see)], modes: ["모드", "play", modes], visits: ["방문", "chart", visits], manage: ["관리", "tune", (s: Stats) => manage(s, post, () => draw(s))] } as const;
+const PAGES = { home: ["요약", "home", home], people: ["계정", "people", people], time: ["시간", "clock", (s: Stats) => clock(s, see)], modes: ["모드", "play", modes], visits: ["방문", "chart", visits], reports: ["신고", "flag", (s: Stats) => reports(s, post, see)], manage: ["관리", "tune", (s: Stats) => manage(s, post, () => draw(s))] } as const;
 type Page = keyof typeof PAGES;
 const here = (): Page => { const k = location.hash.slice(1); return Object.hasOwn(PAGES, k) ? (k as Page) : "home"; };
 let last: Stats | null = null;
@@ -201,12 +202,12 @@ function draw(s: Stats) {
   const parts = [
     h("aside", { class: "side" },
       h("div", { class: "brand" }, picture("/icon-192.png", "logo"), h("b", {}, "홈런 더비")),
-      h("nav", { "aria-label": "메뉴" }, h("p", {}, "메뉴"), ...(Object.keys(PAGES) as Page[]).map((k) => button("", () => { chosen = -1; location.hash = k; }, icon(PAGES[k][1]), h("span", {}, PAGES[k][0]), k === "people" ? h("small", {}, n(t.accounts)) : null)), h("p", {}, "바로가기"), toGame("", icon("open"), h("span", {}, "게임 열기"))),
+      h("nav", { "aria-label": "메뉴" }, h("p", {}, "메뉴"), ...(Object.keys(PAGES) as Page[]).map((k) => button("", () => { chosen = -1; location.hash = k; }, icon(PAGES[k][1]), h("span", {}, PAGES[k][0]), k === "people" ? h("small", {}, n(t.accounts)) : k === "reports" && s.more.reports?.length ? h("small", { class: "hot" }, n(s.more.reports.length)) : null)), h("p", {}, "바로가기"), toGame("", icon("open"), h("span", {}, "게임 열기"))),
       h("dl", { class: "sofar" }, arcs(), h("dt", {}, "지금까지"), ...([["계정", t.accounts, "명"], ["입장", t.entries, "번"], ["게임", t.plays, "판"], ["랭킹전", t.ranked, "판"]] as const).map(([k, v, u]) => h("dd", {}, h("span", {}, k), h("b", {}, `${n(v)}${u}`))))),
     h("div", { class: "main" },
       h("header", { class: "bar" }, h("div", {}, h("h1", {}, title), h("p", { class: "note", id: "say", role: "status" }, `${when(s.now)} 기준`)),
         h("button", { type: "button", class: "livepill", id: "live", title: inWho(), onclick: () => { [view.find, view.only, view.at, chosen] = ["", 1, 0, -1]; if (page === "people") draw(s); else location.hash = "people"; } }, h("i"), h("span", {}, inNow())),
-        ...(page === "people" ? [] : page === "manage" ? [seek] : [seek, range]),
+        ...(page === "people" ? [] : page === "manage" || page === "reports" ? [seek] : [seek, range]),
         h("div", { class: "tools" }, toGame("round play", icon("open")), h("button", { type: "button", class: "round", "aria-label": "새로고침", title: "새로고침", onclick: () => void open() }, icon("refresh")),
           h("button", { type: "button", class: "round", "aria-label": "로그아웃", title: "로그아웃", onclick: () => void leave() }, icon("out")))),
       h("div", { class: `page ${page}` }, ...body(s).filter((x) => x !== null))),

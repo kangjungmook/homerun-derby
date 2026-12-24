@@ -829,8 +829,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     /** 랭킹전에서 이 공으로 얻은 점수. 얻지 못했거나 랭킹전이 아니면 숨긴다 */
     gain(g: { far: number; bonus: number; chain: number } | null) {
-      $("gain").hidden = !g?.chain;
-      if (g?.chain) $("gain").textContent = `+${g.far + g.bonus}점${g.bonus ? ` (${g.chain}연속 +${g.bonus})` : ""}`;
+      $("gain").hidden = !g?.far;
+      if (g?.far) $("gain").textContent = `+${g.far + g.bonus}점${g.bonus ? ` (${g.chain}연속 +${g.bonus})` : ""}`;
     },
     /** won: 랭킹전이면 공마다 얻은 점수 */
     end(g: GameResult, adjusted: boolean, won: { far: number; bonus: number }[] | null = null) {
