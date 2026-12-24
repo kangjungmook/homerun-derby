@@ -98,6 +98,8 @@ const STRAY = 0.45;
 /** 지금까지의 공만 보고 짐작한 도착점. 휘는 공은 다가올수록 제자리로 꺾인다. bend는 투수 쪽에서 본 [오른쪽, 아래] m */
 export function guess(pitch: Pitch, ms: number, bend: [number, number]): [number, number] {
   const left = 1 - within(ms / (pitch.plateSec * 1000), 0, 1);
+  // 너클볼은 어디로 올지 끝까지 흔들린다
+  if (pitch.type === "knuckle") return [pitch.plateX + Math.sin(left * 9 + pitch.kmh) * 0.2 * left, pitch.plateY + Math.cos(left * 7 + pitch.kmh) * 0.14 * left];
   const k = left * left * STRAY / (Math.hypot(...bend) + STRAY); // 크게 휘는 공도 스트라이크 존 근처에서 꺾여 들어온다
   return [pitch.plateX + bend[0] * k, pitch.plateY + bend[1] * k];
 }

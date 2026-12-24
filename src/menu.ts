@@ -8,6 +8,7 @@ import { cheerThumb, emblem, fitThumb, tintOf, thumb } from "./emblem";
 import { POWERS } from "./power";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
+import { used } from "./play-log";
 import { claim, feats, hasFace, readyCount } from "./feats";
 import { face, FACES, FREE_FACES, isFace, myFace, seal, wearFace } from "./face";
 import { earnedFace, QUESTS, type Quest } from "./quest";
@@ -105,6 +106,7 @@ const WAY: Record<Exclude<Way, "">, { name: string; note: string; steps: [string
 
 /** 업데이트 내용의 버전마다 붙는 그림 */
 const COVER: Record<Exclude<Art, "rank">, string> = { load: loadArt, derby: derbyArt, rush: rushArt, bat: derbyArt, boss: bossArt, real: realArt, icon: "/icon-192.png" };
+const PICS = import.meta.glob<string>("./assets/notes/*.webp", { eager: true, query: "?url", import: "default" });
 const KIND: Record<Kind, string> = { 추가: "new", 개선: "up", 수정: "fix" };
 
 interface Actions {
@@ -346,8 +348,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="quests" hidden><div class="sheet">
       ${head("도전과제", `data-go="profile"`)}
-      <p class="note" data-id="qNote" role="status"></p>
-      <ul class="rooms quests" data-id="quests" tabindex="0" aria-label="도전과제 목록"></ul>
+      <div class="qtop"><b data-id="qSum"></b><p class="note" data-id="qNote" role="status"></p><i class="meter" data-id="qBar"></i></div>
+      <div class="quests" data-id="quests" tabindex="0" role="region" aria-label="도전과제 목록"></div>
     </div></section>
     <section data-s="news" hidden><div class="sheet">
       ${head("공지", `data-go="home"`)}
@@ -360,7 +362,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         ${NOTES.map((n, i) => `<li>
           <div class="cover ${n.art}">${n.art === "rank" ? `<i class="t${TIERS.length - 1}">${badge(TIERS.length - 1)}</i>` : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}
             <p><b>${n.v}</b>${i ? "" : "<em>지금 버전</em>"}</p><h3>${n.title}</h3><time>${n.date}</time></div>
-          <ul>${n.items.map(([k, t]) => `<li><b class="${KIND[k]}">${k}</b><span>${t}</span></li>`).join("")}</ul>${i ? "" : insta("<b>업데이트 소식은 인스타에서</b><small></small>")}</li>`).join("")}
+          <ul>${n.items.map(([k, t, pic]) => `<li><b class="${KIND[k]}">${k}</b><span>${t}</span>${pic ? `<img src="${PICS[`./assets/notes/${pic}.webp`]}" alt="" width="720" height="405" loading="lazy" decoding="async" />` : ""}</li>`).join("")}</ul>${i ? "" : insta("<b>업데이트 소식은 인스타에서</b><small></small>")}</li>`).join("")}
       </ol>
     </div></section>
     <section data-s="way" hidden><div class="sheet">
@@ -838,6 +840,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       return show("home");
     }
     if (!g.buy(i.value)) return;
+    used([{ kind: aisle, item: i.value, n: 1 }]);
     fresh.add(aisle + i.value);
     g.use(i.value); // 사면 바로 쓴다
     purse();
@@ -1038,26 +1041,50 @@ export function createMenu(root: HTMLElement, on: Actions) {
       // 이 폰에는 이미 적었다. 서버에 적지 못하면 남에게만 예전 그림이 보인다
       try { await api.pickFace(n); } catch { $("faceMsg").textContent = "다른 사람에게는 아직 예전 그림이 보입니다. 잠시 뒤 다시 골라 주세요"; }
     });
-  const prize = (q: Quest) => (q.bat ? batName(q.bat) : q.face !== undefined ? `움직이는 그림 '${FACES[q.face]}'` : `${q.coin}코인`);
-  /** 받을 것, 거의 다 한 것, 받은 것 순서로 적는다 */
+  /** 보상을 받고 무엇을 받았는지 한 줄로 알린다 */
+  function takePrizes(list: Quest[]) {
+    const got = list.filter(claim);
+    if (!got.length) return;
+    used(got.map((q) => ({ kind: "quest", item: q.id, n: 1 })));
+    on.prize();
+    purse();
+    home();
+    if (box.querySelector<HTMLElement>("[data-s=bat]")!.hidden === false) stock();
+    const sum = got.reduce((n, q) => n + (q.coin ?? 0), 0), bats = got.flatMap((q) => (q.bat ? [batName(q.bat)] : [])), pics = got.filter((q) => q.face !== undefined).length;
+    drawQuests("받은 보상: " + [sum && `${sum.toLocaleString("ko")}코인`, ...bats, pics && `움직이는 그림 ${pics}개`].filter(Boolean).join(", ") + (bats.length ? ". 배트는 장비에 있습니다" : pics ? ". 그림은 프로필에서 바꿉니다" : ""));
+    $("quests").scrollTop = 0;
+  }
+  /** 특별 보상과 코인 보상을 나눠, 받을 것, 거의 다 한 것, 받은 것 순서로 놓는다 */
   function drawQuests(said = "") {
     const all = feats(), rank = (f: (typeof all)[number]) => (f.ready ? 2 : f.got ? -1 : f.now / f.q.goal);
-    $("qNote").textContent = said || `${all.length}개 가운데 ${all.filter((f) => f.got || f.ready).length}개를 이뤘습니다`;
-    $("quests").replaceChildren(...all.sort((a, b) => rank(b) - rank(a)).map(({ q, now, got, ready }) => {
-      const li = document.createElement("li"), num = (n: number) => (q.stat === "best" ? `${Math.floor(n)}m` : n.toLocaleString("ko"));
-      li.className = got ? "got" : ready ? "ready" : "";
-      li.innerHTML = `<div><i class="prize">${q.bat ? thumb(q.bat) : q.face !== undefined ? face(q.face) : `<i class="coin"></i>`}</i><span><b>${q.text}</b><small>${prize(q)}</small>${got || ready ? "" : `<i class="meter" style="--v:${(now / q.goal).toFixed(3)}"></i>`}</span>${ready ? `<button type="button" class="take">받기</button>` : `<em>${got ? ICON.check : `${num(now)}/${num(q.goal)}`}</em>`}</div>`;
-      li.querySelector("button")?.addEventListener("click", () => {
-        if (!claim(q)) return;
-        on.prize();
-        purse();
-        home();
-        if (box.querySelector<HTMLElement>("[data-s=bat]")!.hidden === false) stock();
-        drawQuests(q.coin ? `${prize(q)}을 받았습니다` : q.bat ? `${prize(q)}를 받았습니다. 상점 옆 장비에서 고르세요` : "움직이는 그림을 받았습니다. 프로필에서 바꿔 보세요");
-        $("quests").scrollTop = 0;
-      });
+    const won = all.filter((f) => f.got || f.ready).length, due = all.filter((f) => f.ready);
+    $("qSum").innerHTML = `${won}<small>/${all.length}</small>`;
+    $("qBar").style.setProperty("--v", String(won / all.length));
+    $("qNote").textContent = said || (due.length ? `받을 보상이 ${due.length}개 있습니다` : won === all.length ? "모두 이뤘습니다" : "이룰 때마다 보상을 받습니다");
+    const card = ({ q, now, got, ready }: (typeof all)[number]) => {
+      const li = document.createElement("li"), num = (n: number) => (q.stat === "best" ? `${Math.floor(n)}` : n.toLocaleString("ko")), unit = q.stat === "best" ? "m" : "";
+      li.className = `${q.coin ? "" : `gem ${q.bat ? "bat" : "pic"} `}${got ? "got" : ready ? "ready" : ""}`;
+      const foot = ready ? `<button type="button" class="take">받기</button>` : got ? `<span class="done">${ICON.check}받음</span>` : `<i class="meter" style="--v:${(now / q.goal).toFixed(3)}"></i><em>${num(now)}/${num(q.goal)}${unit}</em>`;
+      li.innerHTML = q.coin ? `<span class="sum"><i class="coin"></i>${q.coin}</span><b>${q.text}</b>${foot}`
+        : `<i class="prize">${q.bat ? thumb(q.bat) : face(q.face!)}</i><b>${q.bat ? batName(q.bat) : FACES[q.face!]}</b><small>${q.text}</small>${foot}`;
+      li.querySelector("button")?.addEventListener("click", () => takePrizes([q]));
       return li;
-    }));
+    };
+    const part = (name: string, cls: string, list: typeof all) => {
+      const h = document.createElement("h3"), ul = document.createElement("ul");
+      h.textContent = name;
+      ul.className = cls;
+      ul.append(...list.sort((a, b) => rank(b) - rank(a)).map(card));
+      return [h, ul];
+    };
+    const every: HTMLElement[] = [];
+    if (due.length > 1) {
+      const b = document.createElement("button");
+      Object.assign(b, { type: "button", className: "go all", textContent: `${due.length}개 모두 받기` });
+      b.addEventListener("click", () => takePrizes(due.map((f) => f.q)));
+      every.push(b);
+    }
+    $("quests").replaceChildren(...every, ...part("코인으로 못 사는 보상", "", all.filter((f) => !f.q.coin)), ...part("코인 보상", "pay2", all.filter((f) => f.q.coin)));
   }
   function drawProfile() {
     const v = peeked, secret = !!v?.p?.private;

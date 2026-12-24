@@ -4,7 +4,7 @@ import { isStrike, throwDuel, type Player, type Turn, type TurnResult } from "./
 import { defend, type Bases, type Play } from "./field";
 import { checkSwing } from "./game";
 import { rng } from "./math";
-import { ARMS, throwPitch, type Arm, type Pitch, type PitchType } from "./pitch";
+import { ARMS, kindOf, throwPitch, type Arm, type Pitch, type PitchType } from "./pitch";
 
 export type Call = "strike" | "ball" | "foul" | "strikeout" | "walk" | "out" | "hit";
 export interface RealTurn extends TurnResult {
@@ -141,9 +141,9 @@ export function comPitch(seed: number, s: Real, c: Config, own?: { bag: PitchTyp
   const P = c.pitch;
   const Z = c.zone;
   const arm = own ? own.arm : armOf(seed);
-  const bag = own?.bag ?? (["fastball", "fastball", "fastball", "sinker", "slider", "sweeper", "curve", "changeup"] as PitchType[]);
+  const bag = own?.bag ?? (["fastball", "fastball", "fastball", "sinker", "cutter", "slider", "sweeper", "curve", "changeup", "fork", "knuckle"] as PitchType[]);
   const type = s.balls === c.real.balls - 1 ? bag[0] : bag[Math.floor(r() * bag.length)];
-  const kmh = (P.startKmh + (P.endKmh - P.startKmh) * r()) * P.types[type].speed * (own ? 1 : ARMS[arm!].speed); // 도장깨기 투수의 빠르기는 폼까지 따져 정한 값이다
+  const kmh = (P.startKmh + (P.endKmh - P.startKmh) * r()) * kindOf(type, c).speed * (own ? 1 : ARMS[arm!].speed); // 도장깨기 투수의 빠르기는 폼까지 따져 정한 값이다
   const F = c.real;
   const share = s.balls === F.balls - 1 ? F.behindShare : s.strikes === F.strikes - 1 ? F.aheadShare : F.zoneShare;
   const midY = (Z.low + Z.high) / 2;

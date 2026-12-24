@@ -4,6 +4,7 @@ import { isId, newId, type PlayEvent, type PlayMode } from "./play-event";
 import { count } from "./feats";
 import { grow, type Grown } from "./profile";
 import { load, save, settings } from "./store";
+import type { Use } from "./use-event";
 
 /** 로그인하지 않아도 한 명으로 세기 위한 무작위 번호. 탈퇴하면 새로 만든다 */
 export function visitor(): string {
@@ -36,4 +37,11 @@ export function playEnd(e: Partial<Pick<PlayEvent, "homers" | "best" | "won" | "
   now = null;
   count(e);
   return grow(e);
+}
+/** 던진 구종, 산 것, 받은 보상의 개수를 센다. 누구인지는 보내지 않는다 */
+export function used(uses: Use[]) {
+  if (import.meta.env.DEV || !uses.length) return;
+  void fetch(`https://${PROJECT}.supabase.co/functions/v1/derby-use`, {
+    method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, keepalive: true, body: JSON.stringify(uses),
+  }).catch(() => {});
 }

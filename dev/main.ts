@@ -7,6 +7,10 @@ import rushArt from "../src/assets/mode-rush.webp";
 import saveArt from "../src/assets/mode-save.webp";
 import { ADMIN_NONCE, GOOGLE_CLIENT } from "../src/config";
 import { half, newKey, sign, type Ask } from "../supabase/functions/derby-admin/device";
+import { SHOP } from "../src/bats";
+import { CHEERS, FITS } from "../src/closet";
+import { PITCH_NAME } from "../src/pitch-name";
+import { QUESTS } from "../src/quest";
 import { place } from "../src/rank";
 import { bars, bubbles, donut, rings, rows, spark, tipBox, type Bar } from "./charts";
 import { forget, keep, saved, type Device } from "./device";
@@ -359,7 +363,27 @@ function modes(s: Stats) {
     return h("section", { class: `card mode c${i % 5}` }, h("header", {}, art(m.mode), h("div", {}, h("h2", {}, modeName(m.mode)), h("strong", {}, n(m.plays), h("small", {}, "판"))), h("small", { class: "pill" }, pct(m.plays, all))),
       h("div", { class: "in" }, h("p", {}, h("span", {}, "끝까지 한 판"), h("b", {}, pct(m.finished, m.plays))), h("em", {}, fill), h("dl", {}, fact("한 판", m.secs === null ? "-" : hms(m.secs)), fact("평균 홈런", m.homers === null ? "-" : `${m.homers}개`), fact("승률", m.won === null ? "-" : `${m.won}%`))),
       h("footer", {}, h("small", { class: "pill" }, icon("people"), `${n(m.people)}명이 함`), h("small", { class: "pill" }, icon("play"), `한 사람 ${m.people ? (m.plays / m.people).toFixed(1) : "-"}판`)));
-  });
+  }).concat(levels(s), h("div", { class: "trio" }, ...used(s)));
+}
+/** 난이도마다 끝까지 하는지, 이기는지. 끝까지 한 비율이 낮으면 조작이 어렵고, 이긴 비율이 낮으면 상대가 세다 */
+function levels(s: Stats) {
+  const at = ["easy", "normal", "hard"], order = Object.keys(MODE);
+  const list = [...(s.more.fresh?.modes ?? [])].sort((a, b) => order.indexOf(a.mode) - order.indexOf(b.mode) || at.indexOf(a.level) - at.indexOf(b.level));
+  return list.length ? [card("daily", "난이도마다 얼마나 어려운가", "끝까지 한 비율이 낮으면 조작이 어려운 것이고, 이긴 비율이 낮으면 상대가 센 것입니다",
+    table("난이도마다 얼마나 어려운가", ["모드", "난이도", "시작한 판", "끝까지", "이긴 비율"], list.map((m) => [modeName(m.mode), ["쉬움", "보통", "어려움"][at.indexOf(m.level)] ?? m.level, n(m.plays), pct(m.finished, m.plays), pct(m.won, m.judged)])))] : [];
+}
+
+function used(s: Stats) {
+  /** 새로 넣은 것을 얼마나 쓰는지. 많이 쓴 차례로 */
+  const uses = (title: string, unit: string, name: (kind: string, item: string) => string | null, note = "") => {
+    const list = (s.more.fresh?.uses ?? []).flatMap((u) => { const t = name(u.kind, u.item); return t ? [{ name: t, value: u.n }] : []; }).sort((a, b) => b.value - a.value).slice(0, 10);
+    return card("mix uses", title, note, list.length ? rows(list, unit) : h("p", { class: "note" }, "아직 기록이 없습니다. 1.21.0부터 셉니다"));
+  };
+  const own = <T,>(o: Record<string, T>, k: string) => (Object.hasOwn(o, k) ? o[k] : null);
+  return [
+    uses("투수가 던진 공", "개", (k, i) => (k === "pitch" ? own(PITCH_NAME as Record<string, string>, i) : null), "투수 등판을 끝까지 한 판만 셉니다"),
+    uses("상점에서 산 것", "번", (k, i) => (k === "bat" ? own(SHOP as Record<string, { name: string }>, i)?.name : k === "fit" ? FITS[+i]?.name : k === "cheer" ? own(CHEERS as Record<string, { name: string }>, i)?.name : null) ?? null),
+    uses("보상을 받은 도전과제", "번", (k, i) => (k === "quest" ? QUESTS.find((q) => q.id === i)?.text ?? null : null))];
 }
 
 function visits(s: Stats) {

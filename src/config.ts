@@ -40,6 +40,14 @@ export const CONFIG = {
       changeup: { speed: 0.91, rpm: 1741, axis: [-0.231, -0.709, 0.666] },
     },
   },
+  // 랭킹전과 더비에는 나오지 않는 구종. pitch에 넣으면 규칙의 지문이 바뀌어 랭킹 서버가 기록을 받지 않으므로 따로 둔다
+  // 커터와 포크볼은 MLB 평균 변화량에 맞춘 값. sway는 너클볼이 흔들리는 힘 (m/s², 좌우와 위아래)
+  extra: {
+    cutter: { speed: 0.94, rpm: 2390, axis: [-0.340, 0.079, 0.937], sway: 0 },
+    fork: { speed: 0.88, rpm: 1250, axis: [-0.072, -0.375, 0.924], sway: 0 },
+    slowcurve: { speed: 0.72, rpm: 2700, axis: [0.489, 0.286, 0.824], sway: 0 },
+    knuckle: { speed: 0.78, rpm: 50, axis: [-1, 0, 0], sway: 6.5 },
+  },
   swing: {
     delayMs: 80, // 배트가 공을 지나 돌아 나가는 빠르기 (화면용)
     whiffMs: 75, // 이보다 어긋나면 헛스윙
@@ -83,8 +91,8 @@ export const CONFIG = {
     meterMs: 1200, // 원이 한 번 줄어드는 시간. 누르고 있으면 반복된다
     meterPerfectMs: 900, // 원이 딱 겹치는 시점
     aimGain: 0.8, // 손가락 이동 대비 코스 이동 배율
-    perfectMs: 25, // 이 안이면 노린 곳으로 간다
-    worstMs: 200, // 이 이상은 똑같이 최악으로 본다
+    perfectMs: 45, // 이 안이면 노린 곳으로 간다
+    worstMs: 260, // 이 이상은 똑같이 최악으로 본다
     earlyMiss: 0.28, // m, 빨리 떼면 바깥으로 빠지는 최대 거리
     earlyRise: 0.18, // m, 빨리 떼면 뜨는 최대 높이
     latePull: 0.9, // 늦게 떼면 가운데로 몰리는 최대 비율

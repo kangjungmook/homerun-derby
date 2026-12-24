@@ -31,7 +31,7 @@ export interface Say {
 }
 export type Trouble = "full" | "version" | "bye" | null;
 
-const version = `${rulesOf(CONFIG)}/${JSON.stringify([CONFIG.duel, CONFIG.zone, CONFIG.flow, CONFIG.real, SPOTS, ARMS])}`;
+const version = `${rulesOf(CONFIG)}/${JSON.stringify([CONFIG.duel, CONFIG.zone, CONFIG.flow, CONFIG.real, CONFIG.extra, SPOTS, ARMS])}`;
 /** 5구 교대 홈런 대결, 1이닝 실전 야구 */
 export type Mode = "derby" | "real";
 /** 대결에서는 금속 배트를 쓰지 않는다 */

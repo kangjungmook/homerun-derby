@@ -764,7 +764,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     shake: (amount: number) => void (shake = amount),
     setCheer: (v: number) => void (stadium.crowd.uCheer.value = v),
     /** 숨어 있는 것까지 모두 한 번 점 하나 크기로 그려 둔다. 경기 중에 처음 보일 때 준비하느라 멈칫하지 않는다 */
-    warm() {
+    async warm() {
+      // 셰이더를 먼저 나눠서 준비한다. 한꺼번에 그리면 로딩 화면이 몇 초 멈춘다
+      await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 6000))]).catch(() => {});
       const was: [THREE.Object3D, boolean, boolean][] = [];
       scene.traverse((o) => void was.push([o, o.visible, o.frustumCulled]));
       for (const [o] of was) [o.visible, o.frustumCulled] = [true, false];

@@ -3,7 +3,7 @@ import { swingWith, type BatKind, type Config } from "../config";
 import { boosted, boostFor, type Boost } from "../power";
 import { resolveSwing, type SwingInput, type SwingResult } from "./contact";
 import { checkSwing, inMm } from "./game";
-import { ARMS, isArm, throwPitch, type Pitch, type Arm, type PitchType } from "./pitch";
+import { ARMS, isArm, isPitch, kindOf, throwPitch, type Pitch, type Arm, type PitchType } from "./pitch";
 
 /** 투수의 입력. 스윙 입력처럼 전부 정수로 주고받는다. */
 export interface PitchInput {
@@ -45,7 +45,7 @@ export const POWER = 1.06;
 /** 제구: 빨리 떼면 바깥으로 뜨며 빠지고, 늦게 떼면 가운데로 몰린다. */
 export function throwDuel(i: PitchInput, c: Config): Pitch {
   const D = c.duel;
-  const ok = Object.hasOwn(c.pitch.types, i.type) && Number.isInteger(i.e) &&
+  const ok = isPitch(i.type, c) && Number.isInteger(i.e) &&
     (i.a === undefined || (isArm(i.a) && (i.a as Arm) !== "over")) && inMm(i.x, D.aimX) && inMm(i.y, D.aimY);
   if (!ok) throw new Error("잘못된 투구 입력");
   const off = Math.abs(i.e / 10);
@@ -66,7 +66,7 @@ export function throwDuel(i: PitchInput, c: Config): Pitch {
     }
     y += D.earlyRise * miss;
   }
-  const kmh = D.fastballKmh * c.pitch.types[i.type].speed * (1 - D.speedLoss * miss) * (i.p ? POWER : 1) * ARMS[i.a ?? "over"].speed;
+  const kmh = D.fastballKmh * kindOf(i.type, c).speed * (1 - D.speedLoss * miss) * (i.p ? POWER : 1) * ARMS[i.a ?? "over"].speed;
   return throwPitch(i.type, kmh, x, y, c, i.a);
 }
 

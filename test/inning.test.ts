@@ -155,7 +155,7 @@ describe("혼자 하기: 9회말", () => {
       }
       expect(s.winner).toBe(s.score[1] > 2 ? 1 : 0);
     }
-    expect(types.size).toBe(6);
+    expect(types.size).toBe(9);
     expect(strikes / n).toBeGreaterThan(0.45);
     expect(strikes / n).toBeLessThan(0.72);
   });

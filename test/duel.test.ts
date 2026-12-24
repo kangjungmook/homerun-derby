@@ -34,9 +34,9 @@ describe("제구", () => {
     expect(Math.abs(at(1500).plateX)).toBeLessThan(Math.abs(at(0).plateX) * 0.6);
     expect(at(-1500).plateX).toBeGreaterThan(at(0).plateX + 0.1);
     expect(isStrike(at(0), C)).toBe(true);
-    expect(isStrike(at(-2000), C)).toBe(false);
+    expect(isStrike(at(-2600), C)).toBe(false);
     expect(at(1500).kmh).toBeLessThan(at(0).kmh);
-    expect(at(-9000).plateX).toBe(at(-2000).plateX); // 최악에서 멈춘다
+    expect(at(-9000).plateX).toBe(at(-2600).plateX); // 최악에서 멈춘다
   });
 });
 
@@ -87,7 +87,7 @@ describe("재계산과 입력 검사", () => {
   it("조작된 입력은 거부한다", () => {
     const bad = (pitch: object, swing: object | null = null) =>
       expect(() => playDuel([{ pitch: { ...MID, ...pitch }, swing } as Turn], C)).toThrow("잘못된");
-    bad({ type: "knuckle" });
+    bad({ type: "spitball" });
     bad({ type: "toString" });
     bad({ x: 451 });
     bad({ y: 810.5 });

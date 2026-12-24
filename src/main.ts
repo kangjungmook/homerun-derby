@@ -36,13 +36,13 @@ import { BOSSES, GOAL, progress, stepBoss } from "./sim/boss";
 import { armOf, comPitch, lineup, realStart, realSwing, stepNinth, type Real, type RealTurn } from "./sim/inning";
 import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
 import { hotCells, slugger } from "./sim/save";
-import { playEnd, playStart } from "./play-log";
+import { playEnd, playStart, used } from "./play-log";
 import { atBats, XP, type Grown } from "./profile";
 import { coinTimes } from "./site";
 import { closed, site } from "./site-live";
 import { countStay } from "./stay";
 import { boosted, boostFor, coinRate, type Boost } from "./power";
-import { bend, cost, FLICK_PX, flickOff, release, shakeOf } from "./throwing";
+import { bend, cost, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
 const cfg = structuredClone(CONFIG);
@@ -50,7 +50,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const calm = () => settings.calm || reduced.matches;
 const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
 const root = document.querySelector<HTMLElement>("#ui")!;
-const ui = createUi(root, () => toMenu(), () => goOn(), () => cancel(), () => shoot(), () => void retry());
+const ui = createUi(root, () => toMenu(), () => goOn(), () => cancel(), () => shoot(), () => void retry(), () => repick());
 const scene = createScene(canvas, cfg, () => calm()); // 화면(ui)의 작은 창을 찾아 쓰므로 그다음에 만든다
 let base = JSON.stringify(cfg); // 이번 난이도의 원래 수치
 const adjusted = () => JSON.stringify(cfg) !== base;
@@ -144,7 +144,6 @@ let offered = false; // 결과를 다 보여 주고 버튼을 기다리는 중�
 let cancels = 0; // 이번 판에 남은 취소 횟수
 let dropped = false; // 누르고 있던 손가락을 취소했다
 let lockedAt = 0; // 투수가 코스를 정한 시각. 0이면 아직 고르는 중
-let drag = [0, 0]; // 코스를 정한 뒤 그은 거리 (px)
 let energy = 100; // 투수 모드의 체력
 let raised = 0; // 투수가 글러브를 올린 정도
 let notice = { text: "", until: 0 };
@@ -434,6 +433,9 @@ function endSave() {
   setCheer(won ? 0.6 : 0);
   const { streak, best } = adjusted() ? ninth(l, "saves") : keepNinth(l, won, "saves");
   ui.endSave(inning());
+  const thrown = new Map<string, number>();
+  for (const { pitch } of turns) thrown.set(pitch.type, (thrown.get(pitch.type) ?? 0) + 1);
+  if (!adjusted()) used([...thrown].map(([item, n]) => ({ kind: "pitch" as const, item, n: Math.min(100, n) })));
   if (!adjusted()) pay([won ? ["세이브", PAY.win[l]] : ["끝까지 던지기", PAY.play]]);
   ui.after(
     won ? (streak > 1 ? `${streak}경기 연속 세이브` : "") : best ? `이 난이도 최고 ${best}경기 연속 세이브` : "같은 공만 던지면 맞습니다. 구종과 코스를 섞어 보세요",
@@ -738,6 +740,14 @@ function cancel() {
   }
 }
 
+/** 코스를 정했지만 구종부터 다시 고른다 */
+function repick() {
+  if (phase !== "aim" || !lockedAt) return;
+  lockedAt = 0;
+  match!.hold(false);
+  tell();
+}
+
 /** 결과를 다 봤다는 버튼 */
 function goOn() {
   if (!offered) return;
@@ -777,19 +787,18 @@ const form = () => {
   return a === "over" ? {} : { a };
 };
 
-/** 코스를 정한 뒤 화살표 쪽으로 그었다. 그은 순간이 공을 놓는 순간이다 */
+/** 코스를 정한 뒤 화면을 눌렀다. 누른 순간이 공을 놓는 순간이다 */
 function throwIt(stamp: number) {
   const D = cfg.duel;
   const type = ui.pitchType();
   const power = !!saving && ui.power();
   const ms = ((stamp - lockedAt) % D.meterMs) - D.meterPerfectMs;
-  const off = flickOff(type, drag[0], drag[1]);
-  const e = release(ms, off, saving ? shakeOf(energy, power) : 1);
+  const e = release(ms, saving ? shakeOf(energy, power) : 1);
   if (saving) energy = Math.max(0, energy - cost(power));
   const good = Math.abs(e) <= D.perfectMs * 10;
   audio.tick(good);
   buzz(12);
-  notice = { text: good ? "노린 곳으로 던졌습니다" : off > 45 ? "방향이 어긋났습니다" : Math.abs(ms) <= D.perfectMs ? "손이 흔들렸습니다" : ms < 0 ? "빨랐습니다. 공이 빠집니다" : "늦었습니다. 공이 몰립니다", until: performance.now() + 1400 };
+  notice = { text: good ? "노린 곳으로 던졌습니다" : Math.abs(ms) <= D.perfectMs ? "손이 흔들렸습니다" : ms < 0 ? "빨랐습니다. 공이 빠집니다" : "늦었습니다. 공이 몰립니다", until: performance.now() + 1400 };
   match!.throw({ type, x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e, ...form(), ...(power && { p: 1 as const }) });
   tell();
   waitSeen();
@@ -1100,7 +1109,10 @@ bindInput(canvas, {
     gauge = { x: Math.max(12, (-Z.halfWidth - x0) * k - 36), y: (y0 - Z.high) * k, h: (Z.high - Z.low) * k };
     full = false;
     if (phase === "aim") {
-      drag = [0, 0];
+      if (lockedAt) {
+        dropped = true; // 이 손가락은 던지는 데 썼다. 떼는 것은 따지지 않는다
+        return throwIt(stamp);
+      }
       match!.hold(true); // 타자 화면의 투수가 글러브를 올린다
       tell();
     }
@@ -1108,12 +1120,6 @@ bindInput(canvas, {
     if (phase === "idle") windup(performance.now());
   },
   move(dx, dy, x, y, stamp) {
-    if (phase === "aim" && lockedAt) {
-      if (dropped) return;
-      drag = [drag[0] + dx, drag[1] + dy];
-      if (Math.hypot(...drag) >= FLICK_PX) throwIt(stamp);
-      return;
-    }
     if (phase === "aim") {
       // 투수는 홈을 마주 보므로 화면 오른쪽이 -x다
       const k = scene.metersPerPx() * cfg.duel.aimGain * settings.aim;
@@ -1135,12 +1141,8 @@ bindInput(canvas, {
     if (!dropped && ui.onCancel(x, y)) cancel();
     pressed = false;
     if (dropped) return;
-    if (phase === "aim") {
-      if (!lockedAt) return void (lockedAt = stamp);
-      lockedAt = 0; // 긋지 않고 톡 눌렀으면 다시 고른다
-      match!.hold(false);
-      tell();
-    } else hitBall(stamp);
+    if (phase === "aim") lockedAt = stamp;
+    else hitBall(stamp);
   },
 });
 
@@ -1333,7 +1335,7 @@ function update(now: number, gap: number) {
       const D = cfg.duel;
       const k = lockedAt ? Math.max(0, 3.4 - (2.4 * (Math.max(0, now - lockedAt) % D.meterMs)) / D.meterPerfectMs) : null;
       scene.setMeter(aim.x, aim.y, k);
-      ui.flick(k);
+      ui.meter(lockedAt ? (Math.max(0, now - lockedAt) % D.meterMs) / D.meterMs : null, saving ? shakeOf(energy, ui.power()) : 1);
       const key = `${ui.pitchType()} ${ui.pitchArm()} ${aim.x.toFixed(3)} ${aim.y.toFixed(3)}`;
       if (key !== route) {
         route = key;
@@ -1585,6 +1587,7 @@ function landing(r: SwingResult): number {
 }
 
 let last = performance.now();
+let shown = false; // 로딩 화면 뒤에서는 그리지 않는다. 그리면 로딩 화면이 끊긴다
 let frames = 0;
 let frameSum = 0;
 // 촘촘한 화면을 1배까지 낮추면 눈에 띄게 흐려진다. 1.5배 밑으로는 내리지 않는다
@@ -1597,6 +1600,7 @@ requestAnimationFrame(function frame(now) {
   update(now, Math.min(gap, 100));
   cheer += (cheerTo - cheer) * Math.min(1, gap / 250);
   scene.setCheer(calm() ? 0 : cheer);
+  if (!shown) return;
   scene.render(Math.min(gap, 50) / 1000, pace);
   if (gap < 200) {
     frameSum += gap;
@@ -1609,7 +1613,6 @@ requestAnimationFrame(function frame(now) {
   }
 });
 
-window.boot?.(0.6);
 applySettings();
 reduced.addEventListener("change", applySettings);
 toMenu();
@@ -1621,9 +1624,9 @@ const invited = params.get("room");
 if (isRoom(invited)) enter(invited, history.state?.role === 0 ? 0 : 1, params.get("mode") === "real" ? "real" : "derby", params.get("power") === "1", true, history.state?.listed ?? null);
 
 // 선수 모델과 글꼴이 오고 첫 장면을 두 번 그린 뒤에 로딩 화면을 걷는다. 처음 그릴 때의 끊김이 그 뒤에 숨는다
-void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 3000))])]).then(() => {
-  scene.warm();
-  window.boot?.(0.9);
+void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 3000))])]).then(async () => {
+  await scene.warm();
+  shown = true;
   requestAnimationFrame(() => requestAnimationFrame(() => window.boot?.(1)));
 }, () => window.boot?.(-1));
 
