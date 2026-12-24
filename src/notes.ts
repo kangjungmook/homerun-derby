@@ -7,7 +7,7 @@ interface Note { v: string; art: Art; date: string; title: string; items: [Kind,
  * 가운데 숫자는 새로 할 것이 생겼을 때, 끝 숫자는 고치기만 했을 때 올린다. 게임하는 사람이 알아들을 말로 적는다
  */
 export const NOTES: Note[] = [
-  { v: "1.12.1", art: "derby", date: "2026.12.24", title: "홈런 더비는 직구로", items: [
+  { v: "1.12.1", art: "derby", date: "2026.12.24", title: "긴급 패치: 직구만 던집니다", items: [
     ["개선", "홈런 더비, 30초 더비, 랭킹전, 능력전에서 직구만 던집니다. 공은 뒤로 갈수록 조금씩 빨라집니다"],
     ["개선", "변화구는 실전 야구와 도장깨기, 친구와의 대결에서 그대로 나옵니다"],
   ] },
