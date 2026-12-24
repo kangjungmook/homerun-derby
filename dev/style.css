@@ -43,6 +43,11 @@ button { cursor: pointer; }
 .gate .logo { width: 104px; height: 104px; border-radius: 26px; }
 .gate h1 { margin-top: 8px; font: 400 44px/1.2 "Call", sans-serif; letter-spacing: 0; }
 .slot { min-height: 44px; margin-top: 16px; color-scheme: light; }
+.auto { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; cursor: pointer; }
+.auto input { width: 20px; height: 20px; margin: 0; accent-color: #ff6b35; }
+.opening :is(.slot, .auto) { visibility: hidden; }
+.opening .slot { position: relative; }
+.opening .slot::after { content: "들어가는 중"; position: absolute; inset: 0; display: grid; place-items: center; visibility: visible; font-weight: 700; white-space: nowrap; }
 .bad { min-height: 1.5em; color: #ffb4ac; }
 
 /* 왼쪽 메뉴 */

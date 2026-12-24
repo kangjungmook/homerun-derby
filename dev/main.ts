@@ -6,7 +6,9 @@ import realArt from "../src/assets/mode-real.webp";
 import rushArt from "../src/assets/mode-rush.webp";
 import saveArt from "../src/assets/mode-save.webp";
 import { ADMIN_NONCE, GOOGLE_CLIENT } from "../src/config";
+import { half, newKey, sign, type Ask } from "../supabase/functions/derby-admin/device";
 import { bars, bubbles, donut, rings, rows, spark, tipBox, type Bar } from "./charts";
+import { forget, keep, saved, type Device } from "./device";
 import { h } from "./dom";
 import stadium from "./stadium.webp";
 import type { Account, Stats } from "./types";
@@ -16,8 +18,11 @@ const KEY = "sb_publishable_0e33I6iouoQRvWZ_07RKBw_0bAVhPvg"; // 공개용 키. 
 const IDLE_MS = 30 * 60_000;
 const app = document.querySelector<HTMLElement>("#app")!;
 
-// 로그인 증표는 이 변수에만 둔다. 저장소나 쿠키에 남기지 않아 창을 닫거나 새로고침하면 사라진다
+// 구글 증표는 이 변수에만 둔다. 자동 로그인을 골라도 저장하는 것은 증표가 아니라 꺼낼 수 없는 열쇠다
 let credential = "";
+let device: Device | null = null;
+let auto = true; // 이 기기에서 자동 로그인
+const inside = () => !!(credential || device);
 let days = 1;
 let idle = 0;
 
@@ -42,12 +47,14 @@ const kday = new Intl.DateTimeFormat("sv", { timeZone: "Asia/Seoul" });
 
 function lock(say = "") {
   credential = "";
+  device = null;
   last = null;
   clearTimeout(idle);
   tipBox().hidden = true;
   const slot = h("div", { class: "slot" });
+  const box = h("input", { type: "checkbox", checked: auto, onchange: () => { auto = box.checked; } }) as HTMLInputElement;
   app.className = "login";
-  app.replaceChildren(picture(stadium, "sky"), h("div", { class: "gate" }, picture("/icon-192.png", "logo"), h("h1", {}, "홈런 더비"), h("p", {}, "개발자 전용. 등록된 구글 계정만 들어올 수 있습니다"), slot, h("p", { class: "bad", role: "alert" }, say)));
+  app.replaceChildren(picture(stadium, "sky"), h("div", { class: "gate" }, picture("/icon-192.png", "logo"), h("h1", {}, "홈런 더비"), h("p", {}, "개발자 전용. 등록된 구글 계정만 들어올 수 있습니다"), slot, h("label", { class: "auto" }, box, "이 기기에서 자동 로그인"), h("p", { class: "bad", role: "alert" }, say)));
   const draw = () => {
     gsi()!.initialize({ client_id: GOOGLE_CLIENT, nonce: ADMIN_NONCE, auto_select: false, itp_support: true, callback: (r: { credential: string }) => { credential = r.credential; void open(); } });
     gsi()!.renderButton(slot, { type: "standard", theme: "outline", size: "large", shape: "pill", text: "signin_with", locale: "ko", width: 280 });
@@ -61,26 +68,62 @@ function lock(say = "") {
 }
 function awake() {
   clearTimeout(idle);
-  if (credential) idle = window.setTimeout(() => lock("30분 동안 쓰지 않아 잠갔습니다"), IDLE_MS);
+  if (credential && !device) idle = window.setTimeout(() => lock("30분 동안 쓰지 않아 잠갔습니다"), IDLE_MS);
 }
 for (const e of ["pointerdown", "keydown"]) addEventListener(e, awake, { passive: true });
 // 뒤로 가기로 되살아난 화면에 통계가 남아 있지 않게 한다
 addEventListener("pagehide", () => lock());
+addEventListener("pageshow", (e) => { if (e.persisted) void enter(); });
+
+const send = (body: object, more: RequestInit = {}) => fetch(ENDPOINT, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20_000), body: JSON.stringify(body), ...more });
+const asDevice = async (d: Device, act: Ask["act"]) => { const a = { device: d.id, at: Date.now(), act, days }; return { ...a, sig: await sign(d.key, a) }; };
+
+/** 자동 로그인을 해 둔 기기면 바로 들어가고, 아니면 로그인 화면을 보인다 */
+async function enter() {
+  lock();
+  const d = await saved();
+  if (!d || inside()) return;
+  device = d;
+  app.classList.add("opening");
+  await open();
+  app.classList.remove("opening");
+}
+/** 서버와 이 브라우저에서 모두 지운다. 서버에 닿지 못해도 열쇠가 없어져 다시 쓸 수 없다 */
+async function leave() {
+  const d = device;
+  gsi()?.disableAutoSelect();
+  lock("로그아웃했습니다");
+  await forget();
+  if (d) await send(await asDevice(d, "out"), { keepalive: true }).catch(() => {});
+}
 
 let asked = 0;
 async function open() {
   const mine = ++asked;
   app.setAttribute("aria-busy", "true");
   try {
-    const r = await fetch(ENDPOINT, { method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20_000), body: JSON.stringify({ credential, days }) });
-    if (mine !== asked || !credential) return;
-    if (r.status === 403) return lock(app.className === "login" ? "이 계정으로는 들어올 수 없습니다" : "로그인이 끝났습니다. 다시 로그인해 주세요");
+    // 처음 로그인할 때 열쇠를 만들고, 다음부터는 구글 증표 대신 그 열쇠로 서명한다
+    const was = device, pair = !was && auto && app.classList.contains("login") ? await newKey().catch(() => null) : null;
+    const r = await send(was ? await asDevice(was, "see") : { credential, days, ...(pair && { key: await half(pair) }) });
+    if (mine !== asked || !inside()) return;
+    if (r.status === 403 && was) {
+      await forget();
+      return lock("자동 로그인이 끝났습니다. 다시 로그인해 주세요");
+    }
+    if (r.status === 403) return lock(app.classList.contains("login") ? "이 계정으로는 들어올 수 없습니다" : "로그인이 끝났습니다. 다시 로그인해 주세요");
     if (!r.ok) throw new Error();
-    draw(await r.json());
+    const got = await r.json();
+    if (mine !== asked || !inside()) return;
+    if (pair && typeof got.device === "string") {
+      const d = { id: got.device, key: pair.privateKey };
+      if (await keep(d)) device = d;
+      if (mine !== asked || !inside()) return;
+    }
+    draw(got);
     awake();
   } catch {
     if (mine !== asked) return;
-    if (app.className === "login") lock("통계를 불러오지 못했습니다. 잠시 뒤 다시 해 주세요");
+    if (app.classList.contains("login")) lock(device ? "통계를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요" : "통계를 불러오지 못했습니다. 잠시 뒤 다시 해 주세요");
     else document.querySelector("#say")!.textContent = "새로 불러오지 못했습니다. 아래는 이전에 받은 통계입니다";
   } finally {
     app.removeAttribute("aria-busy");
@@ -125,7 +168,7 @@ const PAGES = { home: ["요약", "home", home], people: ["계정", "people", peo
 type Page = keyof typeof PAGES;
 const here = (): Page => { const k = location.hash.slice(1); return Object.hasOwn(PAGES, k) ? (k as Page) : "home"; };
 let last: Stats | null = null;
-addEventListener("hashchange", () => { if (credential && last) { draw(last); scrollTo(0, 0); } });
+addEventListener("hashchange", () => { if (inside() && last) { draw(last); scrollTo(0, 0); } });
 
 function draw(s: Stats) {
   const page = here(), [title, , body] = PAGES[page], t = s.total;
@@ -144,7 +187,7 @@ function draw(s: Stats) {
       h("header", { class: "bar" }, h("div", {}, h("h1", {}, title), h("p", { class: "note", id: "say", role: "status" }, `${when(s.now)} 기준`)),
         ...(page === "people" ? [] : [seek, range]),
         h("div", { class: "tools" }, h("button", { type: "button", class: "round", "aria-label": "새로고침", title: "새로고침", onclick: () => void open() }, icon("refresh")),
-          h("button", { type: "button", class: "round", "aria-label": "로그아웃", title: "로그아웃", onclick: () => { gsi()?.disableAutoSelect(); lock("로그아웃했습니다"); } }, icon("out")))),
+          h("button", { type: "button", class: "round", "aria-label": "로그아웃", title: "로그아웃", onclick: () => void leave() }, icon("out")))),
       h("div", { class: `page ${page}` }, ...body(s).filter((x) => x !== null))),
     tipBox()];
   const nav = parts[0].querySelectorAll("nav button")[Object.keys(PAGES).indexOf(page)];
@@ -295,4 +338,4 @@ function visits(s: Stats) {
     card("daily", "하루하루 숫자", "", table("하루하루 숫자", ["날짜", "온 사람", "입장", "게임", "랭킹전", "새 계정"], s.daily.filter((d) => d.d >= (s.since.people ? kday.format(new Date(s.since.people)) : "")).reverse().map((d) => [`${+d.d.slice(5, 7)}월 ${+d.d.slice(8)}일`, n(d.people), n(d.entries), n(d.plays), n(d.ranked), n(d.signups)])))];
 }
 
-lock();
+void enter();
