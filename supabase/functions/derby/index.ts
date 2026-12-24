@@ -10,6 +10,7 @@ import type { SwingInput } from "../../../src/sim/contact";
 import { googleSub } from "./google";
 import { parseEntry } from "../../../src/entry-event";
 import { isId, parsePlay } from "../../../src/play-event";
+import { parseSite } from "../../../src/site";
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(f: (r: Request) => Promise<Response>): void };
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -64,6 +65,12 @@ async function handle(q: Record<string, unknown>) {
     await db("rpc/derby_play", "POST", { p_token: hash, p_visitor: visitor, p_play: play });
     return { recorded: true };
   }
+  if (q.do === "stay") {
+    if (!visitor || !Number.isInteger(q.secs) || (q.secs as number) < 1 || (q.secs as number) > 300) throw new Refuse("잘못된 시간 통계입니다");
+    await db("rpc/derby_stay", "POST", { p_token: hash, p_visitor: visitor, p_secs: q.secs });
+    return { recorded: true };
+  }
+  if (q.do === "site") return db("rpc/derby_site", "POST", {});
   const power = q.power !== undefined; // 능력 랭킹전
   if (q.do === "board") return board(hash, power);
 
@@ -103,6 +110,10 @@ async function handle(q: Record<string, unknown>) {
   if (q.rules !== rulesOf(CONFIG)) throw new Refuse("새 버전이 나왔습니다. 화면을 새로고침해 주세요");
   if (power && q.power !== powerRules()) throw new Refuse("새 버전이 나왔습니다. 화면을 새로고침해 주세요");
   if (q.do === "start") {
+    // 하던 판은 끝까지 기록되도록 시작할 때만 막는다
+    const { doc } = await db("rpc/derby_site", "POST", {}), site = doc && parseSite(doc);
+    if (site?.closed.on) throw new Refuse("지금은 서버 점검 중입니다");
+    if (site?.off.includes(power ? "ability" : "ranked")) throw new Refuse(`${power ? "능력전" : "랭킹전"}은 지금 쉬고 있습니다`);
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     const run = await db("rpc/derby_start", "POST", { p_token: hash, p_seed: seed });
     if (!run) throw new Refuse("랭킹전은 구글로 로그인해야 할 수 있습니다");

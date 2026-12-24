@@ -16,6 +16,10 @@ test("이 기기의 열쇠로 서명한 그대로의 요청만 받는다", async
   const pub = halfOf(await half(mine))!, sig = await sign(mine.privateKey, ask);
   expect(await signed(ask, pub, sig)).toBe(true);
   for (const bad of [{ ...ask, at: now + 1 }, { ...ask, days: 90 }, { ...ask, act: "out" as const }, { ...ask, device: ask.device.replace("1", "2") }]) expect(await signed(bad, pub, sig)).toBe(false);
+  const set: Ask = { ...ask, act: "set", text: '{"rev":1}' }, sent = await sign(mine.privateKey, set);
+  expect(await signed(set, pub, sent)).toBe(true);
+  for (const bad of [{ ...set, text: '{"rev":2}' }, { ...set, act: "hide" as const }, { ...set, text: undefined }, { ...ask, text: "" }]) expect(await signed(bad, pub, sent)).toBe(false);
+  expect(await signed({ ...ask, text: "x" }, pub, sig)).toBe(false);
   expect(await signed(ask, halfOf(await half(other))!, sig)).toBe(false);
   for (const bad of ["", null, undefined, 1, sig.slice(1), "A".repeat(86), "!".repeat(86)]) expect(await signed(ask, pub, bad)).toBe(false);
 });
@@ -25,5 +29,7 @@ test("오래됐거나 모양이 다른 요청은 보지도 않는다", () => {
   for (const at of [now - 130_000, now + 130_000, NaN, "1", null]) expect(askOf({ ...ask, at }, now)).toBeNull();
   for (const device of ["", "x", `${ask.device}'`, 1, null]) expect(askOf({ ...ask, device }, now)).toBeNull();
   expect(askOf({ ...ask, act: "drop" }, now)).toBeNull();
+  for (const text of [undefined, 1, {}, null]) expect(askOf({ ...ask, act: "set", text }, now)).toBeNull();
+  expect(askOf({ ...ask, text: "x" }, now)).toEqual(ask); // 보기만 하는 요청에 붙은 내용은 버린다
   for (const key of [null, {}, { x: "a", y: "b" }, { x: "A".repeat(43), y: 1 }, { x: "A".repeat(44), y: "A".repeat(43) }]) expect(halfOf(key)).toBeNull();
 });

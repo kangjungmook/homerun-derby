@@ -20,7 +20,7 @@ const nice = (max: number) => {
   const p = 10 ** Math.floor(Math.log10(max));
   return [1.2, 1.6, 2, 2.4, 3.2, 4, 6, 8, 10, 12].map((k) => Math.round(k * p)).find((v) => v >= max && v % 4 === 0)!; // 네 칸으로 나눠도 정수가 되게
 };
-export interface Bar { label: string; title: string; value: number | null; ghost?: number | null; now?: boolean; none?: string }
+export interface Bar { label: string; title: string; value: number | null; ghost?: number | null; now?: boolean; none?: string; said?: string }
 type Series = [name: string, unit: string];
 /**
  * 세로 막대. 칸 크기에 맞춰 그리므로 글자 크기가 늘 같다. ghost를 주면 회색 막대를 옆에 함께 세운다.
@@ -44,7 +44,7 @@ export function bars(data: Bar[], main: Series, side?: Series) {
       pill(d.value, side ? mid + gap / 2 : mid - w / 2, d.now ? "bar now" : "bar");
       if ((data.length - 1 - i) % every === 0) svg.append(h("text", { x: mid, y: H - 6, "text-anchor": "middle", class: d.now ? "on" : undefined }, d.label));
       const say = (v: number | null | undefined, unit: string) => (v === null || v === undefined ? d.none ?? "기록하기 전" : `${v.toLocaleString("ko")}${unit}`);
-      const lines: [string, string, string][] = [["", main[0], say(d.value, main[1])]];
+      const lines: [string, string, string][] = [["", main[0], d.said ?? say(d.value, main[1])]];
       if (side) lines.unshift(["ghost", side[0], say(d.ghost, side[1])]);
       const hit = h("rect", { x: L + step * i, y: T, width: step, height: H - B - T, rx: 12, class: "hit", tabindex: 0, role: "img", "aria-label": `${d.title} ${lines.map((l) => `${l[1]} ${l[2]}`).join(", ")}` });
       point(hit, d.title, lines);

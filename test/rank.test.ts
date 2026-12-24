@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import { climb, gap, standing, tierOf, tierPay, timeLeft } from "../src/rank";
+import sql from "../supabase/migrations/20261224030000_rating.sql?raw";
+import { gap, nextSeason, place, standing, tierOf, tierPay, TIERS, timeLeft } from "../src/rank";
 
-const r = (rank: number, pts: number) => ({ rank, name: `n${rank}`, pts, hr: 3, top: 3, best: 120 });
+const r = (rank: number, pts: number) => ({ rank, name: `n${rank}`, pts, hr: 3, best: 120 });
 const top = [r(1, 1400), r(2, 380), r(3, 250)];
 
 test("바로 위 사람과의 차이를 알린다", () => {
@@ -18,14 +19,25 @@ test("한국 시간 월요일 0시까지 남은 시간", () => {
   expect(at("2026-12-28T00:00:01+09:00")).toBe("곧 새로 시작");
 });
 
-test("홈런 수로 등급과 다음 등급까지 남은 홈런을 정한다", () => {
-  expect([0, 1, 2, 5, 6, 9, 10, 12, 13, 19, 20, 30].map(tierOf)).toEqual([0, 0, 1, 2, 3, 4, 5, 5, 6, 6, 7, 7]);
-  expect(climb(5)).toEqual({ tier: 2, k: 0.5, left: 1 });
-  expect(climb(10)).toEqual({ tier: 5, k: 0, left: 3 });
-  expect(climb(24)).toEqual({ tier: 7, k: 1, left: 0 });
+test("포인트로 티어와 다음 칸까지 남은 포인트를 정한다", () => {
+  expect([0, 299, 300, 899, 900, 2099, 2100, 5000].map(tierOf)).toEqual([0, 0, 1, 2, 3, 6, 7, 7]);
+  expect(place(0)).toEqual({ tier: 0, name: "신인 3", k: 0, goal: 100, note: "신인 2까지 100포인트" });
+  expect(place(446)).toEqual({ tier: 1, name: "대타 2", k: 0.46, goal: 260, note: "대타 1까지 54포인트" });
+  expect(place(590).note).toBe("주전 3까지 10포인트");
+  expect(place(2090).note).toBe("영구결번까지 10포인트");
+  expect(place(2130)).toEqual({ tier: 7, name: "영구결번", k: 1, goal: 1800, note: "가장 높은 티어, 30포인트" });
 });
 
-test("등급 코인은 그 주에 아직 받지 않은 등급만 준다", () => {
+test("목표 점수가 서버와 같다", () => {
+  expect(sql.match(/array\[([\d, ]+)\]/)![1].split(",").map(Number)).toEqual(TIERS.flatMap((t) => t.goal));
+});
+
+test("다음 시즌은 다음 달 1일이다", () => {
+  expect(nextSeason("2027-01-01")).toBe("2월 1일");
+  expect(nextSeason("2027-12-01")).toBe("1월 1일");
+});
+
+test("티어 코인은 그 시즌에 아직 받지 않은 티어만 준다", () => {
   expect(tierPay(3, 0)).toBe(140);
   expect(tierPay(3, 2)).toBe(80);
   expect(tierPay(1, 3)).toBe(0);

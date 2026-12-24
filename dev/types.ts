@@ -1,7 +1,15 @@
 export interface Day { d: string; entries: number; people: number; plays: number; signups: number; ranked: number }
+/** 한 사람이 쓴 시간(초). play는 경기한 시간, most는 하루에 가장 오래, longest와 usual은 한 판, last는 최근 14일 */
+export interface Spent { hidden: boolean; rp: number; secs: number; play: number; today: number; week: number; most: number; days: number; last: Record<string, number>; longest: number | null; usual: number | null; modes: Record<string, number>; hours: Record<string, number> }
+export interface More {
+  site: { rev: number; doc: unknown; at: string }; log: { at: string; what: string[] }[]; who: Record<string, Spent>;
+  time: { since: string | null; people: number; secs: number; usual: number | null; daily: { d: string; secs: number; people: number }[]; spread: number[] };
+}
 export interface Account {
   id: number; name: string; google: boolean; created: string; last: string; entries: number; days: number; plays: number; finished: number; homers: number;
   ranked: number; top: number | null; best: number | null; rank: number | null; modes: Record<string, number>; platform: string | null; browser: string | null;
+  /** 받은 뒤에 more.who에서 옮겨 단다 */
+  time: Spent;
 }
 export interface Stats {
   now: string; days: number;
@@ -12,5 +20,5 @@ export interface Stats {
   funnel: { entered: number; played: number; finished: number; account: number };
   back: { after: number; of: number; came: number }[];
   mix: Record<string, Record<string, number>> | null;
-  accounts: Account[];
+  accounts: Account[]; more: More;
 }

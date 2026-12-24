@@ -26,14 +26,14 @@ setTimeout(() => { console.log("60초가 넘어 멈춘다"); quit(1); }, 60000).
 /** 게임이 뜨기 전에 넣는 것: 서버를 흉내 내고, 시계를 손으로 돌리게 한다 */
 const INJECT = `(() => {
   const names = ["번개타자", "홈런왕김씨", "야구소년", "덕아웃", "직구만쳐", "삼진왕", "도루도사", "끝내기", "초보타자"];
-  const top = names.map((name, i) => ({ rank: i + 1, name, hr: 9 - i, top: 9 - i, pts: (9 - i) * 132, best: 138.4 - i * 1.7 }));
+  const top = names.map((name, i) => ({ rank: i + 1, name, hr: 9 - i, rp: 2150 - i * 260, pts: (9 - i) * 132, best: 138.4 - i * 1.7 }));
   const me = top[7];
-  const board = (m = me) => ({ week: "2026-12-21", name: me.name, top, me: m, champion: top[1] });
+  const board = (m = me, more = { rp: 330, gain: 25 }) => ({ week: "2026-12-21", season: "2027-01-01", ...more, name: me.name, top, me: m, champion: top[1] });
   const fetched = window.fetch.bind(window);
   window.fetch = async (url, o) => {
     if (!String(url).includes("supabase")) return fetched(url, o);
     const b = JSON.parse(o?.body || "{}");
-    const j = b.do === "start" ? { run: "r1", seed: 74 } : b.do === "finish" ? board({ ...me, rank: 2, hr: 8, top: 8, pts: 1105 }) : board();
+    const j = b.do === "start" ? { run: "r1", seed: 74 } : b.do === "finish" ? board({ ...me, rank: 2, hr: 8, pts: 1105 }, { rp: 430, gain: 100 }) : board();
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
   };
   const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: false, calm: false, way: "${way}" } };

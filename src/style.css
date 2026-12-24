@@ -121,6 +121,10 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .modes input:checked + span { box-shadow: 0 0 0 3px var(--text); }
 .modes input:checked + span img { filter: none; }
 .modes input:checked + span b { color: var(--text); }
+/* 개발자 페이지에서 쉬게 한 경기 */
+.modes .off img { filter: grayscale(1) brightness(0.4) !important; }
+.go:disabled { color: var(--text); }
+.go:disabled::before { background: var(--tile); }
 .modes label:active span, .levels label:active span, .types label:active span { scale: 0.97; }
 /* 난이도는 상자 없이 글자만. 고른 것 밑에 주황 줄이 선다 */
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
@@ -224,6 +228,7 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 /* 코인 */
 .coin { display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%; background: oklch(0.82 0.14 85); box-shadow: inset 0 0 0 0.12em oklch(0.7 0.13 75), inset 0 0 0 0.24em oklch(0.88 0.11 90); vertical-align: -0.12em; }
 .hud .purse { display: flex; align-items: center; gap: 6px; width: auto; padding: 0 4px; font-size: var(--fs-m); }
+.purse .event { padding: 1px 7px; border-radius: 6px; background: var(--clay); color: var(--ink); font-style: normal; font-size: 0.875rem; font-weight: 800; }
 .purse b { font: 700 1.375rem / 1 var(--num); }
 .hud .link { width: auto; filter: none; }
 .using { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; margin-top: 8px; font-weight: 700; }
@@ -297,7 +302,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .badge .gold { fill: oklch(0.87 0.16 90); stroke: oklch(0.13 0.02 262); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
 .badge .gem { fill: oklch(0.62 0.23 25); }
 .badge .rays { fill: oklch(0.8 0.17 70 / 0.35); }
-.t7 .rays { fill: oklch(0.93 0.07 95 / 0.42); }
+.badge.t7 .rays, .t7 > .badge .rays, .t7 > i > .badge .rays { fill: oklch(0.93 0.07 95 / 0.42); }
 .badge .trim { fill: none; stroke: oklch(0.62 0.23 25); stroke-width: 1.8; }
 .t0 { --a: oklch(0.7 0.02 258); --b: oklch(0.38 0.02 258); --c: oklch(0.5 0.025 258); --d: oklch(0.31 0.02 258); --m: oklch(0.9 0.005 258); }
 .t1 { --a: oklch(0.76 0.11 58); --b: oklch(0.42 0.09 45); --c: oklch(0.56 0.11 50); --d: oklch(0.34 0.08 42); --m: oklch(0.9 0.07 75); }
@@ -349,11 +354,24 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .mytier > i:first-child { grid-row: span 3; width: 124px; height: 108px; filter: drop-shadow(0 6px 10px oklch(0 0 0 / 0.45)); }
 .mytier .who { align-self: end; font: 400 clamp(1.75rem, 8vw, 2.25rem) / 1.1 var(--head); letter-spacing: -0.03em; }
 .mytier .meter { height: 8px; margin: 8px 0; background-color: oklch(0.13 0.02 262 / 0.6); }
+.mytier > i:first-child { grid-row: span 4; }
+.mytier .goal { margin-top: 6px; color: oklch(0.87 0.14 88); font-size: var(--fs-m); font-weight: 700; }
 .mytier .sub { align-self: start; font-size: var(--fs-s); font-weight: 600; }
-/* 점수 규칙 세 가지 */
-.rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
-.rules li { padding: 10px 4px; border-radius: 12px; background: var(--tile); color: var(--text); font-size: clamp(0.6875rem, 3.2vw, 0.8125rem); line-height: 1.35; letter-spacing: -0.02em; text-align: center; white-space: nowrap; }
-.rules b { display: block; margin-bottom: 4px; color: oklch(0.87 0.14 88); font: 800 1.5rem / 1.1 var(--num); }
+/* 점수 보는 법: 네 공의 예시와 두 가지 규칙 */
+.say { margin: 0 0 10px; font: 700 var(--fs-l) / 1.35 var(--body); letter-spacing: -0.02em; text-wrap: balance; }
+.say.small { margin: 10px 0 0; font-size: var(--fs-s); font-weight: 600; line-height: 1.45; }
+.sheet > .sample { display: grid; grid: auto-flow / 1fr; gap: 0; margin: 0; padding: 4px 16px; border-radius: 14px; background: var(--tile); list-style: none; }
+.sample li { display: grid; grid-template-columns: 34px auto 1fr auto; align-items: baseline; gap: 8px; min-height: 44px; padding: 10px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.sample span { color: var(--muted); font-size: var(--fs-s); }
+.sample b { font-size: var(--fs-m); font-weight: 700; }
+.sample em { color: oklch(0.87 0.14 88); font-size: var(--fs-s); font-style: normal; font-weight: 700; }
+.sample strong { font: 800 1.375rem / 1 var(--num); }
+.sample .miss :is(b, strong) { color: var(--muted); }
+.sample .sum { grid-template-columns: 1fr auto; border: 0; }
+.sample .sum strong { color: oklch(0.87 0.14 88); font-size: 1.75rem; }
+.sheet > .facts { display: grid; grid: auto-flow / 1fr; gap: 12px; margin: 16px 2px 18px; padding: 0; list-style: none; }
+.facts li { color: var(--muted); font-size: var(--fs-s); line-height: 1.5; }
+.facts b { display: block; color: var(--text); font-size: var(--fs-m); }
 .sheet > .tiers { display: grid; grid: auto-flow / 1fr; gap: 5px; margin: 10px 0 0; padding: 0; list-style: none; }
 .tiers li { display: grid; grid-template-columns: 58px 1fr 68px; align-items: center; gap: 0 12px; min-height: 56px; padding: 2px 12px 2px 6px; border-radius: 12px; background: linear-gradient(90deg, color-mix(in oklab, var(--a) 34%, var(--ink)), color-mix(in oklab, var(--a) 7%, var(--ink)) 75%); }
 .tiers .badge { grid-row: span 2; width: 58px; height: 50px; }
@@ -364,6 +382,35 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 [data-s="rank"] header .link { margin-left: auto; min-height: 44px; white-space: nowrap; }
 @media (max-width: 359px), (max-height: 420px) { [data-s="rank"] header { gap: 6px; } [data-s="rank"] header .link { padding-inline: 8px; font-size: 0.8125rem; } }
 [data-s="tiers"] .note { margin-top: 10px; text-align: center; text-wrap: balance; }
+/* 승급: 움직임은 promo.ts가 정하고 여기서는 모양만 정한다 */
+.promo { position: absolute; z-index: 9; inset: 0; display: grid; place-content: center; justify-items: center; gap: min(5vh, 36px); overflow: hidden; background-color: oklch(0.13 0.02 262); pointer-events: auto; cursor: pointer; }
+.promo.bye { pointer-events: none; }
+.promo .stage { position: relative; width: min(66vw, 42vh, 320px); aspect-ratio: 96 / 84; perspective: 900px; }
+.promo .stage > * { position: absolute; }
+.promo * { pointer-events: none; }
+.promo :is(.shard, .fresh) { inset: 0; }
+.promo .shard { will-change: transform; }
+.promo .badge { width: 100%; height: 100%; filter: none; }
+.promo .ball { left: calc(47% - 7%); top: calc(52% - 8%); width: 14%; aspect-ratio: 1; opacity: 0; }
+.promo .ball i { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 35% 30%, oklch(1 0 0), oklch(0.93 0.01 80) 55%, oklch(0.72 0.02 262)); }
+.promo .ball i::before, .promo .ball i::after { content: ""; position: absolute; top: 5%; width: 90%; height: 90%; border: 0.12em dashed oklch(0.55 0.2 27); border-radius: 50%; }
+.promo .ball i::before { left: -66%; }
+.promo .ball i::after { right: -66%; }
+.promo .flash { inset: -45%; border-radius: 50%; background: radial-gradient(closest-side, oklch(1 0 0), oklch(1 0.03 90 / 0.55) 28%, transparent 72%); opacity: 0; }
+.promo .ring { inset: -20%; border-radius: 50%; background: radial-gradient(closest-side, transparent 62%, color-mix(in oklab, var(--a) 70%, white) 92%, transparent); }
+.promo .spark { left: 47%; top: 52%; width: 22%; height: 4px; margin-top: -2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--a) 40%, oklch(0.97 0.06 90)); transform-origin: 0 50%; opacity: 0; }
+.promo .sweep { position: absolute; inset: 0; overflow: hidden; clip-path: var(--shape); }
+.promo .sweep i { position: absolute; inset: 0 auto 0 0; width: 34%; background: linear-gradient(90deg, transparent, oklch(1 0 0 / 0.7), transparent); transform: translateX(-160%); }
+/* 양쪽 조명탑에서 배지로 내려오는 빛 */
+.promo .beams { position: absolute; inset: 0; pointer-events: none; }
+.promo .beams i { position: absolute; top: -12%; width: 74%; height: 96%; opacity: 0; background: linear-gradient(color-mix(in oklab, var(--a) 40%, white), transparent 82%); mix-blend-mode: screen; }
+.promo .beams i:first-child { left: -6%; clip-path: polygon(0 0, 7% 0, 100% 78%, 52% 100%); }
+.promo .beams i:last-child { right: -6%; clip-path: polygon(93% 0, 100% 0, 48% 100%, 0 78%); }
+.promo .beams i { --m: linear-gradient(#0006, #0000 80%); mask-image: var(--m); }
+.promo .words { position: relative; display: grid; justify-items: center; gap: 10px; text-align: center; }
+.promo .name { overflow: hidden; padding: 0.06em 0.12em 0.1em; font: 400 clamp(2.75rem, min(15vw, 11vh), 4.75rem) / 1.12 var(--head); letter-spacing: -0.045em; white-space: nowrap; }
+.promo .name b { display: block; font-weight: 400; }
+.promo .got { display: flex; align-items: center; gap: 8px; min-height: 32px; font: 800 1.75rem / 1 var(--num); }
 /* 끝난 화면의 순위와 등급 */
 .climb { display: grid; grid-template-columns: 116px 1fr auto; align-items: center; gap: 0 14px; margin-bottom: 14px; }
 .climb .badge { grid-row: span 4; width: 116px; height: 102px; }
@@ -374,14 +421,16 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .climb .t b { font: 400 var(--fs-m) / 1.3 var(--head); }
 .climb .t span { color: oklch(0.86 0.14 88); font-size: var(--fs-s); font-weight: 700; }
 .climb .meter { grid-column: 2 / -1; margin: 6px 0; }
+.climb .meter { transition: background-size 0.9s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.climb.down .t span { color: var(--muted); }
 .climb small { grid-column: 2 / -1; color: var(--muted); font-size: var(--fs-s); }
-.climb.up .badge { animation: stamp 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.climb.up:not(.shown) .badge { animation: stamp 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 .climb em:not(:empty) { animation: rise 0.4s 0.3s ease-out both; }
 @keyframes stamp { from { transform: scale(2.4) rotate(-14deg); opacity: 0; } }
 .ranked .far { font-size: clamp(3rem, 15vw, 4rem); }
 /* 대결방 목록 */
 .sheet > .rooms { display: grid; grid: auto-flow / minmax(0, 1fr); align-content: start; gap: 8px; height: min(46vh, 400px); margin: 0; padding: 2px 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
-.rooms button, .insta { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 6px 14px 6px 6px; border-radius: 14px; background: var(--tile); text-align: left; }
+.rooms button, .news li > div, .insta { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 6px 14px 6px 6px; border-radius: 14px; background: var(--tile); text-align: left; }
 .rooms img { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; object-position: 50% 30%; }
 .rooms span { flex: 1; min-width: 0; }
 .rooms b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 1.0625rem / 1.35 var(--body); letter-spacing: -0.03em; }
@@ -427,6 +476,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .hello { text-align: center; }
 .hello h2 { font-size: clamp(3.25rem, 18vw, 5rem); line-height: 1; }
 .hello img { display: block; margin: 0 auto 12px; border-radius: 16px; }
+.hello .go { width: 100%; }
 .hello .link { width: 100%; max-width: 320px; min-height: 52px; margin-top: 12px; font-size: var(--fs-m); }
 .google { padding-top: 16px; text-align: center; }
 .menu [data-s="notes"] .sheet { padding-bottom: 0; }
@@ -767,7 +817,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .tiers li { min-height: 46px; }
   .tiers .badge { width: 48px; height: 42px; }
   .sheet > .tiers { gap: 4px; margin-top: 6px; }
-  .menu [data-s="tiers"] header { margin: 0; }
+  .menu :is([data-s="tiers"], [data-s="score"]) header { margin: 0; }
 }
 @media (max-width: 340px) { .bar { gap: 4px; } .picker { padding-inline: 8px; } .types { gap: 2px; } .types span { letter-spacing: -0.05em; } }
 /* 가로로 눕힌 폰: 판을 오른쪽에 세워 경기장을 비워 둔다 */
@@ -786,8 +836,11 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .way { gap: 4px 8px; padding: 8px 10px; }
   .way b { font-size: 1.125rem; }
   .way small { margin-top: 2px; font-size: 0.75rem; }
-  .menu [data-s="way"] h2, .menu [data-s="tiers"] h2, .menu [data-s="notes"] h2 { font-size: 1.5rem; }
+  .menu [data-s="way"] h2, .menu [data-s="tiers"] h2, .menu [data-s="score"] h2, .menu [data-s="notes"] h2 { font-size: 1.5rem; }
   .menu [data-s="way"] header { margin: 0; }
+  .menu [data-s="score"] .say { margin: 0 0 4px; font-size: 1rem; }
+  .sample li { gap: 6px; padding: 3px 8px; font-size: 0.875rem; }
+  .sample em { font-size: 0.75rem; }
   .menu [data-s="way"] .later { display: none; }
   .how { min-height: 44px; padding-block: 2px; }
   .how small { display: none; }
@@ -844,9 +897,6 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .climb .t span { font-size: 0.75rem; }
   .mytier { display: none; }
   .climb .t { flex-wrap: wrap; gap: 0 10px; }
-  .rules { gap: 4px; }
-  .rules li { padding: 6px 0; font-size: 0.6875rem; letter-spacing: -0.05em; }
-  .rules b { font-size: 1.25rem; }
   .tiers li { min-height: 42px; }
   .tiers .badge { width: 46px; height: 40px; }
   .ranks li { min-height: 44px; }

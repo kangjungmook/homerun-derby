@@ -12,7 +12,8 @@ import { bend } from "./throwing";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
 import { badge, ICON } from "./icons";
-import { pt, TIERS } from "./rank";
+import { promote } from "./promo";
+import { pt } from "./rank";
 import { load, save, settings } from "./store";
 
 /** 지나간 공이 존의 어디였는지 */
@@ -179,6 +180,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
   const $ = (id: string) => root.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
   let acts: [Act, Act] | null = null;
   let step = () => {};
+  let rising: (() => void) | null = null; // 승급 장면을 치우는 함수
   $("step").addEventListener("click", () => step());
   $("again").addEventListener("click", () => acts?.[0][1]());
   $("other").addEventListener("click", () => acts?.[1][1]());
@@ -402,21 +404,29 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("coins").querySelector("b")!.textContent = `+${p.total}`;
       $("coins").querySelector("span")!.textContent = p.why;
     },
-    /** 랭킹전을 마친 뒤 오른 순위와 등급. null이면 치운다 */
-    climb(c: { rank: number; was: number | null; tier: number; up: boolean; k: number; note: string; pay: number } | null) {
+    /** 랭킹전을 마친 뒤 오른 순위와 티어. start는 막대가 움직이기 시작하는 자리. null이면 치운다 */
+    climb(c: { rank: number; was: number | null; tier: number; name: string; up: boolean; start: number; k: number; gain: number; note: string; pay: number; from: number; show: { hit(): void; land(): void } | null } | null) {
       const el = $("climb");
+      rising?.();
+      rising = null;
       el.hidden = !c;
       $("end").classList.toggle("ranked", !!c);
       if (!c) return;
       const rise = c.was === null ? 0 : c.was - c.rank;
       el.classList.toggle("up", c.up);
-      el.innerHTML = `${badge(c.tier)}<p><strong></strong><em></em></p><p class="t"><b></b><span></span></p><i class="meter" style="--v:${c.k}"></i><small></small>`;
+      el.innerHTML = `${badge(c.tier)}<p><strong></strong><em></em></p><p class="t"><b></b><span></span></p><i class="meter" style="--v:${c.start}"></i><small></small>`;
       const put = (sel: string, text: string) => void (el.querySelector(sel)!.textContent = text);
       put("strong", `${c.rank}위`);
       put("em", c.was === null ? "첫 순위" : rise > 0 ? `▲ ${rise}계단` : "");
-      put(".t b", TIERS[c.tier].name);
-      put(".t span", [c.up ? "새 단계" : "", c.pay ? `+${c.pay.toLocaleString("ko")}코인` : ""].filter(Boolean).join(" "));
-      put("small", c.note);
+      put(".t b", c.name);
+      put(".t span", `${c.gain > 0 ? "+" : ""}${c.gain}포인트`);
+      el.classList.toggle("down", c.gain < 0);
+      put("small", c.pay ? `승급 보상 ${c.pay.toLocaleString("ko")}코인. ${c.note}` : c.note);
+      const meter = el.querySelector<HTMLElement>(".meter")!;
+      void meter.offsetWidth; // 막대가 앞 판의 자리에서 움직이게 한 번 그려 둔다
+      meter.style.setProperty("--v", String(c.k));
+      el.classList.toggle("shown", c.up && !!c.show);
+      if (c.up && c.show) rising = promote(root, c.from, c.tier, c.pay, () => el.querySelector<HTMLElement>(".badge"), c.show);
     },
     /** 타석에 들어서는 타자의 자막. 이름이 없으면 치운다 */
     hitter(name: string, note = "") {

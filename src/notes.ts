@@ -7,6 +7,10 @@ interface Note { v: string; art: Art; date: string; title: string; items: [Kind,
  * 가운데 숫자는 새로 할 것이 생겼을 때, 끝 숫자는 고치기만 했을 때 올린다. 게임하는 사람이 알아들을 말로 적는다
  */
 export const NOTES: Note[] = [
+  { v: "1.15.0", art: "rank", date: "2026.12.24", title: "랭킹전 티어가 바뀝니다", items: [
+    ["개선", "티어를 포인트로 가립니다. 한 판의 점수가 목표를 넘으면 오르고, 못 넘으면 내려갑니다"],
+    ["개선", "지난 기록으로 모두의 티어를 다시 매겼습니다. 매달 새 시즌을 시작합니다"],
+  ] },
   { v: "1.14.0", art: "rank", date: "2026.12.24", title: "전설 위의 두 단계", items: [
     ["추가", "명예의 전당: 랭킹전 한 판에 홈런 13개. 처음 오르면 500코인을 받습니다"],
     ["추가", "영구결번: 랭킹전 한 판에 홈런 20개. 처음 오르면 1,000코인을 받습니다"],
@@ -106,8 +110,8 @@ export const NOTES: Note[] = [
 export const VERSION = NOTES[0].v;
 /** 업데이트 소식을 올리고 의견을 받는 곳 */
 export const INSTA = "https://www.instagram.com/jungmook.dev/";
-/** 공지. 새것을 맨 위에 적는다. id는 한 번 정하면 바꾸지 않고(읽었는지를 이것으로 안다), go는 눌렀을 때 갈 화면이다. insta면 밖의 INSTA로 간다 */
-export const NEWS: { id: string; art: Art; title: string; text: string; go: "rooms" | "install" | "insta" }[] = [
+/** 개발자 페이지에서 공지를 한 번도 고치지 않았을 때 보이는 공지. 새것을 맨 위에 적는다. id는 한 번 정하면 바꾸지 않고(읽었는지를 이것으로 안다), go는 눌렀을 때 갈 화면이다. insta면 밖의 INSTA로 간다 */
+export const NEWS: { id: string; art: "icon" | "derby" | "rush" | "real" | "boss"; title: string; text: string; go: "rooms" | "install" | "insta" }[] = [
   { id: "insta", art: "icon", title: "업데이트 소식은 인스타에서", text: "댓글로 의견을 남겨 주세요", go: "insta" },
   { id: "rooms", art: "real", title: "대결방이 열렸습니다", text: "모르는 사람과도 1대1로 겨뤄 보세요", go: "rooms" },
   { id: "install", art: "icon", title: "앱으로 설치하기", text: "주소창 없이 전체 화면으로 합니다", go: "install" },

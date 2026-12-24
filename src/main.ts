@@ -21,7 +21,7 @@ import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } f
 import { load, save, settings } from "./store";
 import { createTuner } from "./tune";
 import { gains, goesOn, playRanked, points } from "./sim/ranked";
-import { climb, gap, pt, standing, TIERS, tierOf, tierPay } from "./rank";
+import { gap, place, PLACING, pt, standing, tierPay } from "./rank";
 import { type BatId, PAY, bat, earn, levelPay, skin, woodSkin } from "./coins";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
@@ -34,6 +34,9 @@ import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type Real
 import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
 import { hotCells, slugger } from "./sim/save";
 import { playEnd, playStart } from "./play-log";
+import { coinTimes } from "./site";
+import { site } from "./site-live";
+import { countStay } from "./stay";
 import { boosted, boostFor, coinRate, type Boost } from "./power";
 import { bend, cost, FLICK_PX, flickOff, release, shakeOf } from "./throwing";
 
@@ -207,7 +210,8 @@ function showScore(n: number) {
     const { rank, up } = standing(total, b?.top ?? [], b?.me?.name ?? null);
     const more = n > cfg.pitch.count;
     if (results.length < n && n >= cfg.pitch.count) ui.net(more ? "보너스 공. 넘기면 계속 칩니다" : "마지막 공. 넘기면 계속 칩니다");
-    else     ui.net(!b || !total ? "" : rank === 1 ? "지금 1위 점수입니다" : `지금 ${rank ? `${rank}위` : "50위 아래"}${up ? `. 바로 위 ${up.name} ${pt(up.pts)}` : ""}`);
+    else if (!able && b && total < place(b.rp ?? 0).goal) ui.net(total ? `목표까지 ${pt(place(b.rp ?? 0).goal - total)}` : `이번 판 목표 ${pt(place(b.rp ?? 0).goal)}`);
+    else ui.net(!b || !total ? "" : rank === 1 ? "지금 1위 점수입니다" : `지금 ${rank ? `${rank}위` : "50위 아래"}${up ? `. 바로 위 ${up.name} ${pt(up.pts)}` : ""}`);
     return scene.board(["BALL", "HR", "SCORE"], [more ? `+${n - cfg.pitch.count}` : `${n}/${cfg.pitch.count}`, String(g.homeRuns), String(total)]);
   }
   ui.net("");
@@ -331,29 +335,35 @@ async function report(id: string, sent: (SwingInput | null)[], used?: BatId) {
   const again: Act = ["다시 도전하기", () => void menu.challenge()];
   ui.after("기록을 보내는 중입니다", again, board, true);
   try {
-    const was = menu.latest(!!used)?.me ?? null;
+    const before = menu.latest(!!used), was = before?.me ?? null;
     const b = await api.finish(id, sent, kind, used);
     menu.take(b, !!used);
     const me = b.me;
     if (!me) return void (mine === game && ui.after("", again, board));
     if (used) {
-      // 능력 랭킹전에는 단계가 없다. 대신 배트마다 1등이 있다
+      // 능력 랭킹전에는 티어가 없다. 대신 배트마다 1등이 있다
       if (mine !== game) return;
       const king = b.kings?.some((k) => k.skin === used && k.name === me.name);
       if (king || (was && me.rank < was.rank)) audio.fanfare();
       return ui.after(me.rank === 1 ? "이번 주 능력전 1등입니다" : `${king ? `이번 주 ${batName(used)} 1등입니다` : `이번 주 ${me.rank}위`}. ${gap(me, b.top)}`, again, board);
     }
-    // 등급 코인은 이번 주에 처음 오른 등급까지만 준다
-    const { tier, k, left } = climb(me.top);
-    const paid = load("tierPaid", { week: "", tier: 0 });
-    const got = paid.week === b.week ? paid.tier : 0;
-    const coin = tierPay(tier, got);
-    if (coin) earn([["새 단계", coin]]);
-    if (tier > got || paid.week !== b.week) save("tierPaid", { week: b.week, tier: Math.max(tier, got) });
+    // 티어 코인은 이번 시즌에 처음 오른 티어까지만 준다
+    const rp = b.rp ?? 0, gain = b.gain ?? 0, now = place(rp), old = place(before?.season === b.season ? rp - gain : 0);
+    const paid = load("tierGot", { season: "", tier: 0 });
+    const got = paid.season === b.season ? paid.tier : 0;
+    const coin = tierPay(now.tier, got);
+    if (coin) earn([["새 티어", coin]]);
+    if (now.tier > got || paid.season !== b.season) save("tierGot", { season: b.season, tier: Math.max(now.tier, got) });
     if (mine !== game) return;
-    const up = tier > (was ? tierOf(was.top) : 0);
-    ui.climb({ rank: me.rank, was: was?.rank ?? null, tier, up, k, pay: coin, note: left ? `${TIERS[tier + 1].name}까지 홈런 ${left}개` : "가장 높은 단계입니다" });
-    if (up || (was && me.rank < was.rank)) audio.fanfare();
+    const up = now.tier > old.tier, moved = now.name !== old.name, placing = PLACING - (b.runs ?? PLACING);
+    // 내려갔다 다시 오른 티어는 장면 없이 알린다
+    const show = up && now.tier > got && !calm() ? { hit: () => { audio.crack(true); buzz(20, 40, 60); }, land: () => { audio.fanfare(); buzz(30); } } : null;
+    ui.climb({
+      rank: me.rank, was: was?.rank ?? null, tier: now.tier, name: now.name, up, from: old.tier, show, gain, k: now.k, pay: coin,
+      start: moved ? (gain > 0 ? 0 : 1) : old.k,
+      note: placing > 0 ? `배치 ${placing}판 남음. 지금은 포인트가 크게 움직입니다` : `${moved && !up ? (gain > 0 ? "승급. " : "강등. ") : ""}${now.note}`,
+    });
+    if (!show && (up || (moved && gain > 0) || (was && me.rank < was.rank))) audio.fanfare();
     ui.after(`${gap(me, b.top)}. 이번 주 최고 ${pt(me.pts)}`, again, board);
   } catch (e) {
     if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void report(id, sent, used)], board);
@@ -528,6 +538,7 @@ function enter(code: string, role: Player, mode: Mode, power: boolean, ask = fal
   scene.versus(role === 0, role === 1);
   const rule = real ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다. 홈런 3점, 80m 넘는 뜬 타구와 참아 낸 볼은 1점" + (power ? ". 배트마다 능력이 걸립니다" : "");
   const go = () => {
+    if (site().closed.on || site().off.includes("duel")) return stop(site().closed.on ? "지금은 서버 점검 중입니다" : "대결방은 지금 쉬고 있습니다");
     audio.unlock();
     void connect(code, role === 0 ? listed : null);
     const mine = match;
@@ -951,7 +962,10 @@ function homerPay(homers: number): [string, number] {
 }
 
 /** 한 판의 코인을 주고 끝 화면에 적는다 */
-const pay = (parts: [string, number][]) => ui.coins(earn(parts));
+const pay = (parts: [string, number][]) => {
+  const times = coinTimes(site());
+  ui.coins(earn(times > 1 ? [...parts, [`이벤트 ${times}배`, parts.reduce((s, [, n]) => s + n, 0) * (times - 1)]] : parts));
+};
 
 /** 30초 더비의 시간이 다 됐다 */
 function endRush() {
@@ -1532,6 +1546,8 @@ applySettings();
 reduced.addEventListener("change", applySettings);
 toMenu();
 void menu.refresh();
+void menu.sync(true);
+countStay();
 // 초대 링크로 들어왔다. 소리를 켜려면 한 번 눌러야 하므로 바로 시작하지 않는다
 const invited = params.get("room");
 if (isRoom(invited)) enter(invited, history.state?.role === 0 ? 0 : 1, params.get("mode") === "real" ? "real" : "derby", params.get("power") === "1", true, history.state?.listed ?? null);

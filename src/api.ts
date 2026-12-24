@@ -10,9 +10,11 @@ export const PROJECT = "taglvsjsbbxydyguidbs";
 const ENDPOINT = `https://${PROJECT}.supabase.co/functions/v1/derby`;
 export const KEY = "sb_publishable_0e33I6iouoQRvWZ_07RKBw_0bAVhPvg"; // 공개용 키. 표에는 닿지 못한다
 
-/** 이번 주에 점수가 가장 높은 한 판. top은 이번 주 한 판에 가장 많이 친 홈런이고 단계를 정한다 */
-export interface Rank { rank: number; name: string; pts: number; hr: number; best: number; top: number; skin?: BatId }
-export interface Board { week: string; name: string | null; top: Rank[]; me: Rank | null; champion: Rank | null; kings?: King[] }
+/** 이번 주에 점수가 가장 높은 한 판. rp는 티어 포인트이고 능력 랭킹전에는 없다 */
+export interface Rank { rank: number; name: string; pts: number; hr: number; best: number; rp?: number; skin?: BatId }
+export interface Board { week: string; name: string | null; top: Rank[]; me: Rank | null; champion: Rank | null; kings?: King[];
+  /** 능력 랭킹전에는 없다. season은 이번 시즌의 첫날, rp는 내 티어 포인트, gain은 마지막 판에 오르내린 포인트, runs는 이번 시즌에 친 판 */
+  season?: string; rp?: number; runs?: number | null; gain?: number | null }
 /** 능력 랭킹전에서 이 배트로 이번 주 가장 높은 점수를 낸 사람 */
 export interface King { skin: BatId; name: string; pts: number }
 
