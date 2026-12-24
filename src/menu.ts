@@ -1,4 +1,4 @@
-import { NOTES, VERSION, type Art, type Kind } from "./notes";
+import { NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
@@ -116,15 +116,17 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "rooms" | "make" | "key";
+type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
   box.className = "menu";
   box.hidden = true;
-  // 하던 사람에게만 새 버전을 한 번 알린다. 처음 온 사람에게는 모두 새것이라 알릴 것이 없다
-  const updated = load("seen", "") !== VERSION && (load("seen", "") !== "" || load("noticed", false) || load("drilled", false) || load("google", false));
-  if (!updated) save("seen", VERSION);
+  // 아직 읽지 않은 공지. 처음 온 사람에게는 모든 버전이 새것이라 업데이트는 세지 않는다
+  const old = load("seen", "") !== "" || load("noticed", false) || load("drilled", false) || load("google", false);
+  const unread = new Set<string>(old ? unseen(load("seen", "")) : []);
+  if (!old) save("seen", VERSION);
+  if (!installed && !load("noticed", false)) unread.add("install");
   const head = (title: string, back = "") => `<header>${back && `<button type="button" class="back" ${back} aria-label="뒤로">${ICON.back}</button>`}<h2>${title}</h2></header>`;
   const tile = (k: Pick, art: string) =>
     `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span></label>`;
@@ -137,18 +139,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
-      <div class="notice" data-id="notice"${!updated && (installed || load("noticed", false)) ? " hidden" : ""}>
-        ${updated ? `<button type="button" data-go="notes"><b>${VERSION} 업데이트</b><span>내용 보기</span></button>`
-          : `<button type="button" data-go="install"><b>앱으로 설치할 수 있습니다</b><span>방법 보기</span></button>`}
-        <button type="button" data-id="noticed" aria-label="공지 닫기">${ICON.close}</button>
-      </div>
       <div class="hud">
         <img src="/icon-192.png" alt="" width="40" height="40" />
         <p><b data-id="whoami"></b><span data-id="mine"></span></p>
         <button type="button" class="purse" data-go="bat" aria-label="내 코인과 배트"><i class="coin"></i><b class="mycoins"></b></button>
+        <button type="button" class="bell" data-go="news" aria-label="공지">${ICON.bell}<em data-id="unread" hidden></em></button>
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
       </div>
-      <button type="button" class="ver" data-go="notes"><span>업데이트 <b>${VERSION}</b></span></button>
       <div class="sheet">
         <div class="lead">
           <h2 data-id="title"></h2><p data-id="about"></p>
@@ -273,6 +270,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="google" hidden></div>
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
     </div></section>
+    <section data-s="news" hidden><div class="sheet">
+      ${head("공지", `data-go="home"`)}
+      <ul class="rooms news" tabindex="0" aria-label="공지 목록">
+        ${installed ? "" : `<li><button type="button" data-go="install" data-news="install"><img src="/icon-192.png" alt="" /><span><b>앱으로 설치하기</b><small>주소창 없이 전체 화면으로 합니다</small></span></button></li>`}
+        ${NOTES.map((n) => `<li><button type="button" data-go="notes" data-news="${n.v}">${n.art === "rank" ? badge(5) : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}<span><b>${n.title}</b><small>${n.v}, ${n.date}</small></span></button></li>`).join("")}
+      </ul>
+    </div></section>
     <section data-s="notes" hidden><div class="sheet">
       ${head("업데이트 내용", `data-go="settings" data-id="notesBack"`)}
       <ol class="notes" tabindex="0" aria-label="지금까지의 업데이트">
@@ -383,6 +387,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
   }
 
+  let told = false; // 이번에 공지 목록을 열어 보았는가
   // 방 목록은 보는 동안에만 서버와 이어 둔다
   let unwatch: (() => void) | null = null;
   const watch = (on: boolean) => {
@@ -439,6 +444,16 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat", "rooms"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
+    if (s === "news") {
+      // 목록을 열면 종의 숫자는 지우고, 무엇이 새것인지는 누를 때까지 줄마다 보인다
+      save("seen", VERSION);
+      save("noticed", true);
+      told = true;
+      for (const b of box.querySelectorAll<HTMLElement>("[data-news]")) b.classList.toggle("new", unread.has(b.dataset.news!));
+    }
+    $("unread").hidden = told || !unread.size;
+    $("unread").textContent = String(unread.size);
+    $("unread").parentElement!.ariaLabel = $("unread").hidden ? "공지" : `공지, 새 소식 ${unread.size}개`;
     watch(s === "rooms" || s === "make" || s === "key");
     if (s === "make") $("makeMsg").textContent = "";
     if (s === "key") {
@@ -744,17 +759,22 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
   }
 
+  let at = VERSION; // 펼쳐 볼 업데이트
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]"))
     b.addEventListener("click", () => {
       if (b.dataset.go === "install") $("installBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
       if (b.dataset.go === "notes") {
         $("notesBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
-        box.querySelector(".notes")!.scrollTop = 0;
-        if (updated) $("notice").hidden = true;
-        save("seen", VERSION);
+        at = b.dataset.news ?? VERSION;
       }
       if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
+      if (b.dataset.news) unread.delete(b.dataset.news);
       show(b.dataset.go as Screen);
+      if (b.dataset.go === "notes") {
+        const list = box.querySelector<HTMLElement>(".notes")!;
+        const li = list.children[NOTES.findIndex((n) => n.v === at)] as HTMLElement;
+        list.scrollTop = li.offsetTop - (list.firstElementChild as HTMLElement).offsetTop;
+      }
     });
   $("guest").addEventListener("click", () => {
     guest = true;
@@ -783,11 +803,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
   };
   guide(DEVICE);
   for (const i of box.querySelectorAll<HTMLInputElement>("[name=device]")) i.addEventListener("change", () => guide(i.value as Device));
-  $("noticed").addEventListener("click", () => {
-    if (updated) save("seen", VERSION);
-    else save("noticed", true);
-    $("notice").hidden = true;
-  });
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     install = e as typeof install;

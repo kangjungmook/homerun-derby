@@ -11,6 +11,7 @@ export const NOTES: Note[] = [
     ["추가", "누가 만든 방인지 보고 골라 들어가는 대결방. 모르는 사람과도 1대1로 겨룹니다"],
     ["추가", "친구끼리만 할 때는 방에 비밀번호를 걸 수 있습니다"],
     ["개선", "대결이 끝나면 방 목록으로 돌아와 바로 다음 상대를 찾습니다"],
+    ["추가", "새 소식을 숫자로 알려 주는 공지. 첫 화면 위쪽의 종을 누르면 모아 봅니다"],
     ["개선", "아래 메뉴를 새로 그려 지금 어디인지 한눈에 보입니다"],
   ] },
   { v: "1.6.1", art: "load", date: "2026.12.24", title: "새로운 시작 화면", items: [
@@ -53,3 +54,8 @@ export const NOTES: Note[] = [
   ] },
 ];
 export const VERSION = NOTES[0].v;
+/** 마지막으로 본 버전 뒤에 나온 것들. 언제 봤는지 모르면 지금 버전만 새것으로 친다 */
+export function unseen(seen: string): string[] {
+  const i = NOTES.findIndex((n) => n.v === seen);
+  return NOTES.slice(0, i < 0 ? 1 : i).map((n) => n.v);
+}

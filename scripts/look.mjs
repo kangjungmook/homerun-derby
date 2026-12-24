@@ -36,7 +36,7 @@ const INJECT = `(() => {
     const j = b.do === "start" ? { run: "r1", seed: 74 } : b.do === "finish" ? board({ ...me, rank: 2, hr: 8, top: 8, pts: 1105 }) : board();
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
   };
-  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: false, calm: false, way: "${way}" } };
+  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: false, calm: false, way: "${way}" } };
   localStorage.clear();
   for (const [k, v] of Object.entries(kept)) localStorage.setItem("derby." + k, JSON.stringify(v));
   const real = { now: performance.now.bind(performance), raf: requestAnimationFrame.bind(window), later: setTimeout.bind(window), clear: clearTimeout.bind(window) };
@@ -163,6 +163,9 @@ async function check([w, h], first) {
   const press = async (css) => { await run(`document.querySelector(${JSON.stringify(css)}).click()`); await rest(20); await settle(); };
   await settle();
   await keep("첫 화면");
+  await press("[data-s=home] [data-go=news]");
+  await keep("공지");
+  await press("[data-s=news] [data-go=home]");
   await press("[data-id=how]");
   await keep("치는 법");
   await press("[data-s=home] [data-go=settings]");
