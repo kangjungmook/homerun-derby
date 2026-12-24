@@ -12,10 +12,14 @@ export const SHOP = {
   galaxy: { kind: "light", name: "은하 배트", price: 1100 },
   dokkaebi: { kind: "heavy", name: "도깨비 방망이", price: 1300 },
   gold: { kind: "heavy", name: "황금 배트", price: 1500 },
+  tiger: { kind: "heavy", name: "호랑이 배트", price: 0 },
+  firework: { kind: "light", name: "폭죽 배트", price: 0 },
 } satisfies Record<string, { kind: BatKind; name: string; price: number }>;
 /** 새로 나온 배트. 다음에 배트를 더할 때 바꾼다 */
-export const FRESH: string[] = ["snow", "nacre", "dokkaebi"];
+export const FRESH: string[] = ["tiger", "firework"];
 export type ShopId = keyof typeof SHOP;
+/** 코인으로는 못 사고 도전과제로만 얻는 배트 */
+export const PRIZES: string[] = ["tiger", "firework"];
 export type BatId = BatKind | ShopId;
 export const BAT_IDS = [...Object.keys(BATS), ...Object.keys(SHOP)] as BatId[];
 export const inShop = (id: unknown): id is ShopId => typeof id === "string" && Object.hasOwn(SHOP, id);

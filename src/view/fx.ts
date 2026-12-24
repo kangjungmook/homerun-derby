@@ -22,6 +22,8 @@ const BURSTS: Record<BatId, Burst> = {
   flame: { colors: [oklch(0.72, 0.2, 45), oklch(0.85, 0.17, 80), oklch(0.6, 0.23, 28)], size: [0.02, 0.05], speed: [1, 5], life: [0.4, 0.9], fall: -5, grain: GLOW },
   galaxy: { colors: [oklch(0.72, 0.18, 305), oklch(0.8, 0.13, 230), oklch(0.97, 0.03, 300)], size: [0.02, 0.05], speed: [2, 6], life: [0.7, 1.5], fall: 0, shape: "ring", grain: GLOW },
   dokkaebi: { colors: [oklch(0.7, 0.17, 240), oklch(0.88, 0.11, 205), oklch(0.5, 0.2, 265)], size: [0.025, 0.06], speed: [1, 6], life: [0.5, 1.1], fall: -4, grain: GLOW },
+  tiger: { colors: [oklch(0.76, 0.19, 58), oklch(0.95, 0.07, 88), oklch(0.58, 0.21, 36)], size: [0.05, 0.14], speed: [5, 13], life: [0.25, 0.7], fall: 4, grain: SPARK },
+  firework: { colors: [oklch(0.72, 0.21, 12), oklch(0.88, 0.16, 88), oklch(0.74, 0.15, 228), oklch(0.82, 0.19, 145), oklch(0.72, 0.19, 310)], size: [0.02, 0.05], speed: [3, 9], life: [0.7, 1.5], fall: 3, grain: STAR },
   gold: { colors: [oklch(0.87, 0.17, 88), oklch(0.96, 0.09, 95), oklch(0.75, 0.15, 75)], size: [0.05, 0.13], speed: [2.5, 7], life: [0.5, 1.1], fall: 7, grain: SPARK },
 };
 
@@ -42,6 +44,8 @@ const RAIN: Record<BatId, Rain> = {
   flame: { grain: GLOW, size: [0.022, 0.065], wide: 0.7 },
   galaxy: { grain: STAR, size: [0.018, 0.055], wide: 0.9 },
   dokkaebi: { grain: GLOW, size: [0.022, 0.065], wide: 0.8 },
+  tiger: { grain: SPARK, size: [0.035, 0.095], wide: 1 },
+  firework: { grain: STAR, size: [0.016, 0.05], wide: 1.3 },
   gold: { grain: STAR, size: [0.018, 0.055], wide: 1.1 },
 };
 

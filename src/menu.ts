@@ -8,7 +8,9 @@ import { emblem, tintOf, thumb } from "./emblem";
 import { POWERS } from "./power";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
-import { face, FACES, isFace, myFace, seal } from "./face";
+import { claim, feats, hasFace, readyCount } from "./feats";
+import { face, FACES, FREE_FACES, isFace, myFace, seal, wearFace } from "./face";
+import { earnedFace, QUESTS, type Quest } from "./quest";
 import { badge, CUTS, ICON, TAB } from "./icons";
 import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
@@ -22,7 +24,7 @@ import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { gains, points, RANKED } from "./sim/ranked";
 import { nextSeason, place, PLACING, pt, TIERS, tierOf, timeLeft } from "./rank";
-import { BAT_IDS, FRESH, PAY, SHOP, arm, arms, bat, buy, coins, inShop, kindOf, lent, owns, skin, woodSkin, type BatId } from "./coins";
+import { BAT_IDS, FRESH, PAY, SHOP, arm, arms, bat, buy, coins, everything, inShop, kindOf, lent, openAll, owns, PRIZES, skin, woodSkin, type BatId } from "./coins";
 import { average, keepProfile, levelOf, profile, XP, xpOf } from "./profile";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
@@ -118,6 +120,8 @@ interface Actions {
   join(room: Listed, key: string): void;
   /** 설정이 바뀔 때마다 */
   changed(): void;
+  /** 도전과제 보상을 받았다 */
+  prize(): void;
   /** 사기 전의 배트를 꽂이에서 살펴볼 때 */
   peek(id: BatId): void;
   /** 순위표를 새로 받을 때마다 */
@@ -126,7 +130,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "profile" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
+type Screen = "login" | "home" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -165,7 +169,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
       <div class="hud">
-        <button type="button" class="me" data-go="profile" aria-label="내 프로필"><i class="seal" data-id="lv">${seal(0)}</i><span><b data-id="whoami"></b><small data-id="mine"></small></span></button>
+        <button type="button" class="me" data-go="profile" aria-label="내 프로필"><i class="seal" data-id="lv">${seal(0)}</i><em class="due" data-id="due" hidden></em><span><b data-id="whoami"></b><small data-id="mine"></small></span></button>
         <button type="button" class="purse" data-go="bat" aria-label="내 코인과 배트"><i class="coin"></i><b class="mycoins"></b><em class="event" hidden></em></button>
         <button type="button" class="bell" data-go="news" aria-label="공지">${ICON.bell}<em data-id="unread" hidden></em></button>
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
@@ -212,6 +216,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         ].map(([t, n]) => `<li>${t}<b><i class="coin"></i>${n}</b></li>`).join("")}
       </ul>
       <p class="note" data-id="eventNote" hidden></p>
+      <button type="button" class="link" data-go="quests">도전과제 보상 받기</button>
       <p class="note">어려울수록 더 많이 받습니다. 30초 더비는 한 판에 홈런 10개까지입니다. 코인과 배트는 이 폰에만 저장됩니다</p>
       <button type="button" class="go" data-go="home">경기하러 가기</button>
     </div></section>
@@ -322,13 +327,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="profile" hidden><div class="sheet">
       ${head("프로필", `data-go="home" data-id="profileBack"`)}
-      <div class="idcard"><i class="seal big" data-id="pSeal">${seal(0)}</i><h3 data-id="pName"></h3><p class="note" data-id="pXp"></p><button type="button" class="link" data-id="reface" aria-expanded="false">그림 바꾸기</button></div>
-      <div class="faces" role="radiogroup" aria-label="프로필 그림" data-id="faces" hidden>${FACES.map((name, i) => `<label><input type="radio" name="face" value="${i}" aria-label="${name}" />${face(i)}</label>`).join("")}</div>
+      <div class="idcard"><i class="seal big" data-id="pSeal">${seal(0)}</i><h3 data-id="pName"></h3><p class="note" data-id="pXp"></p><button type="button" class="link" data-id="reface" aria-expanded="false">그림 바꾸기</button><button type="button" class="link" data-id="toQuests" data-go="quests">도전과제<em hidden></em></button></div>
+      <div class="faces" role="radiogroup" aria-label="프로필 그림" data-id="faces" hidden>${FACES.map((name, i) => `<label><input type="radio" name="face" value="${i}" aria-label="${name}" />${face(i)}${i < FREE_FACES ? "" : ICON.lock}</label>`).join("")}</div>
       <p class="note" data-id="faceMsg" role="status"></p>
       <dl class="stats" data-id="stats"></dl>
       <button type="button" class="card" data-id="pTier" data-go="tiers"></button>
       <p class="note" data-id="pNote" role="status"></p>
       <div class="google" hidden></div>
+    </div></section>
+    <section data-s="quests" hidden><div class="sheet">
+      ${head("도전과제", `data-go="profile"`)}
+      <p class="note" data-id="qNote" role="status"></p>
+      <ul class="rooms quests" data-id="quests" tabindex="0" aria-label="도전과제 목록"></ul>
     </div></section>
     <section data-s="news" hidden><div class="sheet">
       ${head("공지", `data-go="home"`)}
@@ -623,6 +633,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       drawProfile();
       if (!peeked) void study();
     }
+    if (s === "quests") drawQuests();
     if (s === "news") {
       // 목록을 열면 종의 숫자는 지우고, 무엇이 새것인지는 누를 때까지 줄마다 보인다
       drawNews();
@@ -698,7 +709,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     on.peek(id);
     $("using").hidden = !mine;
     $("buy").hidden = mine;
-    if (inShop(id) && !mine) {
+    if (inShop(id) && !mine && PRIZES.includes(id)) {
+      $<HTMLButtonElement>("buy").disabled = false;
+      $("buy").style.setProperty("--have", "100%");
+      $("buy").innerHTML = `<span>도전과제로 받기</span><small>${QUESTS.find((q) => q.bat === id)!.text}</small>`;
+    } else if (inShop(id) && !mine) {
       const short = SHOP[id].price - coins();
       $<HTMLButtonElement>("buy").disabled = short > 0;
       $("buy").style.setProperty("--have", `${Math.min(1, coins() / SHOP[id].price) * 100}%`);
@@ -720,8 +735,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=bat]")) {
       const id = i.value as BatId;
       const s = i.nextElementSibling!.querySelector("small")!;
-      s.className = id === skin() ? "now" : owns(id) ? "" : inShop(id) && coins() >= SHOP[id].price ? "can" : "far";
-      s.innerHTML = id === skin() ? "쓰는 중" : owns(id) ? "보유" : inShop(id) ? `<i class="coin"></i>${SHOP[id].price.toLocaleString("ko")}` : "";
+      s.className = id === skin() ? "now" : owns(id) ? "" : inShop(id) && !PRIZES.includes(id) && coins() >= SHOP[id].price ? "can" : "far";
+      s.innerHTML = id === skin() ? "쓰는 중" : owns(id) ? "보유" : PRIZES.includes(id) ? "도전과제" : inShop(id) ? `<i class="coin"></i>${SHOP[id].price.toLocaleString("ko")}` : "";
     }
   }
   for (const k of BAT_IDS) {
@@ -746,6 +761,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   for (const b of box.querySelectorAll<HTMLElement>("[data-sift]")) b.addEventListener("click", () => sift(b.dataset.sift!));
   $("buy").addEventListener("click", () => {
     const i = box.querySelector<HTMLInputElement>("[name=bat]:checked")!;
+    if (PRIZES.includes(i.value)) return show("quests");
     if (!inShop(i.value) || !buy(i.value)) return;
     i.nextElementSibling!.querySelector("em")?.remove();
     purse();
@@ -843,6 +859,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const p = profile();
     const lv = p && levelOf(xpOf(p));
     stamp($("lv"), myFace(), lv ? lv.level : null, lv ? lv.have / lv.need : 0);
+    const due = readyCount();
+    $("due").hidden = !due;
+    $("due").textContent = String(due);
     $("mine").textContent = site().closed.on ? "점검 중, 개발자만 입장" : latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
     const fast = rushes()[level];
     const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
@@ -862,8 +881,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
       const p = await api.profile();
       if (token !== load("token", "")) return; // 그사이 다른 계정으로 바꿨다
       if (p) keepProfile(p);
+      const was = everything();
+      openAll(p?.staff === true);
+      if (was !== everything()) { // 개발자 계정으로 확인되면 코인과 배트가 모두 열린다
+        purse();
+        tags();
+        on.changed();
+      }
       if (isFace(p?.face)) save("face", p.face);
-      else if (p?.face === null && myFace()) void api.pickFace(myFace()).catch(() => {}); // 로그인하기 전에 고른 그림
+      else if (p?.face === null && myFace() && earnedFace(myFace(), p)) void api.pickFace(myFace()).catch(() => {}); // 로그인하기 전에 고른 그림
       puzzled = "";
     } catch (e) { puzzled = (e as Error).message; }
     home();
@@ -905,7 +931,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   });
   /** 레벨 표시에 그림과 레벨, 모은 경험치를 적는다. 레벨이 없으면 그림만 보인다 */
   function stamp(el: HTMLElement, pic: number, level: number | null, k: number) {
-    el.querySelector<HTMLElement>(".face")!.style.setProperty("--f", String(isFace(pic) ? pic : 0));
+    wearFace(el.querySelector(".face")!, pic);
     el.querySelector("em")!.textContent = level === null ? "" : String(level);
     el.style.setProperty("--x", k.toFixed(3));
   }
@@ -919,7 +945,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
   $("reface").addEventListener("click", () => openFaces(!!$("faces").hidden));
   for (const i of box.querySelectorAll<HTMLInputElement>("[name=face]"))
     i.addEventListener("change", async () => {
-      const n = Number(i.value);
+      const n = Number(i.value), q = QUESTS.find((q) => q.face === n);
+      if (!everything() && !hasFace(n)) {
+        openFaces(true);
+        $("faceMsg").textContent = `도전과제 '${q?.text}'의 보상입니다`;
+        return;
+      }
       save("face", n);
       home();
       drawProfile();
@@ -928,12 +959,37 @@ export function createMenu(root: HTMLElement, on: Actions) {
       // 이 폰에는 이미 적었다. 서버에 적지 못하면 남에게만 예전 그림이 보인다
       try { await api.pickFace(n); } catch { $("faceMsg").textContent = "다른 사람에게는 아직 예전 그림이 보입니다. 잠시 뒤 다시 골라 주세요"; }
     });
+  const prize = (q: Quest) => (q.bat ? batName(q.bat) : q.face !== undefined ? `움직이는 그림 '${FACES[q.face]}'` : `${q.coin}코인`);
+  /** 받을 것, 거의 다 한 것, 받은 것 순서로 적는다 */
+  function drawQuests(said = "") {
+    const all = feats(), rank = (f: (typeof all)[number]) => (f.ready ? 2 : f.got ? -1 : f.now / f.q.goal);
+    $("qNote").textContent = said || `${all.length}개 가운데 ${all.filter((f) => f.got || f.ready).length}개를 이뤘습니다`;
+    $("quests").replaceChildren(...all.sort((a, b) => rank(b) - rank(a)).map(({ q, now, got, ready }) => {
+      const li = document.createElement("li"), num = (n: number) => (q.stat === "best" ? `${Math.floor(n)}m` : n.toLocaleString("ko"));
+      li.className = got ? "got" : ready ? "ready" : "";
+      li.innerHTML = `<div><i class="prize">${q.bat ? thumb(q.bat) : q.face !== undefined ? face(q.face) : `<i class="coin"></i>`}</i><span><b>${q.text}</b><small>${prize(q)}</small>${got || ready ? "" : `<i class="meter" style="--v:${(now / q.goal).toFixed(3)}"></i>`}</span>${ready ? `<button type="button" class="take">받기</button>` : `<em>${got ? ICON.check : `${num(now)}/${num(q.goal)}`}</em>`}</div>`;
+      li.querySelector("button")?.addEventListener("click", () => {
+        if (!claim(q)) return;
+        on.prize();
+        purse();
+        home();
+        tags();
+        drawQuests(q.coin ? `${prize(q)}을 받았습니다` : q.bat ? `${prize(q)}를 받았습니다. 배트 화면에서 고르세요` : "움직이는 그림을 받았습니다. 프로필에서 바꿔 보세요");
+        $("quests").scrollTop = 0;
+      });
+      return li;
+    }));
+  }
   function drawProfile() {
     const v = peeked, secret = !!v?.p?.private;
     const on = !!v || load("google", false), p = v ? (v.p && "games" in v.p ? v.p : null) : profile(), num = (n: number) => n.toLocaleString("ko");
     const { level, have, need } = levelOf(p ? xpOf(p) : 0);
     stamp($("pSeal"), v ? p?.face ?? 0 : myFace(), on && !p ? null : level, have / need);
-    $("reface").hidden = !!v;
+    $("reface").hidden = $("toQuests").hidden = !!v;
+    const due = readyCount(), tag = $("toQuests").querySelector("em")!;
+    tag.hidden = !due;
+    tag.textContent = String(due);
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=face]")) i.parentElement!.classList.toggle("shut", !(everything() || hasFace(Number(i.value))));
     if (v) openFaces(false);
     $("pName").textContent = v?.name ?? (load("name", "") || "게스트");
     $("pXp").textContent = secret ? "비공개 프로필입니다" : v?.why ?? (v?.p === null ? "프로필을 찾지 못했습니다" : "");

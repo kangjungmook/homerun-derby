@@ -43,6 +43,8 @@ const LOOK: Record<BatId, Look> = {
   flame: { ...KIND.heavy, body: [0.24, 0.02, 30], grain: [0.18, 0.02, 30], handle: [0.5, 0.18, 30], tape: [0.24, 0.012, 60], mark: [0.97, 0.03, 90] },
   galaxy: { ...KIND.light, body: [0.25, 0.09, 295], grain: [0.2, 0.07, 285], handle: [0.6, 0.14, 310], tape: [0.24, 0.012, 60], mark: [0.9, 0.06, 310] },
   dokkaebi: { ...KIND.heavy, barrel: [[0.42, 0.0178], [0.52, 0.0262], [0.62, 0.0325], [0.72, 0.035], [0.82, 0.0362], [0.856, 0.0345]], cup: false, body: [0.23, 0.018, 250], grain: [0.13, 0.01, 250], handle: [0.62, 0.1, 78], tape: [0.3, 0.1, 25], mark: [0.8, 0.13, 215], studs: true },
+  tiger: { ...KIND.heavy, body: [0.7, 0.165, 58], grain: [0.6, 0.15, 50], handle: [0.2, 0.015, 60], tape: [0.24, 0.012, 60], mark: [0.95, 0.03, 85] },
+  firework: { ...KIND.light, body: [0.22, 0.055, 278], grain: [0.18, 0.045, 278], handle: [0.6, 0.21, 18], tape: [0.93, 0.008, 90], mark: [0.9, 0.12, 88] },
   gold: { ...KIND.heavy, body: [0.82, 0.14, 85], grain: [0.7, 0.13, 75], handle: [0.27, 0.03, 40], tape: [0.24, 0.012, 60], mark: [0.32, 0.06, 50], shiny: true },
 };
 const TAPE = [0.032, 0.29]; // m, 테이프를 감은 구간
@@ -205,6 +207,47 @@ const DECO: Partial<Record<BatId, (p: Pen) => void>> = {
           g.lineWidth = w * 1.3 * Math.sin(Math.PI * (0.12 + 0.88 * ((k + 0.5) / 10)) ** 0.8);
           g.stroke();
         }
+      }
+    }
+  },
+  /** 양옆에서 가운데로 파고드는 줄무늬. 배 쪽은 희다 */
+  tiger({ g, css, y, W, at }) {
+    for (const cx of [0, W]) {
+      const f = g.createLinearGradient(cx - 46, 0, cx + 46, 0);
+      f.addColorStop(0, css([0.94, 0.03, 85], 0));
+      f.addColorStop(0.5, css([0.94, 0.03, 85], 0.95));
+      f.addColorStop(1, css([0.94, 0.03, 85], 0));
+      g.fillStyle = f;
+      g.fillRect(cx - 46, 0, 92, y(0.4));
+    }
+    g.fillStyle = css([0.17, 0.015, 50]);
+    for (let i = 0; i < 17; i++) for (const s of [-1, 1]) for (const base of [0, W / 2]) {
+      const x0 = base + (s > 0 ? 6 : W / 2 - 6), m = y(0.425 + i * 0.026 + (s > 0 ? 0.008 : 0)), long = (52 + at(i * 3 + (s > 0 ? 1 : 5) + base) * 42), w = 8 + at(i + 2) * 6, dip = 16 + at(i + 8) * 14;
+      g.beginPath();
+      g.moveTo(x0, m - w);
+      g.quadraticCurveTo(x0 + s * long * 0.55, m - w * 0.9 + dip * 0.3, x0 + s * long, m + dip);
+      g.quadraticCurveTo(x0 + s * long * 0.5, m + w * 1.1 + dip * 0.5, x0, m + w);
+      g.fill();
+    }
+  },
+  /** 밤하늘에 터진 폭죽 */
+  firework({ g, css, y, W, at }) {
+    const hues: Lch[] = [[0.7, 0.2, 18], [0.86, 0.16, 88], [0.74, 0.14, 225], [0.8, 0.18, 145], [0.7, 0.18, 310]];
+    g.lineCap = "round";
+    for (let i = 0; i < 13; i++) {
+      const [x, m, r, n] = [at(i * 2 + 1) * W, y(0.45 + (i / 12) * 0.37), i % 3 ? 24 + at(i) * 14 : 52 + at(i) * 14, i % 3 ? 15 : 26];
+      for (const wrap of [-W, 0, W]) for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + i, q = 0.6 + at(k * 3 + i) * 0.4, [c, s] = [Math.cos(a) * 0.82 * q, Math.sin(a) * 1.15 * q];
+        g.strokeStyle = css(hues[i % 5], 0.9);
+        g.lineWidth = i % 3 ? 1.8 : 2.4;
+        g.beginPath();
+        g.moveTo(x + wrap + c * r * 0.3, m + s * r * 0.3);
+        g.lineTo(x + wrap + c * r * 0.82, m + s * r * 0.82);
+        g.stroke();
+        g.fillStyle = css([0.97, 0.04, hues[i % 5][2]]);
+        g.beginPath();
+        g.arc(x + wrap + c * r, m + s * r, i % 3 ? 1.3 : 2, 0, Math.PI * 2);
+        g.fill();
       }
     }
   },

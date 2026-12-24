@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { BatId } from "../coins";
 import { oklch } from "./color";
 
-const STYLE: Record<BatId, number> = { standard: 0, flame: 1, bolt: 2, wave: 3, galaxy: 4, blossom: 5, melon: 6, gold: 7, light: 8, heavy: 9, torpedo: 10, metal: 11, snow: 12, nacre: 13, dokkaebi: 14 };
+const STYLE: Record<BatId, number> = { standard: 0, flame: 1, bolt: 2, wave: 3, galaxy: 4, blossom: 5, melon: 6, gold: 7, light: 8, heavy: 9, torpedo: 10, metal: 11, snow: 12, nacre: 13, dokkaebi: 14, tiger: 15, firework: 16 };
 /** 배트의 세 가지 색: 바탕, 밝은 곳, 짙은 곳 */
 export const TINT: Record<BatId, [THREE.Color, THREE.Color, THREE.Color]> = {
   standard: [oklch(0.8, 0.15, 75), oklch(0.97, 0.05, 90), oklch(0.6, 0.15, 50)],
@@ -19,6 +19,8 @@ export const TINT: Record<BatId, [THREE.Color, THREE.Color, THREE.Color]> = {
   snow: [oklch(0.78, 0.11, 228), oklch(0.98, 0.015, 220), oklch(0.5, 0.15, 250)],
   nacre: [oklch(0.8, 0.13, 185), oklch(0.97, 0.03, 160), oklch(0.62, 0.19, 320)],
   dokkaebi: [oklch(0.66, 0.18, 242), oklch(0.96, 0.06, 200), oklch(0.42, 0.2, 268)],
+  tiger: [oklch(0.74, 0.19, 58), oklch(0.97, 0.06, 90), oklch(0.5, 0.19, 32)],
+  firework: [oklch(0.72, 0.21, 12), oklch(0.98, 0.04, 90), oklch(0.68, 0.17, 230)],
   gold: [oklch(0.84, 0.17, 85), oklch(0.98, 0.08, 95), oklch(0.65, 0.15, 65)],
 };
 
@@ -209,6 +211,29 @@ export function createImpact(scene: THREE.Scene) {
         c = pearl; al = shard * fade * 0.95;
         add = uB * pow(hash(id + floor(uT * 14.0)), 9.0) * shard * fade * 1.2;
         add += mix(uB, uA, r) * rays(p, 15.0, 0.95 * grow, 0.03, uSeed) * pop * 1.1 + uC * exp(-r * r * 5.0) * 0.35 * fade;
+      } else if (uStyle == 15) { // 발톱 세 줄이 위에서 아래로 그어진다
+        vec2 q = mat2(0.86, -0.51, 0.51, 0.86) * p; float cut3 = 0.0, glow = 0.0, deep = 0.0;
+        for (int i = 0; i < 3; i++) {
+          float o = float(i) - 1.0, L = 0.86 - 0.16 * abs(o), x = q.x - o * 0.31 - 0.16 * q.y * q.y + (noise(vec2(q.y * 9.0, o + uSeed)) - 0.5) * 0.035;
+          float along = q.y / L, body = max(0.0, 1.0 - along * along), w = 0.085 * pow(body, 0.8) * (0.55 + 0.45 * smoothstep(-1.0, 0.7, along));
+          float drawn = smoothstep(-0.04, 0.1, along - 1.0 + (k - 0.03 * float(i)) * 11.0) * step(abs(along), 1.0);
+          cut3 = max(cut3, smoothstep(w, w * 0.45, abs(x)) * drawn); deep = max(deep, smoothstep(w * 1.9, w * 1.1, abs(x)) * drawn);
+          glow += exp(-abs(x) * 15.0) * body * drawn;
+        }
+        c = uC * 0.16; al = deep * (1.0 - cut3) * fade * 0.8;
+        add = (mix(uA, uB, smoothstep(0.35, 0.95, cut3)) * cut3 * 1.35 + mix(uC, uA, 0.5) * glow * 0.42) * fade;
+        add += mix(uB, uA, r) * rays(p, 21.0, 0.95 * grow, 0.028, uSeed) * smoothstep(k * 1.1 - 0.1, k * 1.1 + 0.1, r) * pop;
+      } else if (uStyle == 16) { // 폭죽 다섯 발이 잇달아 터진다
+        for (int i = 0; i < 5; i++) {
+          float o = float(i), kk = clamp((k - o * 0.085) / 0.6, 0.0, 1.0), on = step(o * 0.085, k + 0.001), t0 = o * 2.4 + uSeed;
+          vec2 at = i == 0 ? vec2(0.0) : vec2(cos(t0), sin(t0)) * (0.42 + 0.1 * hash(vec2(o, 4.0))), z = p - at; z.y += 0.16 * kk * kk;
+          float R = (i == 0 ? 0.62 : 0.36) * (1.0 - exp(-kk * 6.0)), n = i == 0 ? 34.0 : 24.0, d = length(z), g = (atan(z.y, z.x) / (2.0 * PI) + 0.5) * n + o * 0.4;
+          float h = hash(vec2(mod(floor(g), n), o)), far = R * (0.42 + 0.58 * sqrt(h)), side = abs(fract(g) - 0.5) * 2.0 * PI / n * d;
+          float trail = smoothstep(0.011, 0.002, side) * smoothstep(far * 0.1, far, d) * step(d, far), head = smoothstep(0.024, 0.004, length(vec2(side, d - far)));
+          vec3 hue = i == 0 ? uA : i == 1 ? vec3(1.0, 0.72, 0.12) : i == 2 ? uC : i == 3 ? vec3(0.35, 0.9, 0.42) : vec3(0.72, 0.4, 1.0);
+          float live = (1.0 - smoothstep(0.45, 1.0, kk)) * on * (0.7 + 0.3 * hash(vec2(h, floor(uT * 24.0))));
+          add += (hue * trail * 1.2 + mix(hue, uB, 0.35) * head * 2.0 + hue * exp(-d * d * 26.0) * 0.35 * (1.0 - kk)) * live;
+        }
       } else {
         float s = rays(p, 46.0, grow, 0.013, uSeed) + rays(p, 31.0, 0.8 * grow, 0.02, uSeed + 5.0);
         s *= smoothstep(k * 1.1 - 0.25, k * 1.1 + 0.05, r);

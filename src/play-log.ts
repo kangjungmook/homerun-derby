@@ -1,6 +1,7 @@
 import { KEY, PROJECT } from "./api";
 import type { Level } from "./config";
 import { isId, newId, type PlayEvent, type PlayMode } from "./play-event";
+import { count } from "./feats";
 import { grow, type Grown } from "./profile";
 import { load, save, settings } from "./store";
 
@@ -33,5 +34,6 @@ export function playEnd(e: Partial<Pick<PlayEvent, "homers" | "best" | "won" | "
   if (!now) return null;
   send({ ...e, done: true });
   now = null;
+  count(e);
   return grow(e);
 }

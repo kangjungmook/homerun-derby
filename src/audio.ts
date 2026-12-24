@@ -195,6 +195,8 @@ export function impact(id: BatId) {
   else if (id === "snow") { burst("highpass", 6800, 3600, 0.9, 0.42, 0.001, 0.09, 0.01, true); chime([2093, 3136, 2794, 4186], 0.07, 0.045); }
   else if (id === "nacre") { burst("bandpass", 4200, 2600, 1.4, 0.4, 0.001, 0.05, 0.01, true); chime([587, 880, 1175, 1760, 2349], 0.09, 0.05); }
   else if (id === "dokkaebi") { thump(120, 36, 1, 0.55); burst("lowpass", 1100, 140, 0.8, 0.75, 0.03, 0.6, 0.01, true); chime([196, 185], 0.12, 0.14); }
+  else if (id === "tiger") { for (let i = 0; i < 3; i++) burst("bandpass", 3200 - i * 500, 700, 1.6, 0.5, 0.004, 0.09, 0.01 + i * 0.05, true); thump(95, 34, 0.9, 0.5); burst("lowpass", 420, 90, 1.4, 0.6, 0.05, 0.55, 0.08, true); }
+  else if (id === "firework") for (let i = 0; i < 5; i++) { burst("lowpass", 900 - i * 90, 130, 0.8, 0.7 - i * 0.09, 0.002, 0.16, 0.02 + i * 0.1, true); burst("highpass", 5600, 3000, 0.8, 0.16, 0.02, 0.22, 0.07 + i * 0.1, true); }
   else if (id === "heavy") { thump(150, 42, 1, 0.42); burst("lowpass", 300, 60, 0.7, 0.6, 0.002, 0.35, 0, true); }
 }
 

@@ -18,6 +18,7 @@ import { after, before, flying, type Scene as Situation } from "./cast";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, batName } from "./menu";
 import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
+import { fresh } from "./feats";
 import { load, save, settings } from "./store";
 import { createTuner } from "./tune";
 import { gains, goesOn, playRanked, points } from "./sim/ranked";
@@ -245,6 +246,7 @@ const menu = createMenu(root, {
   host: (m, key, power) => void host(m, key, power),
   join: (r, key) => void join(r, key),
   changed: applySettings,
+  prize: () => { audio.fanfare(); buzz(30); },
   peek: (id) => scene.peekBat(id),
   look(v, foe) {
     scene.wear(foe, load("uniform", -1));
@@ -310,7 +312,7 @@ function showChampion(b: api.Board) {
 }
 
 /** 메뉴로 돌아간다. 대결하던 사람은 방 목록으로 간다 */
-function toMenu(screen: "home" | "rank" | "rooms" = match && !saving ? "rooms" : "home") {
+function toMenu(screen: "home" | "rank" | "rooms" | "quests" = match && !saving ? "rooms" : "home") {
   leave();
   game++;
   phase = "menu";
@@ -1001,6 +1003,8 @@ const pay = (parts: [string, number][]) => {
   ui.coins(earn([...parts, [`이벤트 ${times}배`, parts.reduce((s, [, n]) => s + n, 0) * (times - 1)], [`레벨 ${grown?.to.level} 달성`, ups * XP.coins]]));
   if (grown) ui.xp(grown);
   grown = null;
+  const made = fresh();
+  if (made.length) ui.feat(`${made.length === 1 ? `'${made[0].text}' 달성` : `도전과제 ${made.length}개 달성`}. 보상 받기`, () => toMenu("quests"));
 };
 
 /** 30초 더비의 시간이 다 됐다 */

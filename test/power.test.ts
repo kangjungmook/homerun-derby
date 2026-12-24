@@ -53,4 +53,4 @@ it("능력은 재미를 더할 뿐, 어느 배트도 판을 뒤집지 않는다"
     expect(b - a, id).toBeLessThan(2);
     if (id !== "gold") expect(b, `${POWERS[id].name}이 느껴진다`).toBeGreaterThan(a);
   }
-}, 20_000);
+}, 40_000);

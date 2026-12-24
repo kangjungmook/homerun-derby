@@ -12,7 +12,7 @@ import { ARMS, isArm, type Arm, type Pitch, type PitchType } from "./sim/pitch";
 import { bend } from "./throwing";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
-import { myFace, seal } from "./face";
+import { myFace, seal, wearFace } from "./face";
 import { badge, ICON } from "./icons";
 import { promote } from "./promo";
 import { pt } from "./rank";
@@ -159,6 +159,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <ol data-id="list"></ol>
       <p class="coins" data-id="coins" hidden><i class="coin"></i><b></b><span></span></p>
       <div class="xp" data-id="xp" hidden><i class="seal">${seal(0)}</i><p><b></b><span></span></p></div>
+      <button type="button" class="feat" data-id="feat" hidden></button>
       <p class="note" data-id="endMsg" role="status"></p>
       <button type="button" class="step" data-id="step" hidden><b></b><span></span></button>
       <button type="button" class="go" data-id="again"></button>
@@ -367,7 +368,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("exit").hidden = m === null;
       $("retry").hidden = true;
       $("hint").hidden = m !== "alone" && m !== "rush";
-      $("end").hidden = $("pass").hidden = $("picker").hidden = $("coins").hidden = $("xp").hidden = true;
+      $("end").hidden = $("pass").hidden = $("picker").hidden = $("coins").hidden = $("xp").hidden = $("feat").hidden = true;
       $("net").textContent = "";
       this.cancel("");
       calmExit();
@@ -423,10 +424,16 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("coins").querySelector("b")!.textContent = `+${p.total}`;
       $("coins").querySelector("span")!.textContent = p.why;
     },
+    /** 이번 판에 이룬 도전과제. 누르면 보상을 받으러 간다 */
+    feat(text: string, go: () => void) {
+      $("feat").hidden = false;
+      $("feat").textContent = text;
+      $("feat").onclick = go;
+    },
     /** 이번 판에 오른 경험치. 실밥이 꿰매지고, 레벨이 오르면 한 바퀴를 다 꿰맨 순간 숫자가 바뀐다 */
     xp({ gain, from, to }: Grown) {
       const el = $("xp"), ring = el.querySelector<HTMLElement>(".seal")!, num = el.querySelector("em")!, up = to.level > from.level;
-      ring.querySelector<HTMLElement>(".face")!.style.setProperty("--f", String(myFace()));
+      wearFace(ring.querySelector(".face")!, myFace());
       ring.style.setProperty("--x", (to.have / to.need).toFixed(3));
       num.textContent = String(to.level);
       el.hidden = false;

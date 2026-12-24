@@ -8,6 +8,8 @@ import { rulesOf } from "../../../src/sim/game";
 import { playRanked } from "../../../src/sim/ranked";
 import type { SwingInput } from "../../../src/sim/contact";
 import { googleSub } from "./google";
+import { isFace } from "../../../src/face";
+import { earnedFace } from "../../../src/quest";
 import { parseEntry } from "../../../src/entry-event";
 import { isId, parsePlay } from "../../../src/play-event";
 import { parseSite } from "../../../src/site";
@@ -84,6 +86,8 @@ async function handle(q: Record<string, unknown>) {
   }
   if (q.do === "face") {
     if (!token || !isFace(q.face)) throw new Refuse("로그인한 뒤에 바꿀 수 있습니다");
+    const p = await db("rpc/derby_profile", "POST", { p_token: hash });
+    if (!p || (!p.staff && !earnedFace(q.face, p))) throw new Refuse("도전과제를 이루면 쓸 수 있는 그림입니다");
     return { face: await db("rpc/derby_face", "POST", { p_token: hash, p_face: q.face }) };
   }
   if (q.do === "site") {

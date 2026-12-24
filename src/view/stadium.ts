@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Config } from "../config";
+import logoUrl from "../assets/jungmook.webp";
 import { fenceAt } from "../sim/flight";
 import { oklch } from "./color";
 
@@ -491,6 +492,74 @@ function ledTexture() {
   return { map: t, say: (text: string) => { night = text; draw(); } };
 }
 
+/** 외야 담장의 광고판. [시작 각도, 끝 각도, 몇 번째 광고]. 폰을 세우면 가운데 두 개만 보인다. 흰 공이 묻히지 않게 가운데에는 밝은 판을 두지 않는다 */
+const ADS: [number, number, number][] = [[-7.7, -1.1, 0], [1.1, 7.7, 1], [-20.4, -11, 2], [11, 20.4, 3], [-32, -23.6, 1], [23.6, 32, 0], [-41.5, -33, 3], [33, 41.5, 2], [-59, -48, 0], [48, 59, 1]];
+function billboards(park: Config["park"], scene: THREE.Scene) {
+  const [W, H, INK, CREAM, HOT] = [800, 136, "#14110f", "#e6dfcd", "#e2521f"], rows = 4;
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [W, H * rows];
+  const g = c.getContext("2d")!, t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  const logo = Object.assign(new Image(), { src: logoUrl });
+  const draw = () => {
+    const row = (n: number, bg: string, ink: string, text: string, size: number, family: string, mark: boolean) => {
+      g.save();
+      g.translate(0, H * n);
+      g.beginPath();
+      g.rect(0, 0, W, H);
+      g.clip();
+      g.fillStyle = bg;
+      g.fillRect(0, 0, W, H);
+      let x = 28;
+      if (mark && logo.naturalWidth) { // 로고의 동그라미만 오려 붙인다
+        g.save();
+        g.beginPath();
+        g.arc(x + 58, H / 2, 58, 0, Math.PI * 2);
+        g.clip();
+        g.drawImage(logo, x - 4, H / 2 - 62, 124, 124);
+        g.restore();
+        x += 140;
+      }
+      g.fillStyle = ink;
+      g.font = `${family === DISPLAY ? "700 " : ""}${size}px ${family}`;
+      g.textBaseline = "middle";
+      const wide = W - x - 28, w = g.measureText(text).width;
+      g.fillText(text, x + Math.max(0, (wide - w) / 2), H / 2 + size * 0.05, wide);
+      const v = g.createLinearGradient(0, 0, 0, H); // 담장처럼 아래가 어둡다
+      v.addColorStop(0, "rgb(8 12 20 / 0.06)");
+      v.addColorStop(1, "rgb(8 12 20 / 0.42)");
+      g.fillStyle = v;
+      g.fillRect(0, 0, W, H);
+      g.restore();
+    };
+    const hangul = "Call, sans-serif";
+    row(0, HOT, INK, "@jungmook.dev", 128, DISPLAY, true);
+    row(1, INK, CREAM, "다음 타자 들어오세요", 84, hangul, true);
+    row(2, CREAM, INK, "이 위로 넘기면 홈런", 90, hangul, false);
+    row(3, "#1d2f55", CREAM, "새 소식은 @jungmook.dev", 78, hangul, false);
+    t.needsUpdate = true;
+  };
+  draw();
+  const fonts = [`700 138px ${DISPLAY}`, "84px Call"].map((f) => document.fonts?.load(f, "@다음"));
+  void Promise.allSettled([...fonts, logo.decode()]).then(draw);
+  const parts = ADS.map(([from, to, n]) => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [], k = 10;
+    for (let i = 0; i <= k; i++) {
+      const a = from + ((to - from) * i) / k, d = edge(a, park) - 0.07, [x, z] = [Math.sin(rad(a)) * d, -Math.cos(rad(a)) * d];
+      pos.push(x, 0.28, z, x, 2.68, z);
+      uv.push(i / k, 1 - (n + 1) / rows, i / k, 1 - n / rows);
+      if (i < k) idx.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+    }
+    const p = new THREE.BufferGeometry();
+    p.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    p.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    p.setIndex(idx);
+    return p;
+  });
+  scene.add(new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide })));
+}
+
 /** 담장의 거리 숫자 */
 function distanceSigns(park: Config["park"], scene: THREE.Scene) {
   for (const deg of [-43.5, -22, -9, 9, 22, 43.5]) {
@@ -694,6 +763,7 @@ export function buildStadium(scene: THREE.Scene, park: Config["park"]) {
   ]), flat(0.42, 0.012, 255));
   add(ribbon(park, UPPER.near, UPPER.y0 - 2, UPPER.near, UPPER.y0 - 0.2), new THREE.MeshBasicMaterial({ map: led.map, side: THREE.DoubleSide }));
   distanceSigns(park, scene);
+  billboards(park, scene);
   // 1, 2, 3루
   const bags = new THREE.InstancedMesh(new RoundedBoxGeometry(0.38, 0.1, 0.38, 2, 0.03), new THREE.MeshLambertMaterial({ color: oklch(0.93, 0.008, 90) }), 3);
   const turn = new THREE.Matrix4().makeRotationY(Math.PI / 4);

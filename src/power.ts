@@ -28,6 +28,8 @@ export const POWERS: Record<BatId, Power> = {
   flame: { goal: "far", name: "달아오름", steps: 3, about: "홈런을 이어 칠수록 뜨거워진다. 세 단계까지 오른다", when: (s) => (s.streak ? [1 + 0.025 * Math.min(3, s.streak), 1, Math.min(3, s.streak)] : null) },
   galaxy: { goal: "hit", name: "느린 별", about: "홈런을 놓치면 다음 공이 천천히 보인다", when: (s) => (s.dry ? [1.015, 1.25] : null) },
   dokkaebi: { goal: "far", name: "도깨비불", about: "열에 세 공쯤 갑자기 아주 강해진다. 언제일지는 모른다", when: (s) => (s.lucky ? [1.09, 1.25] : null) },
+  tiger: { goal: "far", name: "포효", about: "홈런을 세 번 놓치면 다음 공에 힘이 크게 실린다", when: (s) => (s.dry >= 3 ? [1.1, 1.3] : null) },
+  firework: { goal: "far", name: "연발", about: "홈런을 두 번 이어 치면 다음 공이 강하고 쉬워진다", when: (s) => (s.streak >= 2 ? [1.07, 1.35] : null) },
   gold: { goal: "coin", name: "황금 손", about: "홈런과 능력 대결 승리로 받는 코인이 절반 더 많다", when: () => null },
 };
 

@@ -9,7 +9,9 @@ export interface Profile { games: number; homers: number; paid: number; best: nu
   /** 남에게 보이지 않기로 했다 */
   private?: boolean;
   /** 프로필 그림의 번호. 고른 적이 없으면 null */
-  face?: number | null }
+  face?: number | null;
+  /** 개발자 계정. 서버가 확인해서 알려 주고, 이 폰에는 적어 두지 않는다 */
+  staff?: boolean }
 export const XP = { play: 10, homer: 5, win: 20, cap: 40, coins: 50 }; // cap은 서버의 derby_profile과 같아야 한다
 
 export const xpOf = (p: Profile) => p.games * XP.play + p.paid * XP.homer + p.won * XP.win;
@@ -19,7 +21,7 @@ export function levelOf(xp: number): { level: number; have: number; need: number
   for (; xp >= need; need += 20) [xp, level] = [xp - need, level + 1];
   return { level, have: xp, need };
 }
-type End = Partial<Pick<PlayEvent, "homers" | "best" | "won" | "ab" | "hits">>;
+export type End = Partial<Pick<PlayEvent, "homers" | "best" | "won" | "ab" | "hits">>;
 /** 한 판을 더한 기록. 서버가 더하는 것과 같다 */
 export function plus(p: Profile, e: End): Profile {
   const hr = e.homers ?? 0;
@@ -41,7 +43,7 @@ export function profile(): Profile | null {
   const v = load<{ of: string; p: Profile } | null>("profile", null);
   return v && load("google", false) && v.of === load("name", "") ? v.p : null;
 }
-export const keepProfile = (p: Profile) => save("profile", { of: load("name", ""), p });
+export const keepProfile = ({ staff: _, ...p }: Profile) => save("profile", { of: load("name", ""), p });
 
 /** 방금 끝난 판이 올린 경험치. 로그인하지 않았으면 null */
 export interface Grown { gain: number; from: ReturnType<typeof levelOf>; to: ReturnType<typeof levelOf> }
