@@ -1,4 +1,4 @@
-import { NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
+import { NEWS, NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
@@ -122,11 +122,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
   box.className = "menu";
   box.hidden = true;
-  // 아직 읽지 않은 공지. 처음 온 사람에게는 모든 버전이 새것이라 업데이트는 세지 않는다
+  // 하던 사람에게만 못 본 패치노트를 센다. 처음 온 사람에게는 모든 버전이 새것이다
   const old = load("seen", "") !== "" || load("noticed", false) || load("drilled", false) || load("google", false);
-  const unread = new Set<string>(old ? unseen(load("seen", "")) : []);
   if (!old) save("seen", VERSION);
-  if (!installed && !load("noticed", false)) unread.add("install");
+  const patches = unseen(load("seen", "")).length;
+  const news = NEWS.filter((n) => n.go !== "install" || !installed);
+  const read = new Set(load<string[]>("read", load("noticed", false) ? ["install"] : []));
+  const unread = new Set(news.map((n) => n.id).filter((id) => !read.has(id)));
   const head = (title: string, back = "") => `<header>${back && `<button type="button" class="back" ${back} aria-label="뒤로">${ICON.back}</button>`}<h2>${title}</h2></header>`;
   const tile = (k: Pick, art: string) =>
     `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span></label>`;
@@ -146,6 +148,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <button type="button" class="bell" data-go="news" aria-label="공지">${ICON.bell}<em data-id="unread" hidden></em></button>
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
       </div>
+      <button type="button" class="ver" data-go="notes"><span>패치노트 <b>${VERSION}</b><em data-id="patches"${patches ? "" : " hidden"}>${patches}</em></span></button>
       <div class="sheet">
         <div class="lead">
           <h2 data-id="title"></h2><p data-id="about"></p>
@@ -266,20 +269,19 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
       <div class="row"${installed ? " hidden" : ""}>주소창 없이 앱으로 열기<button type="button" class="link" data-go="install">방법 보기</button></div>
-      <div class="row">버전 ${VERSION}<button type="button" class="link" data-go="notes">업데이트 내용</button></div>
+      <div class="row">버전 ${VERSION}<button type="button" class="link" data-go="notes">패치노트</button></div>
       <div class="google" hidden></div>
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
     </div></section>
     <section data-s="news" hidden><div class="sheet">
       ${head("공지", `data-go="home"`)}
       <ul class="rooms news" tabindex="0" aria-label="공지 목록">
-        ${installed ? "" : `<li><button type="button" data-go="install" data-news="install"><img src="/icon-192.png" alt="" /><span><b>앱으로 설치하기</b><small>주소창 없이 전체 화면으로 합니다</small></span></button></li>`}
-        ${NOTES.map((n) => `<li><button type="button" data-go="notes" data-news="${n.v}">${n.art === "rank" ? badge(5) : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}<span><b>${n.title}</b><small>${n.v}, ${n.date}</small></span></button></li>`).join("")}
+        ${news.map((n) => `<li><button type="button" data-go="${n.go}" data-news="${n.id}"><img src="${COVER[n.art as Exclude<Art, "rank">]}" alt="" /><span><b>${n.title}</b><small>${n.text}</small></span></button></li>`).join("")}
       </ul>
     </div></section>
     <section data-s="notes" hidden><div class="sheet">
-      ${head("업데이트 내용", `data-go="settings" data-id="notesBack"`)}
-      <ol class="notes" tabindex="0" aria-label="지금까지의 업데이트">
+      ${head("패치노트", `data-go="settings" data-id="notesBack"`)}
+      <ol class="notes" tabindex="0" aria-label="지금까지의 패치노트">
         ${NOTES.map((n, i) => `<li>
           <div class="cover ${n.art}">${n.art === "rank" ? `<i class="t5">${badge(5)}</i>` : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}
             <p><b>${n.v}</b>${i ? "" : "<em>지금 버전</em>"}</p><h3>${n.title}</h3><time>${n.date}</time></div>
@@ -446,14 +448,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (s === "home" || s === "settings") home();
     if (s === "news") {
       // 목록을 열면 종의 숫자는 지우고, 무엇이 새것인지는 누를 때까지 줄마다 보인다
-      save("seen", VERSION);
-      save("noticed", true);
+      save("read", NEWS.map((n) => n.id));
       told = true;
       for (const b of box.querySelectorAll<HTMLElement>("[data-news]")) b.classList.toggle("new", unread.has(b.dataset.news!));
     }
     $("unread").hidden = told || !unread.size;
     $("unread").textContent = String(unread.size);
-    $("unread").parentElement!.ariaLabel = $("unread").hidden ? "공지" : `공지, 새 소식 ${unread.size}개`;
+    $("unread").parentElement!.ariaLabel = $("unread").hidden ? "공지" : `공지, 새 공지 ${unread.size}개`;
     watch(s === "rooms" || s === "make" || s === "key");
     if (s === "make") $("makeMsg").textContent = "";
     if (s === "key") {
@@ -759,22 +760,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
   }
 
-  let at = VERSION; // 펼쳐 볼 업데이트
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]"))
     b.addEventListener("click", () => {
       if (b.dataset.go === "install") $("installBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
       if (b.dataset.go === "notes") {
         $("notesBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
-        at = b.dataset.news ?? VERSION;
+        box.querySelector(".notes")!.scrollTop = 0;
+        $("patches").hidden = true;
+        save("seen", VERSION);
       }
       if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
       if (b.dataset.news) unread.delete(b.dataset.news);
       show(b.dataset.go as Screen);
-      if (b.dataset.go === "notes") {
-        const list = box.querySelector<HTMLElement>(".notes")!;
-        const li = list.children[NOTES.findIndex((n) => n.v === at)] as HTMLElement;
-        list.scrollTop = li.offsetTop - (list.firstElementChild as HTMLElement).offsetTop;
-      }
     });
   $("guest").addEventListener("click", () => {
     guest = true;

@@ -98,7 +98,11 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .hud button { display: grid; place-items: center; width: 44px; min-height: 44px; filter: drop-shadow(0 1px 3px var(--ink)); }
 /* 공지: 읽지 않은 수가 종에 붙는다 */
 .hud .bell { position: relative; }
-.bell em { position: absolute; top: 2px; right: 0; min-width: 20px; padding: 0 5px; border-radius: 10px; background: oklch(0.6 0.22 27); box-shadow: 0 0 0 2px var(--ink); font: 700 0.9375rem / 20px var(--num); text-align: center; }
+.ver { position: absolute; z-index: 2; left: var(--side); top: calc(var(--top) + 58px); width: auto; min-height: 44px; padding: 0; }
+.ver span { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: oklch(0.18 0.022 262 / 0.7); font-size: 0.8125rem; line-height: 1.4; }
+.ver b { color: var(--clay); font: 700 1rem / 1 var(--num); }
+.bell em { position: absolute; top: 2px; right: 0; box-shadow: 0 0 0 2px var(--ink); }
+.bell em, .ver em { min-width: 20px; padding: 0 5px; border-radius: 10px; background: oklch(0.6 0.22 27); font: 700 0.9375rem / 20px var(--num); text-align: center; }
 /* 고른 경기의 이름과 내 기록이 이 화면에서 가장 크다 */
 .lead { display: grid; grid-template-columns: 1fr auto; align-items: end; column-gap: 12px; margin-bottom: 16px; }
 .lead h2 { font-size: clamp(2.25rem, 12vw, 3.25rem); line-height: 1; }
@@ -347,8 +351,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .rooms .lock .ic { width: 20px; height: 20px; }
 .rooms .none { display: grid; align-content: center; gap: 6px; height: 100%; min-height: 96px; border-radius: 14px; background: oklch(0.24 0.03 262 / 0.6); color: var(--text); font-weight: 700; text-align: center; }
 .rooms .none small { font: 500 var(--fs-s) / 1.4 var(--body); }
-.sheet > .news { height: min(62vh, 540px); }
-.news .badge { flex: none; width: 56px; height: 50px; }
+.sheet > .news { height: min(46vh, 400px); }
 .news b { font-size: var(--fs-m); }
 .news button::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border: solid var(--muted); border-width: 2px 2px 0 0; rotate: 45deg; }
 .news .new::after { width: auto; height: auto; margin: 0; padding: 0 8px; border: 0; border-radius: 10px; background: oklch(0.6 0.22 27); content: "NEW"; font: 700 0.875rem / 20px var(--num); rotate: none; }
@@ -698,6 +701,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .how small { display: none; }
   .how i, .how .cut { height: 40px; }
   .steps li { padding: 6px 0; font-size: var(--fs-s); }
+  .ver { display: none; }
   .hud { position: static; padding: 8px 16px 0; }
   .hud img { width: 32px; height: 32px; }
   .lead { margin-bottom: 6px; }
