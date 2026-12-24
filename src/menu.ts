@@ -1,6 +1,8 @@
 import { NEWS, NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
+import { emblem, tintOf } from "./emblem";
+import { POWERS } from "./power";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { badge, CROWN, CUTS, ICON, TAB } from "./icons";
@@ -180,6 +182,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button type="button" class="turn" data-id="nextBat"><span></span>${ICON.back}</button>
       ${head(`<span data-id="batName"></span>`)}
       <p class="about" data-id="batNote"></p>
+      <div class="power" data-id="batPower"></div>
       <dl class="gauges" data-id="gauges"></dl>
       <p class="using" data-id="using" role="status">${ICON.check}<span>쓰는 중</span></p>
       <button type="button" class="go" data-id="buy"></button>
@@ -409,8 +412,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("roomCount").textContent = rooms?.length ? `${rooms.length}개` : "";
     const line = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
     if (!rooms?.length) {
-      const li = none(rooms ? "지금 열린 방이 없습니다" : rooms === null ? "방 목록을 불러오지 못했습니다" : "방을 찾는 중입니다");
+      const li = none(rooms ? "지금 열린 방이 없습니다" : rooms !== null ? "방을 찾는 중입니다" : navigator.onLine ? "방을 찾는 데 오래 걸리고 있습니다" : "인터넷이 끊겨 있습니다");
       if (rooms) li.append(line("small", "방을 만들어 두면 다른 사람에게 보입니다"));
+      if (rooms === null) {
+        li.append(line("small", "이어지면 방이 저절로 나타납니다"));
+        // 예전 버전을 켜 둔 창이면 새로 열어야만 이어진다
+        const again = Object.assign(line("button", "새로고침"), { type: "button", className: "link" });
+        again.addEventListener("click", () => location.reload());
+        if (navigator.onLine) li.append(again);
+      }
       return $("rooms").replaceChildren(li);
     }
     $("rooms").replaceChildren(...rooms.map((r) => {
@@ -516,6 +526,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const mine = owns(id);
     $("batName").textContent = batName(id);
     $("batNote").textContent = inShop(id) ? `${BAT[k][0]}${k === "standard" ? "과" : "와"} 성능이 같다` : BAT[k][1];
+    $("batPower").style.setProperty("--tint", tintOf(id));
+    $("batPower").innerHTML = `${emblem(id)}<div><b>${POWERS[id].name}</b><p>${POWERS[id].about}</p><small>홈런 더비, 30초 더비 전용</small></div>`;
     on.peek(id);
     $("using").hidden = !mine;
     $("buy").hidden = mine;

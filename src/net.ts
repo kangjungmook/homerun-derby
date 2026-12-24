@@ -25,25 +25,52 @@ export function roomsIn(state: Record<string, unknown[]>): Listed[] {
   return [...all.values()].sort((a, b) => Number(a.busy) - Number(b.busy));
 }
 
-/** 방 목록을 지켜본다. 방이 생기고 없어질 때마다 부르고, 연결하지 못했으면 null을 준다 */
+/** 이만큼 이어지지 않아야 문제로 본다. 잠깐 끊긴 것은 저절로 다시 이어진다 */
+const PATIENCE_MS = 8000;
+
+/** 방 목록을 지켜본다. 방이 생기고 없어질 때마다 부르고, 한참 이어지지 않으면 null을 준다. 그 뒤에도 새로 걸어 보다가 이어지면 다시 부른다 */
 export function watchRooms(seen: (rooms: Listed[] | null) => void): () => void {
-  let stop = () => {};
-  let off = false;
-  void dial().then((client) => {
-    if (off) return;
-    const channel = client.channel(LOBBY);
-    channel.on("presence", { event: "sync" }, () => { if (!off) seen(roomsIn(channel.presenceState())); });
-    channel.subscribe((s) => { if (!off && (s === "CHANNEL_ERROR" || s === "TIMED_OUT")) seen(null); });
-    const wake = () => { if (!document.hidden && !client.isConnected()) client.connect(); };
-    document.addEventListener("visibilitychange", wake);
-    stop = () => {
-      document.removeEventListener("visibilitychange", wake);
-      void client.disconnect();
-    };
-  }, () => { if (!off) seen(null); });
+  let hang = () => {};
+  let turn = 0; // 늦게 온 예전 연결의 말을 듣지 않는다
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => void (late ??= setTimeout(() => {
+    seen(null);
+    start();
+  }, PATIENCE_MS));
+  const quit = () => {
+    turn++;
+    clearTimeout(late);
+    late = undefined;
+    hang();
+    hang = () => {};
+  };
+  function start() {
+    quit();
+    const mine = turn;
+    wait();
+    void dial().then((client) => {
+      if (mine !== turn) return;
+      const channel = client.channel(LOBBY);
+      channel.on("presence", { event: "sync" }, () => {
+        if (mine !== turn) return;
+        clearTimeout(late);
+        late = undefined;
+        seen(roomsIn(channel.presenceState()));
+      });
+      channel.subscribe((s) => { if (mine === turn && (s === "CHANNEL_ERROR" || s === "TIMED_OUT")) wait(); });
+      const wake = () => { if (!document.hidden && !client.isConnected()) client.connect(); };
+      document.addEventListener("visibilitychange", wake);
+      hang = () => {
+        document.removeEventListener("visibilitychange", wake);
+        void client.disconnect();
+      };
+    }, () => {}); // 파일을 못 받았으면 기다렸다 다시 건다
+  }
+  start();
+  addEventListener("online", start);
   return () => {
-    off = true;
-    stop();
+    removeEventListener("online", start);
+    quit();
   };
 }
 

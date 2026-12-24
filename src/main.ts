@@ -11,7 +11,7 @@ import { again, aimSwing, steady, guess, makeSwing, readSwing, track, type Touch
 import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
-import { playGame, tally } from "./sim/game";
+import { tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record } from "./menu";
@@ -32,6 +32,7 @@ import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type Real
 import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
 import { hotCells, slugger } from "./sim/save";
 import { playEnd, playStart } from "./play-log";
+import { boosted, boostFor, coinRate, type Boost } from "./power";
 import { bend, cost, FLICK_PX, flickOff, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
@@ -62,6 +63,8 @@ let inputs: (SwingInput | null)[] = [];
 /** 처음 하는 사람이 먼저 쳐 보는, 기록에 넣지 않는 느린 공 */
 const PRACTICE = makePitches(7, { ...CONFIG, pitch: { ...CONFIG.pitch, ...LEVELS.easy.pitch } }).slice(0, 3);
 let drill = 0; // 남은 연습 공
+let boost: Boost | null = null; // 이번 공에 걸린 배트의 능력
+let plain: typeof cfg.swing | null = null; // 능력을 걸기 전의 수치
 let touched = false; // 연습 공을 하나라도 맞혔는가
 let spare = 0; // 못 맞힌 사람에게 더 줄 수 있는 연습 공
 let warmed = false; // 연습을 막 끝냈다
@@ -239,7 +242,24 @@ const menu = createMenu(root, {
   board: showChampion,
 });
 
+/** 이번 공에 배트의 능력을 건다. 앞 공에 걸린 것은 먼저 푼다. 수치를 직접 바꾼 판에는 걸지 않는다 */
+function charge(b: Boost | null) {
+  if (plain) {
+    Object.assign(cfg.swing, plain);
+    base = JSON.stringify(cfg);
+  }
+  boost = plain = null;
+  if (!b || adjusted()) return;
+  plain = { ...cfg.swing };
+  boost = b;
+  Object.assign(cfg.swing, boosted(plain, b));
+  base = JSON.stringify(cfg);
+}
+/** 능력은 혼자 하는 홈런 더비와 30초 더비에서만 걸린다 */
+const powered = () => !isDuel && !real && !run && !drill;
+
 function setLevel(l: Level, b = held) {
+  plain = boost = null;
   level = l;
   held = b;
   // 디버그 슬라이더가 안쪽 객체를 붙들고 있으므로 묶음째 갈지 않고 값만 되돌린다
@@ -839,6 +859,11 @@ function windup(now: number) {
   ready();
   if (!isDuel && stepIn(now)) return;
   if (!isDuel) current = real ? comPitch(seed, inning(), cfg, foe()) : rush ? rushPitch(seed, results.length, cfg) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
+  charge(powered() ? boostFor(skin(), results.map((r) => r.outcome), current!.plateX) : null);
+  if (boost) {
+    ui.charge(skin(), boost);
+    audio.charge();
+  }
   if (!isDuel && drill) {
     ui.hint(true);
     ui.say(spare < 3 ? "맞을 때까지 한 번 더" : `연습 공 ${PRACTICE.length + 1 - drill}/${PRACTICE.length}`);
@@ -861,6 +886,7 @@ function next(now: number) {
   }
   if (real ? duel.pitcher !== null : rush ? clock > 0 : run ? goesOn(results, cfg.pitch.count) : results.length < cfg.pitch.count) return windup(now);
   phase = "done";
+  charge(null);
   const sum = tally(results);
   playEnd({ homers: sum.homeRuns, best: Math.min(300, sum.best), won: real ? duel.winner === 1 : null });
   scene.follow(false);
@@ -871,12 +897,12 @@ function next(now: number) {
     return foe() ? endBoss() : endNinth();
   }
   if (rush) return endRush();
-  // 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 도중에 수치를 바꾼 판은 재계산할 수 없다.
+  // 랭킹전은 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 혼자 하는 판은 공마다 배트의 능력이 달라 친 대로 센다
   showScore(results.length); // 마지막 공을 탭으로 넘겨도 점수판은 맞춘다
   const tuned = adjusted();
-  const g = tuned ? tally(results) : (run ? playRanked : playGame)(seed, inputs, { ...CONFIG, ...levelRules() }, held);
+  const g = tuned || !run ? tally(results) : playRanked(seed, inputs, { ...CONFIG, ...levelRules() }, held);
   ui.end(g, tuned, run ? gains(g.results) : null);
-  if (!tuned) pay([["끝까지 치기", PAY.play], levelPay(level, g.homeRuns), ["랭킹전", run ? PAY.ranked : 0]]);
+  if (!tuned) pay([["끝까지 치기", PAY.play], homerPay(g.homeRuns), ["랭킹전", run ? PAY.ranked : 0]]);
   if (run) return void report(run, inputs);
   const best = !tuned && keepBest(level, g.homeRuns, g.best);
   ui.after(best ? "이 난이도의 내 최고 기록입니다" : "", ["10구 다시 치기", () => newGame()], ["메뉴로", () => toMenu()], false, tuned ? null : suggest(g.homeRuns));
@@ -895,6 +921,12 @@ function suggest(hr: number): [string, string, () => void] | null {
   return hr > 1 ? [`${name}에 도전하기`, `홈런 하나에 코인 ${PAY.homer[to]}개`, go] : [`${name}으로 쳐 보기`, "공이 느리고 잘 맞습니다", go];
 }
 
+/** 홈런으로 받는 코인 */
+function homerPay(homers: number): [string, number] {
+  const [why, n] = levelPay(level, homers);
+  return [why, Math.round(n * (run ? 1 : coinRate(skin())))];
+}
+
 /** 한 판의 코인을 주고 끝 화면에 적는다 */
 const pay = (parts: [string, number][]) => ui.coins(earn(parts));
 
@@ -903,7 +935,7 @@ function endRush() {
   const s = rushScore(results.map((r) => r.outcome));
   const tuned = adjusted();
   ui.endRush({ ...s, best: tally(results).best, balls: results.length });
-  if (!tuned) pay([["끝까지 치기", PAY.play], ["홈런 보너스", levelPay(level, Math.min(s.homeRuns, RUSH.paidHomers))[1]]]);
+  if (!tuned) pay([["끝까지 치기", PAY.play], ["홈런 보너스", homerPay(Math.min(s.homeRuns, RUSH.paidHomers))[1]]]);
   const top = !tuned && keepRush(level, s.points, s.homeRuns);
   ui.after(top ? "이 난이도의 내 최고 기록입니다" : "", ["다시 하기", () => newGame()], ["메뉴로", () => toMenu()]);
 }
@@ -1257,10 +1289,13 @@ function update(now: number, gap: number) {
         swung = true;
         if (result.flight) {
           const best = perfect(result);
-          if (result.solid) audio.crack(best, held === "metal");
+          if (result.solid) {
+            audio.crack(best, held === "metal");
+            if (!watched && (best || boost)) audio.impact(skin());
+          }
           else audio.thud();
           from = at(pitch.path, contact);
-          const stop = calm() ? 48 : Math.max(48, cfg.flow.hitStopMs * (best ? 2.4 : result.solid ? 1.5 : 0)); // 보이는 배트가 공에 닿을 때까지는 공을 잡아 둔다
+          const stop = calm() ? 48 : Math.max(48, cfg.flow.hitStopMs * (best ? 2.4 : result.solid ? 1.5 : 0) * (boost && result.solid ? 1.25 : 1)); // 보이는 배트가 공에 닿을 때까지는 공을 잡아 둔다
           scene.setBall(...from); // 공은 이 프레임에 이미 지나쳐 있다. 맞은 자리로 되돌려 번쩍임과 겹친다
           if (watched) {
             // 중계처럼 홈 쪽 카메라로 바꿔 타구를 쫓는다
@@ -1282,7 +1317,7 @@ function update(now: number, gap: number) {
           if (!calm()) {
             scene.shake(best ? 0.04 : result.solid ? 0.025 : 0.003);
             scene.punch(best ? 0.16 : result.solid ? 0.1 : 0);
-            scene.fx.hit(new Vector3(...from), best ? 1 : result.solid ? 0.6 : 0.12);
+            scene.fx.hit(new Vector3(...from), best ? 1 : result.solid ? 0.6 : 0.12, watched || held !== bat() ? null : skin(), !!boost);
           }
           return;
         }
@@ -1334,7 +1369,7 @@ function update(now: number, gap: number) {
     const wide = 80; // 이때부터 카메라가 공을 따라간다. 더 늦으면 뜬 공이 화면 위로 사라진다
     if (!told && ms > 180) { // 맞는 순간과 튀어 나가는 공을 글자로 가리지 않는다
       told = true;
-      ui.contact(r);
+      ui.contact(r, boost?.name);
     }
     const p = at(f.path, Math.min(Math.max(ms, 0), r.outcome === "homerun" ? landMs : caught));
     // 실제로 맞은 위치에서 계산상의 출발점으로 짧게 이어 붙인다
@@ -1344,6 +1379,7 @@ function update(now: number, gap: number) {
     if (ms < 10) scene.squash(1 - Math.max(0, ms) / 10);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260 && !watched);
     if (ms > wide) scene.follow(true);
+    if (ms > 0 && !landed && r.solid && !watched && !calm() && (boost || perfect(r))) scene.fx.wake(scene.ballAt(), skin());
     if (!opened && (!landed || r.outcome === "grounder")) ui.trace(ms);
     if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1500 && ms < landMs - 700) {
       said = true;
@@ -1364,7 +1400,7 @@ function update(now: number, gap: number) {
         audio.fanfare();
         buzz(40, 60, 40, 60, 120);
         if (!calm()) scene.lookUp(26);
-        if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom);
+        if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom, watched ? null : skin());
       } else if (!calm() && landMs >= 900 && landMs < caught) {
         const b = scene.ballAt();
         scene.fx.dust(b.clone().setY(0.05), 1.6, Math.hypot(b.x, b.z) > 30);

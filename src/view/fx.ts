@@ -1,5 +1,26 @@
 import * as THREE from "three";
+import type { BatId } from "../coins";
 import { oklch } from "./color";
+import { createImpact } from "./impact";
+
+/** 알갱이 모양. 가루는 둥글고, 불티는 날아가는 쪽으로 길게 빛나고, 꽃잎은 돌면서 떨어지고, 불길은 뭉게뭉게 빛난다 */
+const [DUST, SPARK, PETAL, GLOW] = [0, 1, 2, 3];
+/** 배트마다 다른 타격 효과. fall이 음수면 떠오른다. ring은 물결처럼 둥글게 퍼진다 */
+interface Burst { colors: THREE.Color[]; size: [number, number]; speed: [number, number]; life: [number, number]; fall: number; shape?: "ring"; grain?: number }
+const BURSTS: Record<BatId, Burst> = {
+  standard: { colors: [oklch(0.88, 0.13, 82), oklch(0.78, 0.13, 65)], size: [0.04, 0.1], speed: [2, 7], life: [0.25, 0.6], fall: 5, grain: SPARK },
+  light: { colors: [oklch(0.93, 0.06, 230), oklch(0.8, 0.12, 245)], size: [0.05, 0.13], speed: [4, 11], life: [0.2, 0.5], fall: 1, grain: SPARK },
+  heavy: { colors: [oklch(0.7, 0.12, 60), oklch(0.5, 0.06, 50), oklch(0.9, 0.12, 85)], size: [0.02, 0.05], speed: [3, 8], life: [0.4, 0.8], fall: 9, shape: "ring", grain: DUST },
+  torpedo: { colors: [oklch(0.68, 0.2, 30), oklch(0.9, 0.05, 60)], size: [0.06, 0.14], speed: [5, 12], life: [0.2, 0.5], fall: 2, shape: "ring", grain: SPARK },
+  metal: { colors: [oklch(0.97, 0.04, 95), oklch(0.85, 0.16, 75)], size: [0.05, 0.14], speed: [6, 14], life: [0.25, 0.7], fall: 9, grain: SPARK },
+  blossom: { colors: [oklch(0.88, 0.08, 5), oklch(0.78, 0.15, 5), oklch(0.96, 0.02, 5)], size: [0.03, 0.06], speed: [1.5, 5], life: [0.8, 1.6], fall: 0.7, grain: PETAL },
+  melon: { colors: [oklch(0.64, 0.23, 22), oklch(0.7, 0.2, 18), oklch(0.7, 0.18, 142), oklch(0.2, 0.02, 60)], size: [0.02, 0.055], speed: [2, 8], life: [0.4, 0.9], fall: 10, grain: PETAL },
+  wave: { colors: [oklch(0.75, 0.13, 235), oklch(0.96, 0.02, 220), oklch(0.6, 0.15, 250)], size: [0.05, 0.13], speed: [4, 8], life: [0.4, 0.9], fall: 6, shape: "ring", grain: SPARK },
+  bolt: { colors: [oklch(0.93, 0.18, 100), oklch(0.98, 0.05, 100), oklch(0.72, 0.17, 290)], size: [0.05, 0.13], speed: [4, 11], life: [0.18, 0.45], fall: 0, grain: SPARK },
+  flame: { colors: [oklch(0.72, 0.2, 45), oklch(0.85, 0.17, 80), oklch(0.6, 0.23, 28)], size: [0.02, 0.05], speed: [1, 5], life: [0.4, 0.9], fall: -5, grain: GLOW },
+  galaxy: { colors: [oklch(0.72, 0.18, 305), oklch(0.8, 0.13, 230), oklch(0.97, 0.03, 300)], size: [0.02, 0.05], speed: [2, 6], life: [0.7, 1.5], fall: 0, shape: "ring", grain: GLOW },
+  gold: { colors: [oklch(0.87, 0.17, 88), oklch(0.96, 0.09, 95), oklch(0.75, 0.15, 75)], size: [0.05, 0.13], speed: [2.5, 7], life: [0.5, 1.1], fall: 7, grain: SPARK },
+};
 
 const MAX = 900;
 
@@ -15,12 +36,15 @@ export function createFx(scene: THREE.Scene) {
   const vel = attr("aVel", 3);
   const col = attr("aCol", 3);
   const how = attr("aHow", 4); // 태어난 시각, 수명, 크기(m), 중력
+  const kind = attr("aKind", 1);
   const u = { uTime: { value: 0 }, uPx: { value: 1 } };
   const dots = new THREE.Points(g, new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false,
+    // 빛나는 알갱이는 더하고 가루는 덮도록 알파를 미리 곱한다
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `
-      attribute vec3 aVel, aCol; attribute vec4 aHow;
-      uniform float uTime, uPx; varying vec4 vC;
+      attribute vec3 aVel, aCol; attribute vec4 aHow; attribute float aKind;
+      uniform float uTime, uPx; varying vec4 vC; varying vec3 vK;
       void main() {
         float t = uTime - aHow.x, k = t / max(aHow.y, 0.001);
         // 공기 저항으로 느려지는 움직임
@@ -29,58 +53,101 @@ export function createFx(scene: THREE.Scene) {
         bool on = k >= 0.0 && k < 1.0;
         gl_Position = on ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
         gl_PointSize = on ? clamp(aHow.z * projectionMatrix[1][1] * uPx / -mv.z, 1.5, 90.0) : 0.0;
+        vec3 now = mat3(viewMatrix) * (aVel * exp(-t * 2.2) - vec3(0.0, aHow.w * t, 0.0));
+        float turn = aKind > 1.5 && aKind < 2.5 ? aHow.x * 97.0 + position.x * 31.0 + aCol.g * 40.0 + float(gl_VertexID) + t * 6.0 : atan(now.y, now.x + 1e-5);
+        vK = vec3(cos(turn), sin(turn), aKind);
         vC = vec4(aCol, (1.0 - k) * (1.0 - k * 0.4));
       }`,
     fragmentShader: /* glsl */ `
-      varying vec4 vC;
+      varying vec4 vC; varying vec3 vK;
       void main() {
-        float a = 1.0 - smoothstep(0.25, 0.5, length(gl_PointCoord - 0.5));
-        gl_FragColor = vec4(vC.rgb, vC.a * a);
+        vec2 q = (gl_PointCoord - 0.5) * vec2(2.0, -2.0);
+        vec2 p = vec2(q.x * vK.x + q.y * vK.y, q.y * vK.x - q.x * vK.y); // x가 날아가는 쪽
+        float a, glow = 0.0; vec3 c = vC.rgb;
+        if (vK.z < 0.5) a = 1.0 - smoothstep(0.5, 1.0, length(p));
+        else if (vK.z < 1.5) {
+          float d = length(p * vec2(1.0, 9.0 - 3.0 * p.x));
+          a = 1.0 - smoothstep(0.15, 1.0, d); glow = 0.8;
+          c = mix(c, vec3(1.0), 0.7 * (1.0 - smoothstep(0.0, 0.35, d)));
+        } else if (vK.z < 2.5) {
+          a = 1.0 - smoothstep(0.8, 1.0, length(p * vec2(1.05, 1.9 + 0.7 * p.x)));
+          c *= 0.82 + 0.25 * p.x;
+        } else {
+          float d = length(p);
+          a = exp(-d * d * 5.0) * (1.0 - smoothstep(0.7, 1.0, d)); glow = 1.0;
+          c = mix(c, vec3(1.0), 0.75 * exp(-d * d * 40.0));
+        }
+        a *= vC.a;
+        gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
+        gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - glow));
       }`,
   }));
   dots.frustumCulled = false;
   dots.renderOrder = 4;
 
   // 맞는 순간의 짧은 번쩍임
-  const f = { uK: { value: 1 }, uPower: { value: 1 } };
+  const WARM = new THREE.Color(1, 0.93, 0.78);
+  const f = { uK: { value: 1 }, uPower: { value: 1 }, uTint: { value: WARM.clone() } };
   const flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     uniforms: f, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
     vertexShader: `varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform float uK, uPower; varying vec2 vU;
+      uniform float uK, uPower; uniform vec3 uTint; varying vec2 vU;
       void main() {
         float r = length(vU), fade = (1.0 - uK) * (1.0 - uK);
         float core = exp(-r * r * (18.0 + 70.0 * uK));
-        gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * core * fade * uPower * step(r, 1.0), 1.0);
+        gl_FragColor = vec4(uTint * core * fade * uPower * step(r, 1.0), 1.0);
       }`,
   }));
   flash.renderOrder = 7;
   flash.visible = false;
   scene.add(dots, flash);
+  const impact = createImpact(scene);
 
   let at = 0;
   let born = -9;
+  let shed = -9;
   const later: { t: number; run: () => void }[] = [];
   const rnd = (a: number, b: number) => a + Math.random() * (b - a);
-  const emit = (p: THREE.Vector3, v: THREE.Vector3, c: THREE.Color, life: number, size: number, fall: number) => {
+  const emit = (p: THREE.Vector3, v: THREE.Vector3, c: THREE.Color, life: number, size: number, fall: number, grain = DUST) => {
     p.toArray(pos.array, at * 3);
     v.toArray(vel.array, at * 3);
     c.toArray(col.array, at * 3);
+    kind.setX(at, grain);
     how.setXYZW(at, u.uTime.value, life, size, fall);
     at = (at + 1) % MAX;
   };
-  const sent = () => [pos, vel, col, how].forEach((a) => (a.needsUpdate = true));
+  const sent = () => [pos, vel, col, how, kind].forEach((a) => (a.needsUpdate = true));
   const ball = (speed: number) => new THREE.Vector3().randomDirection().multiplyScalar(speed);
   const chalk = oklch(0.95, 0.02, 90);
   const clay = oklch(0.62, 0.06, 50);
   const turf = oklch(0.56, 0.08, 130);
   const SHELLS = [oklch(0.86, 0.13, 82), oklch(0.95, 0.02, 90), oklch(0.66, 0.17, 28), oklch(0.75, 0.08, 250)];
 
+  const burst = (p: THREE.Vector3, b: Burst, k: number) => {
+    const pick = (i: number) => b.colors[i % b.colors.length];
+    for (let i = 0; i < 60 * k; i++) {
+      const v = ball(rnd(...b.speed));
+      if (b.shape === "ring" && i % 3) {
+        const a = Math.random() * Math.PI * 2;
+        v.set(Math.cos(a), Math.sin(a), rnd(-0.25, 0)).multiplyScalar(b.speed[1] * rnd(0.85, 1) * 0.7);
+      } else v.z = -Math.abs(v.z);
+      emit(p, v, pick(i), rnd(...b.life), rnd(...b.size), b.fall, b.grain);
+    }
+  };
+
   return {
-    /** power 0~1. 공에 묻은 흙과 가루가 튄다 */
-    hit(p: THREE.Vector3, power: number) {
+    /** power 0~1. 공에 묻은 흙과 가루가 튄다. 잘 맞으면 배트마다 다른 것이 터지고, 능력이 걸린 공이면 더 크게 터진다 */
+    hit(p: THREE.Vector3, power: number, id: BatId | null = null, charged = false) {
       born = u.uTime.value;
+      const b = id && power > 0.5 ? BURSTS[id] : null;
+      f.uTint.value.copy(WARM);
+      if (b) f.uTint.value.lerp(b.colors[0], charged ? 0.8 : 0.45);
+      if (b) {
+        burst(p, b, power * (charged ? 1 : 0.55));
+        impact.hit(p, id!, (charged ? 0.86 : 0.62) * (id === "flame" ? 0.72 : 1) * (0.6 + 0.4 * power));
+      }
       f.uPower.value = 0.35 + 0.65 * power;
       flash.position.copy(p);
       flash.scale.setScalar(0.5 + 0.5 * power);
@@ -89,6 +156,16 @@ export function createFx(scene: THREE.Scene) {
         v.z = -Math.abs(v.z);
         emit(p, v, i % 3 ? chalk : clay, rnd(0.25, 0.7), rnd(0.008, 0.022), 5);
       }
+      sent();
+    },
+    /** 잘 맞은 공이 날아가며 흘리는 빛. 멀어져도 보이게 크기를 키운다 */
+    wake(p: THREE.Vector3, id: BatId) {
+      impact.wake(p, id);
+      if (u.uTime.value - shed < 0.03) return;
+      shed = u.uTime.value;
+      const b = BURSTS[id];
+      const far = Math.max(1, Math.hypot(p.x, p.z) / 7);
+      emit(p, ball(0.25 * far), b.colors[Math.floor(Math.random() * b.colors.length)], rnd(0.4, 0.8), rnd(0.03, 0.06) * far, b.fall * 0.3, b.grain === SPARK ? GLOW : b.grain);
       sent();
     },
     /** 공이나 발이 땅을 친 자리의 먼지 */
@@ -101,22 +178,27 @@ export function createFx(scene: THREE.Scene) {
       sent();
     },
     /** 홈런: p 뒤쪽 하늘에 불꽃을 차례로 쏜다. boom은 터질 때마다 불린다 */
-    fireworks(p: THREE.Vector3, boom: (i: number) => void) {
+    fireworks(p: THREE.Vector3, boom: (i: number) => void, id: BatId | null = null) {
+      const shells = id && id !== "standard" ? [...BURSTS[id].colors, chalk] : SHELLS;
       const away = Math.atan2(p.x, -p.z);
       [-0.1, 0.12, -0.2, 0.03, 0.2].forEach((da, i) => later.push({ t: u.uTime.value + 0.15 + i * 0.32, run() {
         const a = away + da;
         const c = new THREE.Vector3(Math.sin(a) * 200, rnd(56, 74), -Math.cos(a) * 200);
         for (let n = 0; n < 130; n++) {
-          emit(c, ball(rnd(26, 34)), n % 5 ? SHELLS[i % 4] : chalk, rnd(1, 1.9), rnd(0.4, 0.9), 5);
+          emit(c, ball(rnd(26, 34)), n % 5 ? shells[i % shells.length] : chalk, rnd(1, 1.9), rnd(1.4, 2.8), 5, SPARK);
         }
         sent();
         boom(i);
       } }));
     },
-    clear: () => void (later.length = 0),
+    clear() {
+      later.length = 0;
+      impact.clear();
+    },
     tick(time: number, camera: THREE.Camera, heightPx: number) {
       u.uTime.value = time;
       u.uPx.value = heightPx / 2;
+      impact.tick(time, camera);
       const k = (time - born) / 0.12;
       flash.visible = k >= 0 && k < 1;
       f.uK.value = k;

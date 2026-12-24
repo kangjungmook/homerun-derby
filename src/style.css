@@ -226,7 +226,26 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .coins .coin { font-size: 1.375rem; }
 .coins b { color: var(--text); font: 800 1.75rem / 1 var(--num); }
 .bats span { position: relative; display: grid; place-items: center; min-height: 44px; color: var(--muted); border-radius: 12px; font-size: var(--fs-s); font-weight: 700; white-space: nowrap; }
-.about { min-height: 2.8em; }
+.about { min-height: 1.4em; }
+.emblem { display: block; background-size: 1200% 100%; background-repeat: no-repeat; }
+.power { display: flex; align-items: stretch; margin: 8px 0; border-radius: 14px; background: linear-gradient(100deg, color-mix(in oklch, var(--tint) 26%, #0b1018), var(--tile) 62%); overflow: hidden; }
+.power .emblem { flex: none; width: 96px; min-height: 96px; background-size: auto 118%; background-position-y: 50%; -webkit-mask: linear-gradient(90deg, #000 72%, transparent); mask: linear-gradient(90deg, #000 72%, transparent); }
+.power div { flex: 1; align-self: center; min-width: 0; padding: 10px 12px 10px 6px; }
+.power b { display: block; color: color-mix(in oklch, var(--tint) 72%, white); font: 400 1.375rem / 1.2 var(--head); letter-spacing: -0.03em; }
+.power p { margin: 2px 0 0; font-size: var(--fs-s); font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.power small { color: var(--muted); font-size: 0.75rem; }
+/* 능력이 걸린 공 */
+.charge { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 4px; min-height: 60px; padding: 0 22px 0 84px; text-align: left; animation: charge 1.5s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.charge::before { content: ""; position: absolute; z-index: -1; inset: 4px 0 4px 26px; background: linear-gradient(90deg, color-mix(in oklch, var(--tint) 55%, #0b1018), rgb(11 16 24 / 0.86) 70%); transform: skewX(-12deg); border-radius: 4px; box-shadow: inset 0 -3px 0 var(--tint); }
+.charge .emblem { position: absolute; left: -6px; top: 50%; width: 76px; height: 76px; margin-top: -38px; border-radius: 50%; box-shadow: 0 0 0 3px var(--tint), 0 2px 14px rgb(0 0 0 / 0.5); }
+.charge p { margin: 0; }
+.charge b { display: block; font: 400 1.625rem / 1.1 var(--head); letter-spacing: -0.03em; white-space: nowrap; }
+.charge p span { font-size: 0.8125rem; font-weight: 700; color: color-mix(in oklch, var(--tint) 60%, white); white-space: pre; }
+.charge i { display: flex; gap: 4px; margin-left: 12px; transform: skewX(-12deg); }
+.charge u { width: 9px; height: 24px; border-radius: 2px; background: rgb(255 255 255 / 0.18); }
+.charge u.on { background: var(--tint); box-shadow: 0 0 10px var(--tint); }
+@keyframes charge { 0% { opacity: 0; transform: translateX(-40px); } 14% { opacity: 1; transform: none; } 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(16px); } }
+.calm .charge { animation-name: show; }
 .gauges { display: block; margin-top: 4px; }
 .gauges div { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; gap: 12px; min-height: 28px; font-size: var(--fs-s); }
 .gauges dt { color: var(--muted); }
@@ -350,6 +369,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .rooms .lock { color: oklch(0.86 0.14 88); }
 .rooms .lock .ic { width: 20px; height: 20px; }
 .rooms .none { display: grid; align-content: center; gap: 6px; height: 100%; min-height: 96px; border-radius: 14px; background: oklch(0.24 0.03 262 / 0.6); color: var(--text); font-weight: 700; text-align: center; }
+.rooms .none .link { justify-self: center; display: inline-block; min-height: 44px; margin-top: 4px; }
 .rooms .none small { font: 500 var(--fs-s) / 1.4 var(--body); }
 .sheet > .news { height: min(46vh, 400px); }
 .news b { font-size: var(--fs-m); }
@@ -768,9 +788,14 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .menu [data-s="bat"] .hud { padding-top: 0; }
   .menu [data-s="bat"] .sheet { padding-block: 0; }
   .menu [data-s="bat"] .gauges { margin: 0; }
+  .menu [data-s="bat"] .power { margin: 4px 0; }
+  .power .emblem { width: 64px; min-height: 0; }
+  .power div { padding: 4px 10px 6px 6px; }
+  .power b { font-size: 1.125rem; }
+  .power p { margin: 0; font-size: 0.8125rem; line-height: 1.3; }
+  .power small, .menu [data-s="bat"] .about { display: none; }
   .menu [data-s="bat"] .gauges div { min-height: 22px; }
   .bats { margin-bottom: 0; }
-  .menu [data-s="bat"] .about { font-size: var(--fs-s); }
   .menu [data-s="bat"] .about { min-height: 0; }
   .pay li { padding: 4px 0; }
   .coins { margin-top: 4px; }

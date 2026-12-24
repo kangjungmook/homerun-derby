@@ -1,3 +1,4 @@
+import type { BatId } from "./coins";
 // 모든 소리는 Web Audio로 합성한다. 첫 터치 전에는 AudioContext를 만들지 않는다.
 let ctx: BaseAudioContext | null = null;
 let out: AudioNode;
@@ -163,6 +164,24 @@ export function crack(perfect = false, metal = false) {
   ring(2480, 0.34, long, 0, true);
   ring(2490, 0.15, long); // 살짝 어긋난 두 음이 맥놀이를 만들어 쇠가 우는 느낌을 준다
   ring(4040, 0.13, long * 0.6, 0, true);
+}
+
+/** 배트의 능력이 걸리는 소리 */
+export function charge() {
+  [330, 495, 660].forEach((f, i) => ring(f, 0.07, 0.16, i * 0.06));
+}
+
+/** 잘 맞았을 때 배트마다 덧붙는 소리 */
+export function impact(id: BatId) {
+  const chime = (notes: number[], peak: number, gap: number) => notes.forEach((f, i) => ring(f, peak, 0.4, 0.03 + i * gap, true));
+  if (id === "blossom") chime([1319, 1568, 1976, 2637], 0.08, 0.06);
+  else if (id === "galaxy") chime([988, 1480, 2217, 2960], 0.08, 0.09);
+  else if (id === "gold") chime([1976, 2637, 2637], 0.12, 0.07);
+  else if (id === "melon") { burst("lowpass", 900, 200, 1.2, 0.9, 0.001, 0.12, 0.02, true); burst("bandpass", 1700, 700, 1, 0.4, 0.002, 0.14, 0.05); }
+  else if (id === "wave") burst("bandpass", 500, 2600, 0.7, 0.55, 0.05, 0.45, 0.02, true);
+  else if (id === "flame") burst("lowpass", 1600, 160, 0.7, 0.8, 0.02, 0.5, 0.01, true);
+  else if (id === "bolt") for (let i = 0; i < 5; i++) burst("highpass", 5200, 1800, 1, 0.5 - i * 0.07, 0.001, 0.035, 0.01 + i * 0.045, true);
+  else if (id === "heavy") { thump(150, 42, 1, 0.42); burst("lowpass", 300, 60, 0.7, 0.6, 0.002, 0.35, 0, true); }
 }
 
 /** 공이 포수 미트에 꽂히는 소리 */
