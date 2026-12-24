@@ -93,4 +93,3 @@ export function badge(tier: number, small = false): string {
     <path class="f1" d="M22 20H74L67 27H29z" /><path class="f2" d="M22 20L29 27V47L22 50z" /><path class="f4" d="M74 20L67 27V47L74 50z" /><path class="f3" d="M22 50L29 47L48 68V78z" /><path class="f5" d="M74 50L67 47L48 68V78z" />
     <path fill="url(#${id})" d="M29 27H67V47L48 68L29 47z" /><path class="gloss" d="M29 27H56L33 51.500L29 47z" />${mark}${over}</svg>`;
 }
-export const CROWN = `<svg class="crown" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14L1 3l6 4 5-6 5 6 6-4-1 11z" /></svg>`;

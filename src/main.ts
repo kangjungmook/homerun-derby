@@ -365,16 +365,16 @@ async function report(id: string, sent: (SwingInput | null)[], used?: BatId) {
     if (coin) earn([["새 티어", coin]]);
     if (now.tier > got || paid.season !== b.season) save("tierGot", { season: b.season, tier: Math.max(now.tier, got) });
     if (mine !== game) return;
-    const up = now.tier > old.tier, moved = now.name !== old.name, placing = PLACING - (b.runs ?? PLACING);
+    const up = now.tier > old.tier, moved = now.tier !== old.tier, placing = PLACING - (b.runs ?? PLACING);
     // 내려갔다 다시 오른 티어는 장면 없이 알린다
     const seat = b.seat!, stood = before?.season === b.season ? before?.seat ?? null : null;
     const show = up && now.tier > got && !calm() ? { hit: () => { audio.crack(true); buzz(20, 40, 60); }, land: () => { audio.fanfare(); buzz(30); } } : null;
     ui.climb({
       rank: seat, was: stood, tier: now.tier, name: now.name, up, from: old.tier, show, gain, k: now.k, pay: coin,
       start: moved ? (gain > 0 ? 0 : 1) : old.k,
-      note: placing > 0 ? `배치 ${placing}판 남음. 지금은 포인트가 크게 움직입니다` : `${moved && !up ? (gain > 0 ? "승급. " : "강등. ") : ""}${now.note}`,
+      note: placing > 0 ? `배치 ${placing}판 남음. 지금은 포인트가 크게 움직입니다` : `${now.tier < old.tier ? "강등. " : ""}${now.note}`,
     });
-    if (!show && (up || (moved && gain > 0) || (stood && seat < stood))) audio.fanfare();
+    if (!show && (up || (stood && seat < stood))) audio.fanfare();
     const best = me.rank === 1 && me.pts > (was?.pts ?? 0);
     ui.after(best ? `이번 주 최고 기록입니다. ${pt(me.pts)}` : `${seatGap(seat, rp, b.tiers ?? [])}. 이번 주 내 최고 ${pt(me.pts)}`, again, board);
   } catch (e) {

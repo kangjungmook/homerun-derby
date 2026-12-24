@@ -17,7 +17,7 @@ export function seatGap(rank: number, rp: number, seats: Seat[]): string {
   return up.rp > rp ? `${up.rank}위와 ${(up.rp - rp).toLocaleString("ko")}포인트 차이` : `${up.rank}위와 같은 포인트`;
 }
 
-/** 티어. 한 티어는 100포인트씩 세 칸(3, 2, 1)이고 맨 위만 칸이 없다. goal은 칸마다 넘겨야 하는 한 판의 점수, pay는 한 시즌에 처음 오를 때 받는 코인.
+/** 티어. 한 티어는 300포인트다. goal은 100포인트마다 넘겨야 하는 한 판의 점수이고 맨 위 티어는 하나뿐이다. pay는 한 시즌에 처음 오를 때 받는 코인.
  *  포인트는 서버가 매긴다 (supabase/migrations의 derby_step). goal은 서버의 derby_par와 같아야 한다 */
 export const TIERS: { name: string; goal: number[]; pay: number }[] = [
   { name: "신인", goal: [100, 140, 180], pay: 0 },
@@ -34,13 +34,12 @@ const TOP = TIERS.length - 1;
 export const PLACING = 5;
 export const tierOf = (rp: number) => Math.min(TOP, Math.floor(rp / 300));
 
-/** 포인트로 정해지는 자리. name은 "대타 2"처럼 칸까지, k는 다음 칸까지 온 정도(0~1), goal은 다음 판에 넘길 점수, note는 남은 포인트 */
+/** 포인트로 정해지는 자리. k는 다음 티어까지 온 정도(0~1), goal은 다음 판에 넘길 점수, note는 남은 포인트 */
 export function place(rp: number): { tier: number; name: string; k: number; goal: number; note: string } {
   const tier = tierOf(rp);
   if (tier === TOP) return { tier, name: TIERS[tier].name, k: 1, goal: TIERS[tier].goal[0], note: `가장 높은 티어, ${rp - TOP * 300}포인트` };
-  const step = Math.floor((rp % 300) / 100);
-  const next = step < 2 ? `${TIERS[tier].name} ${2 - step}` : tier + 1 === TOP ? TIERS[TOP].name : `${TIERS[tier + 1].name} 3`;
-  return { tier, name: `${TIERS[tier].name} ${3 - step}`, k: (rp % 100) / 100, goal: TIERS[tier].goal[step], note: `${next}까지 ${100 - (rp % 100)}포인트` };
+  const on = rp % 300;
+  return { tier, name: TIERS[tier].name, k: on / 300, goal: TIERS[tier].goal[Math.floor(on / 100)], note: `${TIERS[tier + 1].name}까지 ${300 - on}포인트` };
 }
 
 /** 다음 시즌이 시작하는 날. season은 이번 시즌의 첫날 */
