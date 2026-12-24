@@ -131,6 +131,11 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .ver { position: absolute; z-index: 2; left: var(--side); top: calc(var(--top) + 58px); width: auto; min-height: 44px; padding: 0; }
 .ver span { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: oklch(0.18 0.022 262 / 0.7); font-size: 0.8125rem; line-height: 1.4; }
 .ver b { color: var(--clay); font: 700 1rem / 1 var(--num); }
+/* 개발자 계정에만 보이는 바로가기 */
+.ver.dev { left: auto; right: var(--side); display: grid; align-items: center; color: inherit; text-decoration: none; }
+.row a.link { justify-self: end; font-weight: 700; display: grid; place-items: center; color: inherit; text-decoration: none; }
+.ver.dev[hidden], .row[data-staff][hidden] { display: none; }
+.ver.dev:focus-visible, .row a.link:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .bell em { position: absolute; top: 2px; right: 0; box-shadow: 0 0 0 2px var(--ink); }
 .bell em, .ver em { min-width: 20px; padding: 0 5px; border-radius: 10px; background: oklch(0.6 0.22 27); font: 700 0.9375rem / 20px var(--num); text-align: center; }
 /* 고른 경기의 이름과 내 기록이 이 화면에서 가장 크다 */
@@ -971,7 +976,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .how small { display: none; }
   .how i, .how .cut { height: 40px; }
   .steps li { padding: 6px 0; font-size: var(--fs-s); }
-  .ver { display: none; }
+  .ver, .ver.dev { display: none; }
   .hud { position: static; padding: 8px 16px 0; }
   .hud img { width: 32px; height: 32px; }
   .hud { gap: 4px; }
