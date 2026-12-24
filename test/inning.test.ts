@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CONFIG as C } from "../src/config";
+import { CONFIG as C, LEVELS, REAL_BAT, type Level } from "../src/config";
+import { aimSwing } from "../src/gesture";
+import { rng } from "../src/sim/math";
 import { launch, type Outcome, type SwingResult } from "../src/sim/contact";
 import { throwDuel, type PitchInput, type Turn } from "../src/sim/duel";
 import { chase, defend, SPOTS, type Bases } from "../src/sim/field";
@@ -157,3 +159,35 @@ it("안타를 친 타자가 그 번호 그대로 루에 선다", () => {
   expect(hits).toBeGreaterThan(20);
   expect(walks).toBeGreaterThan(5);
 });
+
+/** 손이 사람처럼 흔들리는 사람이 조준하고 떼기로 친 실전 야구. 안타 가운데 홈런의 비율과 이긴 비율 */
+function season(level: Level, real: boolean, shake = 1) {
+  const c = structuredClone(C);
+  Object.assign(c.pitch, LEVELS[level].pitch);
+  Object.assign(c.swing, LEVELS[level].swing, real && REAL_BAT.swing[level]);
+  if (real) Object.assign(c.input, REAL_BAT.input);
+  c.swing = realSwing(c.swing, c);
+  const r = rng(5), g = () => (r() + r() + r() + r() - 2) * 1.73 * shake;
+  let [hits, homers, won] = [0, 0, 0];
+  for (let seed = 1; seed <= 70; seed++) {
+    let s = realStart();
+    while (s.pitcher !== null) {
+      const q = comPitch(seed, s, c), look = !isStrike(q, c) && r() < 0.6;
+      s = stepNinth(s, seed, look ? null : aimSwing(q, q.plateX + g() * 0.04, q.plateY + g() * 0.04, q.plateSec * 1000 + g() * 30, c), c.swing, c);
+      const t = s.turns.at(-1)!;
+      if (t.call === "hit") [hits, homers] = [hits + 1, homers + Number(t.play!.hit === 4)];
+    }
+    won += Number(s.winner === 1);
+  }
+  return [homers / hits, won / 70];
+}
+it("실전 야구에서는 안타의 대부분이 홈런이 아니고, 그래도 이길 만하다", () => {
+  expect(season("easy", false)[0]).toBeGreaterThan(0.6); // 더비의 수치를 그대로 쓰면 거의 다 넘어간다
+  for (const l of ["easy", "normal"] as Level[]) {
+    const [share, won] = season(l, true);
+    expect(share, l).toBeLessThan(0.25);
+    expect(share, l).toBeGreaterThan(0.02);
+    expect(won, l).toBeGreaterThan(0.55);
+    expect(season(l, true, 0)[1], l).toBeGreaterThan(0.5); // 정확히 친 공이 늘 야수 정면으로 가면 안 된다
+  }
+}, 40000);

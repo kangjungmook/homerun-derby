@@ -5,7 +5,7 @@ import "./style.css";
 import { Vector3 } from "three";
 import * as audio from "./audio";
 import * as api from "./api";
-import { CONFIG, LEVELS, nextLevel, swingWith, type BatKind, type Level } from "./config";
+import { CONFIG, LEVELS, nextLevel, REAL_BAT, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
 import { again, aimSwing, steady, guess, makeSwing, readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
@@ -280,6 +280,10 @@ function setLevel(l: Level, b = held) {
   for (const [k, v] of Object.entries(structuredClone(CONFIG))) Object.assign(cfg[k as keyof typeof cfg], v);
   Object.assign(cfg.pitch, LEVELS[l].pitch);
   Object.assign(cfg.swing, LEVELS[l].swing);
+  if (real && !foe()) {
+    Object.assign(cfg.input, REAL_BAT.input);
+    Object.assign(cfg.swing, REAL_BAT.swing[l]);
+  }
   for (const k of ["pitch", "swing", "real"] as const) Object.assign(cfg[k], foe()?.[k]);
   Object.assign(cfg.swing, real ? realSwing(cfg.swing, cfg, b) : swingWith(cfg.swing, b));
   base = JSON.stringify(cfg);

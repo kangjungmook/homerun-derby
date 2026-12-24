@@ -77,9 +77,11 @@ export function aimSwing(pitch: Pitch, x: number, y: number, at: number, c: Conf
   const [dx, dy] = [pitch.plateX - x, pitch.plateY - y];
   const k = I.aimMiss * Math.max(0, 1 - I.aimLock / Math.max(1e-6, Math.hypot(dx, dy)));
   const missX = dx * k;
-  const missY = dy * k + (I.liftMax / S.launchDegPerMiss) * S.whiffHeight;
+  const late = within((at - pitch.plateSec * 1000) / S.whiffMs, -1, 1);
+  const lift = I.aimLift + I.aimTilt * (late * I.lateLift + (pitch.plateY - I.midY) * I.heightLift);
+  const missY = dy * k + (lift / S.launchDegPerMiss) * S.whiffHeight;
   const mm = (v: number, [lo, hi]: number[]) => Math.round(within(v, lo, hi) * 1000);
-  return { t: Math.max(0, Math.round(at * 10)), x: mm(pitch.plateX - missX, I.aimX), y: mm(pitch.plateY - missY, I.aimY), a: 0, s: Math.round(S.fullSpeed * I.aimPower * 1000) };
+  return { t: Math.max(0, Math.round(at * 10)), x: mm(pitch.plateX - missX, I.aimX), y: mm(pitch.plateY - missY, I.aimY), a: Math.round(pitch.plateX * I.aimPull * 10) || 0, s: Math.round(S.fullSpeed * I.aimPower * 1000) };
 }
 
 /** 손을 떼기 직전 가운데 공에 가장 가까웠던 자리. 손가락을 떼면서 화면이 밀린 것은 치지 않는다 */

@@ -127,6 +127,9 @@ export const CONFIG = {
     aimMs: 85, // 손을 떼고 배트가 공에 닿기까지
     aimKeep: 50, // ms, 손을 떼며 밀린 것은 치지 않는다. 떼기 직전 이만큼 가운데 공에 가장 가까웠던 자리로 친다
     aimPower: 0.9, // 동그라미를 맞추고 손을 뗀 스윙의 힘. 가장 센 스윙이 1
+    aimLift: 8, // 도, 정확히 맞춘 스윙이 더 뜨는 각
+    aimPull: 0, // 도/m, 몸쪽 공은 왼쪽으로 당겨지고 바깥쪽 공은 오른쪽으로 밀리는 각
+    aimTilt: 0, // 공 높이와 타이밍에 따라 뜨고 구르는 비율. 1이면 휘두르기와 같다
     aimGain: 1.3, // 손가락 이동 대비 동그라미 이동 배율
     follow: 0.5, // 배트가 공의 좌우를 따라가는 비율
     chase: 0.7, // 스트라이크존을 벗어난 거리만큼 더 빗나가는 비율
@@ -189,6 +192,15 @@ export const LEVELS: Record<Level, { pitch: Partial<Config["pitch"]>; swing: Par
     pitch: { warmupKmh: [100, 106, 112], startKmh: 122, endKmh: 148, targetHalfWidth: 0.25 },
     swing: { whiffMs: 58, whiffHeight: 0.092, whiffWidth: 0.24, sprayDegPerMs: 0.92, batKmh: 122 },
   },
+};
+
+/**
+ * 실전 야구에서만 다른 수치. 더비의 각도와 쉬움의 힘을 그대로 쓰면 잘 맞은 공이 거의 다 담장을 넘어
+ * 주자가 쌓일 틈이 없다. 도장깨기는 투수마다 수치를 따로 맞췄으므로 쓰지 않는다
+ */
+export const REAL_BAT: { input: Partial<Config["input"]>; swing: Record<Level, Partial<Config["swing"]>> } = {
+  input: { aimLift: 3, aimTilt: 0.5, aimPull: 80 },
+  swing: { easy: { batKmh: 126 }, normal: {}, hard: {} },
 };
 
 /** 10구 더비를 이만큼 치면 권할 난이도. 알맞으면 null */
