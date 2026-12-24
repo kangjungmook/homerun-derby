@@ -1,29 +1,36 @@
 import { INSTA } from "./notes";
 
 const NAME = INSTA.split("/")[3];
-const APP = `instagram://user?username=${NAME}`;
+/** 인스타그램이 프로필 페이지에 스스로 적어 둔 앱 주소(al:ios:url, al:android:url)와 같다 */
+const IOS = `instagram://user?username=${NAME}`;
+const ANDROID = `intent://instagram.com/_u/${NAME}/#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=${encodeURIComponent(INSTA)};end`;
 
 /**
  * 인스타 프로필로 가는 주소. 폰에서는 웹이 아니라 인스타 앱을 부른다.
- * later는 앱이 없어 아무 일도 없을 때 대신 갈 웹 주소다. blank는 새 창으로 열지
+ * blank는 새 창으로 열지, app은 앱이 없으면 아무 일도 안 일어나는 주소인지
  */
-export function instaLink(ua: string, touch: number, standalone: boolean): { href: string; blank?: boolean; later?: string } {
-  if (/Android/i.test(ua)) return { href: `intent://www.instagram.com/_u/${NAME}/#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=${encodeURIComponent(INSTA)};end` };
+export function instaLink(ua: string, touch: number, installed: boolean): { href: string; blank?: boolean; app?: boolean } {
+  if (/Android/i.test(ua)) return { href: ANDROID };
   if (!/iPhone|iPad|iPod/.test(ua) && !(/Mac/.test(ua) && touch > 1)) return { href: INSTA, blank: true };
-  if (/Instagram/i.test(ua)) return { href: APP }; // 이미 인스타 앱 안이다
-  // 사파리는 같은 창에서 누른 웹 주소를 앱으로 넘긴다. 다른 앱 안의 화면과 홈 화면에 설치한 게임은 넘기지 않아 앱을 직접 부른다
-  const browser = !standalone && /Safari\//.test(ua) && !/KAKAOTALK|FBAN|FBAV|Line\/|NAVER|DaumApps/i.test(ua);
-  return browser ? { href: INSTA } : { href: APP, later: INSTA };
+  // 아이폰 브라우저는 같은 창에서 누른 웹 주소를 앱으로 넘긴다. 홈 화면에 설치한 게임과 다른 앱 안의 화면은 넘기지 않는다
+  const browser = !installed && /Safari\//.test(ua) && !/KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER|DaumApps/i.test(ua);
+  return browser ? { href: INSTA } : { href: IOS, app: true };
 }
 
-/** 앱으로 넘어가지 않고 이 화면에 그대로 있으면 웹으로 연다 */
-export function orWeb(later: string) {
-  const t = setTimeout(() => { stop(); location.href = later; }, 2000);
-  const stop = () => {
+/**
+ * 앱을 부르는 링크를 눌렀을 때. 앱으로 넘어가지 않으면 다음에 누를 때 웹으로 연다.
+ * 저절로 웹으로 보내지는 않는다. 앱을 열지 묻는 창이 떠 있는 동안에도 시간이 흘러, 답하기 전에 화면이 웹으로 바뀔 수 있다
+ */
+export function orWeb(a: HTMLAnchorElement) {
+  if (a.href === INSTA) return;
+  const text = a.querySelector("small")!, [href, was] = [a.href, text.textContent];
+  const t = setTimeout(() => {
+    a.href = INSTA;
+    text.textContent = "앱이 안 열리면 한 번 더 눌러 주세요";
+  }, 1500);
+  document.addEventListener("visibilitychange", () => {
     clearTimeout(t);
-    document.removeEventListener("visibilitychange", stop);
-    for (const e of ["pagehide", "blur"]) removeEventListener(e, stop);
-  };
-  document.addEventListener("visibilitychange", stop);
-  for (const e of ["pagehide", "blur"]) addEventListener(e, stop);
+    a.href = href;
+    text.textContent = was;
+  }, { once: true });
 }

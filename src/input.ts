@@ -18,7 +18,7 @@ export function blockZoom(): void {
   let from = [0, 0];
   document.addEventListener("touchstart", (e) => { from = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
   document.addEventListener("touchend", (e) => {
-    if ((e.target as Element).closest(".google, [id^=credential_picker]")) return; // 구글이 그린 버튼은 button 태그가 아니라서 막으면 눌리지 않는다
+    if ((e.target as Element).closest("a, .google, [id^=credential_picker]")) return; // 링크와 구글이 그린 버튼은 button 태그가 아니라서 막으면 눌리지 않는다
     const on = (e.target as Element).closest<HTMLElement>("button, label, summary, input");
     if (on?.matches("input:not([type=radio]):not([type=checkbox])")) return; // 글자 칸과 막대는 브라우저에 맡긴다
     const t = e.changedTouches[0];

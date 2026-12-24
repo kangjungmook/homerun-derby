@@ -76,7 +76,7 @@ const INSTALL = {
 };
 type Device = keyof typeof INSTALL;
 const DEVICE: Device = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? "iphone" : /Android/.test(navigator.userAgent) ? "android" : "desktop";
-const installed = matchMedia("(display-mode: standalone)").matches;
+const installed = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 /** 첫 화면에서 고르는 경기 */
 type Pick = Mode | "rush" | "save" | "boss";
@@ -305,7 +305,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         ${NOTES.map((n, i) => `<li>
           <div class="cover ${n.art}">${n.art === "rank" ? `<i class="t5">${badge(5)}</i>` : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}
             <p><b>${n.v}</b>${i ? "" : "<em>지금 버전</em>"}</p><h3>${n.title}</h3><time>${n.date}</time></div>
-          <ul>${n.items.map(([k, t]) => `<li><b class="${KIND[k]}">${k}</b><span>${t}</span></li>`).join("")}</ul>${i ? "" : insta("<b>업데이트 소식은 인스타에서</b>")}</li>`).join("")}
+          <ul>${n.items.map(([k, t]) => `<li><b class="${KIND[k]}">${k}</b><span>${t}</span></li>`).join("")}</ul>${i ? "" : insta("<b>업데이트 소식은 인스타에서</b><small></small>")}</li>`).join("")}
       </ol>
     </div></section>
     <section data-s="way" hidden><div class="sheet">
@@ -839,7 +839,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       if (b.dataset.news) unread.delete(b.dataset.news);
       show(b.dataset.go as Screen);
     });
-  if (ig.later) for (const a of box.querySelectorAll(".insta")) a.addEventListener("click", () => orWeb(ig.later!));
+  if (ig.app) for (const a of box.querySelectorAll<HTMLAnchorElement>(".insta")) a.addEventListener("click", () => orWeb(a));
   for (const a of box.querySelectorAll<HTMLElement>("a[data-news]"))
     a.addEventListener("click", () => {
       unread.delete(a.dataset.news!);
