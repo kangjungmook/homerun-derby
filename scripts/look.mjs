@@ -35,6 +35,7 @@ const INJECT = `(() => {
     if (!String(url).includes("supabase")) return fetched(url, o);
     const b = JSON.parse(o?.body || "{}");
     const j = b.do === "start" ? { run: "r1", seed: 74 } : b.do === "finish" ? board({ ...me, rank: 2, hr: 8, pts: 1105 }, { rp: 880, gain: 100, seat: 4 }) : board();
+    if (b.power) Object.assign(j, { top: top.map((r, i) => ({ ...r, skin: ["bolt", "flame", "wave", "standard", "heavy"][i % 5] })), kings: [["bolt", 0], ["flame", 1], ["wave", 2], ["standard", 3], ["heavy", 4]].map(([skin, i]) => ({ skin, name: top[i].name, pts: top[i].pts })) });
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
   };
   const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: false, calm: false, way: "${way}" } };

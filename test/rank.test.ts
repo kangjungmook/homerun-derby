@@ -1,16 +1,9 @@
 import { expect, test } from "vitest";
 import sql from "../supabase/migrations/20261224030000_rating.sql?raw";
-import { gap, nextSeason, place, seatGap, standing, tierOf, tierPay, TIERS, timeLeft } from "../src/rank";
+import { nextSeason, place, seatGap, standing, tierOf, tierPay, TIERS, timeLeft } from "../src/rank";
 
 const r = (rank: number, pts: number) => ({ rank, name: `n${rank}`, pts, hr: 3, best: 120 });
 const top = [r(1, 1400), r(2, 380), r(3, 250)];
-
-test("바로 위 사람과의 차이를 알린다", () => {
-  expect(gap(top[0], top)).toBe("지금 1등입니다");
-  expect(gap(top[1], top)).toBe("1위와 1,020점 차이");
-  expect(gap(r(4, 250), top)).toBe("3위와 같은 점수");
-  expect(gap(r(80, 0), top)).toBe("3위와 250점 차이");
-});
 
 test("티어 순위에서 바로 위 사람과의 포인트 차이를 알린다", () => {
   const seats = [{ rank: 1, name: "a", rp: 1394 }, { rank: 2, name: "b", rp: 1190 }];

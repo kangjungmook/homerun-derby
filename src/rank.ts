@@ -9,14 +9,6 @@ export function timeLeft(week: string, now: number): string {
 
 export const pt = (n: number) => `${n.toLocaleString("ko")}점`;
 
-/** 바로 위 사람과의 차이. 순위표 밖이면 순위표 마지막 사람과 견준다 */
-export function gap(me: Rank, top: Rank[]): string {
-  if (me.rank === 1) return "지금 1등입니다";
-  const up = top[Math.min(me.rank - 1, top.length) - 1];
-  if (!up) return "";
-  return up.pts > me.pts ? `${up.rank}위와 ${pt(up.pts - me.pts)} 차이` : `${up.rank}위와 같은 점수`;
-}
-
 /** 티어 순위에서 바로 위 사람과의 차이. 순위표 밖이면 순위표 마지막 사람과 견준다 */
 export function seatGap(rank: number, rp: number, seats: Seat[]): string {
   if (rank === 1) return "지금 1등입니다";

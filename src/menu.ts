@@ -20,8 +20,8 @@ import { isKey, watchRooms, type Listed } from "./net";
 import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { gains, points, RANKED } from "./sim/ranked";
-import { gap, nextSeason, place, PLACING, pt, TIERS, tierOf, timeLeft } from "./rank";
-import { BAT_IDS, FRESH, PAY, SHOP, bat, buy, coins, inShop, kindOf, owns, skin, woodSkin, type BatId } from "./coins";
+import { nextSeason, place, PLACING, pt, TIERS, tierOf, timeLeft } from "./rank";
+import { BAT_IDS, FRESH, PAY, SHOP, arm, arms, bat, buy, coins, inShop, kindOf, lent, owns, skin, woodSkin, type BatId } from "./coins";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
 
@@ -206,7 +206,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         ${[
           ["하루 첫 경기", PAY.daily], ["한 판 끝까지 치기", PAY.play],
           ["홈런 더비와 30초 더비 홈런 하나", `${PAY.homer.easy}~${PAY.homer.hard}`], ["랭킹전 한 판", PAY.ranked],
-          ["실전 야구 승리나 세이브", `${PAY.win.easy}~${PAY.win.hard}`], ["도장깨기 투수 첫 승", PAY.boss], ["대결 승리", PAY.duel],
+          ["실전 야구 승리나 세이브", `${PAY.win.easy}~${PAY.win.hard}`], ["도장깨기 투수 첫 승", PAY.boss], ["대결 승리", PAY.duel], ["능력전 배트별 1등", PAY.king],
         ].map(([t, n]) => `<li>${t}<b><i class="coin"></i>${n}</b></li>`).join("")}
       </ul>
       <p class="note" data-id="eventNote" hidden></p>
@@ -222,6 +222,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <p class="record" data-id="record"></p>
       <ol class="podium" data-id="podium" aria-label="1위부터 3위"></ol>
       <ol class="ranks" data-id="ranks" tabindex="0" aria-label="4위부터"></ol>
+      <div class="arms" data-id="arms" role="radiogroup" aria-label="들고 나갈 배트"></div>
       <button type="button" class="card" data-id="me" data-go="tiers"></button>
       <p class="note" data-id="msg" role="status"></p>
       <button class="go" data-id="try">랭킹전 시작</button>
@@ -229,7 +230,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="kings" hidden><div class="sheet">
       ${head("배트별 1등", `data-go="rank"`)}
-      <p class="note">배트의 능력까지 써서 겨루고, 배트마다 점수가 가장 높은 사람이 이번 주 1등입니다</p>
+      <p class="note" data-id="kingsNote"></p>
       <ol class="kings" data-id="kings" tabindex="0"></ol>
     </div></section>
     <section data-s="score" hidden><div class="sheet">
@@ -827,15 +828,40 @@ export function createMenu(root: HTMLElement, on: Actions) {
   };
   const none = (text: string) => Object.assign(document.createElement("li"), { className: "none", textContent: text });
 
+  /** 능력전에 들고 나갈 배트를 늘어놓는다. 고를 때마다 다시 만들면 밀어 둔 자리가 풀리므로 배트가 달라졌을 때만 만든다 */
+  function rack() {
+    const ids = arms(BAT_IDS), el = $("arms");
+    if (el.dataset.ids !== ids.join()) {
+      el.dataset.ids = ids.join();
+      el.replaceChildren(...ids.map((id) => {
+        const label = document.createElement("label");
+        const i = Object.assign(document.createElement("input"), { type: "radio", name: "arm", value: id });
+        i.addEventListener("change", () => {
+          save("arm", id);
+          draw();
+          label.scrollIntoView({ block: "nearest", inline: "nearest" });
+        });
+        label.append(i);
+        label.insertAdjacentHTML("beforeend", `<span>${emblem(id)}<b>${batName(id).replace(/ 배트| 방망이/, "")}</b>${id === lent() ? "<em>오늘의 배트</em>" : ""}</span>`);
+        return label;
+      }), more);
+    }
+    for (const i of el.querySelectorAll<HTMLInputElement>("input")) i.checked = i.value === arm();
+  }
+  const more = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: "배트 더 보기" });
+  more.addEventListener("click", () => show("bat"));
+
   function draw() {
     const on = load("google", false);
     $("try").hidden = !on;
-    $("try").textContent = power ? `${batName(woodSkin(skin()))}${woodSkin(skin()) === "standard" ? "으로" : "로"} 도전` : bat() === "metal" ? "나무 배트로 시작" : "랭킹전 시작";
+    $("try").textContent = power ? `${batName(arm())}${arm() === "standard" ? "으로" : "로"} 도전` : bat() === "metal" ? "나무 배트로 시작" : "랭킹전 시작";
     const shut = off(power ? "ability" : "ranked");
     $<HTMLButtonElement>("try").disabled = shut || starting;
     if (shut) $("try").textContent = power ? "능력전은 지금 쉬고 있습니다" : "랭킹전은 지금 쉬고 있습니다";
     for (const b of box.querySelectorAll<HTMLElement>("[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === view));
     $("toTiers").hidden = power;
+    $("arms").hidden = !power;
+    if (power) rack();
     $("toKings").hidden = !power;
     const now = shown();
     $("me").hidden = !now;
@@ -857,12 +883,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const card = $("me");
     const line = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
     if (power) {
-      const used = me?.skin ?? woodSkin(skin());
+      const used = arm(), king = now.kings?.find((k) => k.skin === used);
       card.className = "card able";
       card.dataset.go = "kings";
-      card.replaceChildren(art(emblem(used)), ...(me
-        ? [line("who", batName(used)), line("big", `${me.rank}위`), line("sub", `이번 주 최고 ${pt(me.pts)}, ${left}`), line("sub", gap(me, top))]
-        : [line("who", on ? "아직 내 기록이 없습니다" : "로그인하면 도전할 수 있습니다"), line("sub", `배트의 능력까지 써서 겨룹니다. ${left}`)]));
+      card.replaceChildren(art(emblem(used)), line("who", POWERS[used].name), line("big", me ? `${me.rank}위` : ""), line("sub", POWERS[used].about),
+        line("sub king", king ? `${batName(used)} 1등 ${king.name === now.name ? "나" : king.name} ${pt(king.pts)}` : `${batName(used)} 1등 자리가 비어 있습니다`));
+      $("kingsNote").textContent = `배트마다 이번 주 1등을 뽑습니다. 처음 오르면 ${PAY.king}코인을 받습니다. ${left}`;
       $("kings").replaceChildren(...BAT_IDS.filter((id) => woodSkin(id) === id).map((id) => {
         const k = now.kings?.find((k) => k.skin === id);
         const li = cells(document.createElement("li"), [batName(id), k ? k.name : "아직 비어 있습니다", k ? pt(k.pts) : ""]);

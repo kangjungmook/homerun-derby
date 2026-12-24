@@ -1,9 +1,9 @@
-import { inShop, kindOf, SHOP, type BatId, type ShopId } from "./bats";
+import { inShop, kindOf, SHOP, woodSkin, type BatId, type ShopId } from "./bats";
 import { isBat, type Level } from "./config";
 import { load, save } from "./store";
 export * from "./bats";
 
-export const PAY = { daily: 50, play: 10, homer: { easy: 5, normal: 10, hard: 15 }, ranked: 20, win: { easy: 20, normal: 30, hard: 45 }, boss: 100, duel: 30 };
+export const PAY = { daily: 50, play: 10, homer: { easy: 5, normal: 10, hard: 15 }, ranked: 20, win: { easy: 20, normal: 30, hard: 45 }, boss: 100, duel: 30, king: 30 };
 
 // 코인이 생기기 전에 이긴 투수의 몫을 한 번 준다
 if (load("coins", -1) < 0) save("coins", PAY.boss * load("beaten", 0));
@@ -17,6 +17,18 @@ export const skin = (): BatId => {
 };
 /** 고른 배트의 종류. 판정에는 이것만 쓴다 */
 export const bat = () => kindOf(skin());
+
+const LEND = (Object.keys(SHOP) as ShopId[]).filter((id) => id !== "gold"); // 황금 배트의 능력은 코인이라 겨루는 데 쓸모가 없다
+/** 능력전에서 오늘 누구나 빌려 쓰는 배트. 한국 시간 0시에 바뀐다 */
+export const lent = (now = Date.now()): ShopId => LEND[(Math.floor((now + 9 * 3_600_000) / 86_400_000) * 4) % LEND.length];
+/** 능력전에 들고 나갈 수 있는 배트. 오늘의 배트가 맨 앞이다 */
+export const arms = (ids: BatId[], now?: number): BatId[] => [lent(now), ...ids.filter((id) => woodSkin(id) === id && owns(id) && id !== lent(now))];
+/** 능력전에 들고 나갈 배트. 고른 적이 없거나 빌린 날이 지났으면 산 배트, 그것도 없으면 오늘의 배트 */
+export const arm = (now?: number): BatId => {
+  const id = load<unknown>("arm", "");
+  if ((isBat(id) && id !== "metal") || (inShop(id) && (owns(id) || id === lent(now)))) return id;
+  return inShop(skin()) ? skin() : lent(now);
+};
 
 /** 한 판의 코인을 받는다. 하루의 첫 판에는 더 준다 */
 export function earn(parts: [why: string, n: number][], today = new Date().toDateString()) {
