@@ -4,13 +4,14 @@ import * as api from "./api";
 import { coinTimes, DOORS, type Door } from "./site";
 import { closed, freshSite, site } from "./site-live";
 import { trackEntry } from "./entry-analytics";
-import { emblem, tintOf, thumb } from "./emblem";
+import { cheerThumb, emblem, fitThumb, tintOf, thumb } from "./emblem";
 import { POWERS } from "./power";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { claim, feats, hasFace, readyCount } from "./feats";
 import { face, FACES, FREE_FACES, isFace, myFace, seal, wearFace } from "./face";
 import { earnedFace, QUESTS, type Quest } from "./quest";
+import { buyCheer, buyFit, cheer, CHEER_IDS, cheerName, CHEERS, fit, FIT_IDS, fitName, FITS, ownsCheer, ownsFit, PLAIN, wonFit, type Cheer } from "./closet";
 import { badge, CUTS, ICON, TAB } from "./icons";
 import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
@@ -24,7 +25,7 @@ import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { gains, points, RANKED } from "./sim/ranked";
 import { nextSeason, place, PLACING, pt, TIERS, tierOf, timeLeft } from "./rank";
-import { BAT_IDS, FRESH, PAY, SHOP, arm, arms, bat, buy, coins, everything, inShop, kindOf, lent, openAll, owns, PRIZES, skin, woodSkin, type BatId } from "./coins";
+import { BAT_IDS, FRESH, PAY, SHOP, arm, arms, bat, buy, coins, everything, inShop, kindOf, lent, openAll, owns, skin, woodSkin, type BatId } from "./coins";
 import { average, keepProfile, levelOf, profile, XP, xpOf } from "./profile";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
@@ -124,6 +125,8 @@ interface Actions {
   prize(): void;
   /** 사기 전의 배트를 꽂이에서 살펴볼 때 */
   peek(id: BatId): void;
+  /** 유니폼을 입어 보고 세리머니를 미리 볼 때 */
+  tryOn(fit: number, cheer: Cheer | ""): void;
   /** 순위표를 새로 받을 때마다 */
   board(b: api.Board): void;
   /** 화면 뒤로 보일 장면이 바뀔 때마다 */
@@ -170,7 +173,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <h1 class="sr">홈런 더비</h1>
       <div class="hud">
         <button type="button" class="me" data-go="profile" aria-label="내 프로필"><i class="seal" data-id="lv">${seal(0)}</i><em class="due" data-id="due" hidden></em><span><b data-id="whoami"></b><small data-id="mine"></small></span></button>
-        <button type="button" class="purse" data-go="bat" aria-label="내 코인과 배트"><i class="coin"></i><b class="mycoins"></b><em class="event" hidden></em></button>
+        <button type="button" class="purse" data-go="bat" data-side="shop" aria-label="내 코인과 상점"><i class="coin"></i><b class="mycoins"></b><em class="event" hidden></em></button>
         <button type="button" class="bell" data-go="news" aria-label="공지">${ICON.bell}<em data-id="unread" hidden></em></button>
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
       </div>
@@ -197,13 +200,17 @@ export function createMenu(root: HTMLElement, on: Actions) {
       </div>
     </section>
     <section data-s="bat" hidden>
-      <div class="hud"><p class="purse"><i class="coin"></i><b class="mycoins"></b></p><button type="button" class="link" data-go="earn">코인 모으기</button></div>
+      <div class="hud"><div class="sides" role="group" aria-label="상점과 장비"><button type="button" data-side="shop">상점</button><button type="button" data-side="gear">장비</button></div><button type="button" class="purse" data-go="earn" aria-label="코인 모으기"><i class="coin"></i><b class="mycoins"></b><span class="gain">모으기</span></button></div>
       <div class="sheet">
-      <div class="batTop">${head(`<span data-id="batName"></span>`)}<p data-id="batNote"></p></div>
+      <div class="kinds" role="group" aria-label="종류"><button type="button" data-kind="bat">배트</button><button type="button" data-kind="fit">유니폼</button><button type="button" data-kind="cheer">세리머니</button></div>
+      <div class="batTop" data-id="batTop">${head(`<span data-id="batName"></span>`)}<p data-id="batNote"></p></div>
       <div class="power" data-id="batPower"></div>
       <dl class="gauges" data-id="gauges"></dl>
-      <div class="sift" role="group" aria-label="배트 추려 보기">${[["", "전체"], ["far", "멀리 치기"], ["hit", "잘 맞히기"], ["mine", "내 배트"]].map(([k, t], i) => `<button type="button" data-sift="${k}" aria-pressed="${!i}">${t}</button>`).join("")}</div>
-      <div class="bats" role="radiogroup" aria-label="배트"></div>
+      <div class="sift" role="group" aria-label="배트 추려 보기">${[["", "전체"], ["far", "멀리 치기"], ["hit", "잘 맞히기"]].map(([k, t], i) => `<button type="button" data-sift="${k}" aria-pressed="${!i}">${t}</button>`).join("")}</div>
+      <div class="bats" data-of="bat" role="radiogroup" aria-label="배트"></div>
+      <div class="bats wears" data-of="fit" role="radiogroup" aria-label="유니폼"></div>
+      <div class="bats wears" data-of="cheer" role="radiogroup" aria-label="세리머니"></div>
+      <p class="soldout" data-id="soldout" hidden></p>
       <p class="using" data-id="using" role="status">${ICON.check}<span>쓰는 중</span></p>
       <button type="button" class="go" data-id="buy"></button>
     </div></section>
@@ -218,7 +225,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       </ul>
       <p class="note" data-id="eventNote" hidden></p>
       <button type="button" class="link" data-go="quests">도전과제 보상 받기</button>
-      <p class="note">어려울수록 더 많이 받습니다. 30초 더비는 한 판에 홈런 10개까지입니다. 코인과 배트는 이 폰에만 저장됩니다</p>
+      <p class="note">어려울수록 더 많이 받습니다. 30초 더비는 한 판에 홈런 10개까지입니다. 코인과 산 물건은 이 폰에만 저장됩니다</p>
       <button type="button" class="go" data-go="home">경기하러 가기</button>
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
@@ -382,7 +389,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button type="button" data-go="home">${TAB.home}<span>홈</span></button>
       <button type="button" data-go="rank">${TAB.rank}<span>랭킹전</span></button>
       <button type="button" data-go="club">${TAB.club}<span>구단</span></button>
-      <button type="button" data-go="bat">${TAB.bat}<span>배트</span></button>
+      <button type="button" data-go="bat">${TAB.bat}<span>상점</span></button>
       <button type="button" data-go="rooms">${TAB.duel}<span>대결</span></button>
     </nav>
     <dialog class="notice" data-id="notice" aria-labelledby="noticeName"><div>
@@ -655,16 +662,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
       $("roomKey").focus({ preventScroll: true });
     }
     if (s === "way") for (const b of box.querySelectorAll<HTMLElement>("[data-way]")) b.ariaCurrent = String(b.dataset.way === settings.way);
-    if (s === "rank" || s === "bat") on.look(s, -1);
+    if (s === "rank") on.look(s, -1);
+    else if (s === "bat") { /* 고른 종류에 맞는 장면을 stock이 띄운다 */ }
     else if (s === "tiers" || s === "score" || s === "kings") on.look("rank", -1);
     else look();
     purse();
     if (s === "bat") {
-      sift("");
-      const on = box.querySelector<HTMLInputElement>(`[name=bat][value=${skin()}]`)!;
-      on.checked = true;
-      batCard(skin());
-      on.parentElement!.scrollIntoView({ block: "nearest" });
+      fresh.clear();
+      stock();
     }
     if (s !== "login") closePrompt();
     if (s !== "name") pending = "";
@@ -703,25 +708,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
   /** 고른 배트의 이름과 성능. 막대는 다섯 종류 가운데 어디쯤인지를 보인다 */
   function batCard(id: BatId) {
     const k = kindOf(id);
-    const mine = owns(id);
     $("batName").textContent = batName(id);
     $("batNote").textContent = GOAL[POWERS[id].goal];
     $("batPower").style.setProperty("--tint", tintOf(id));
     $("batPower").innerHTML = `${emblem(id)}<div><b>${POWERS[id].name}<small>더비, 능력전, 능력 대결방</small></b><p>${POWERS[id].about}</p></div>`;
     on.peek(id);
-    $("using").hidden = !mine;
-    $("buy").hidden = mine;
-    if (inShop(id) && !mine && PRIZES.includes(id)) {
-      $<HTMLButtonElement>("buy").disabled = false;
-      $("buy").style.setProperty("--have", "100%");
-      $("buy").innerHTML = `<span>도전과제로 받기</span><small>${QUESTS.find((q) => q.bat === id)!.text}</small>`;
-    } else if (inShop(id) && !mine) {
-      const short = SHOP[id].price - coins();
-      $<HTMLButtonElement>("buy").disabled = short > 0;
-      $("buy").style.setProperty("--have", `${Math.min(1, coins() / SHOP[id].price) * 100}%`);
-      $("buy").innerHTML = short > 0 ? `<span><i class="coin"></i>${short.toLocaleString("ko")} 부족</span><small>보통 난이도 홈런 ${Math.ceil(short / PAY.homer.normal)}개</small>` : `<i class="coin"></i>${SHOP[id].price.toLocaleString("ko")}코인으로 사기`;
-    }
-    tags();
     const all = (Object.keys(BAT) as BatKind[]).map(spec);
     const bar = (name: string, key: keyof ReturnType<typeof spec>, text: string) => {
       const v = all.map((s) => s[key]);
@@ -732,42 +723,127 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("gauges").innerHTML = bar("타구 힘", "exit", `${s.exit.toFixed(0)}km/h`) + bar("스윙 속도", "speed", `${s.speed.toFixed(0)}km/h`)
       + bar("맞히기", "ease", s.ease > 80 ? "쉬움" : s.ease < 70 ? "어려움" : "보통");
   }
-  /** 칸마다 쓰는 중인지, 가졌는지, 지금 살 수 있는지를 적는다 */
-  function tags() {
-    for (const i of box.querySelectorAll<HTMLInputElement>("[name=bat]")) {
-      const id = i.value as BatId;
-      const s = i.nextElementSibling!.querySelector("small")!;
-      s.className = id === skin() ? "now" : owns(id) ? "" : inShop(id) && !PRIZES.includes(id) && coins() >= SHOP[id].price ? "can" : "far";
-      s.innerHTML = id === skin() ? "쓰는 중" : owns(id) ? "보유" : PRIZES.includes(id) ? "도전과제" : inShop(id) ? `<i class="coin"></i>${SHOP[id].price.toLocaleString("ko")}` : "";
+  // ---- 상점과 장비. 상점에는 아직 없는 것만, 장비에는 가진 것만 놓인다 ----
+  type Aisle = "bat" | "fit" | "cheer";
+  /** 종류마다 다른 것. 값은 모두 글자다 (유니폼은 번호) */
+  const goods: Record<Aisle, { ids: string[]; name(v: string): string; img(v: string): string; owns(v: string): boolean; now(): string; use(v: string): void; price(v: string): number; buy(v: string): boolean; gift(v: string): [string, string]; card(v: string): void }> = {
+    bat: {
+      ids: BAT_IDS, name: (v) => batName(v as BatId).replace(/ 배트| 방망이/, ""), img: (v) => thumb(v as BatId), owns: (v) => owns(v as BatId), now: skin, use: (v) => save("bat", v),
+      price: (v) => (inShop(v) ? SHOP[v].price : 0), buy: (v) => inShop(v) && buy(v), gift: (v) => ["도전과제로 받기", QUESTS.find((q) => q.bat === v)?.text ?? ""],
+      card: (v) => batCard(v as BatId),
+    },
+    fit: {
+      ids: [PLAIN, ...FIT_IDS.filter((n) => n >= 0 && !wonFit(n)), ...FIT_IDS.filter(wonFit)].map(String), name: (v) => fitName(+v).replace(" 유니폼", ""), img: (v) => fitThumb(+v), owns: (v) => ownsFit(+v), now: () => String(fit()), use: (v) => save("uniform", +v),
+      price: (v) => FITS[+v]?.price ?? 0, buy: (v) => buyFit(+v), gift: (v) => ["도장깨기에서 받기", `${fitName(+v)}를 이기면 얻습니다`],
+      card(v) {
+        $("batName").textContent = fitName(+v);
+        $("batNote").textContent = +v === PLAIN ? "처음부터 있는 옷" : wonFit(+v) ? "도장깨기 유니폼" : "헬멧과 장갑까지 한 벌";
+        on.tryOn(+v, "");
+      },
+    },
+    cheer: {
+      ids: CHEER_IDS, name: (v) => (v ? cheerName(v as Cheer).replace(" 가리키기", "") : "없음"), img: (v) => cheerThumb(v as Cheer), owns: (v) => ownsCheer(v as Cheer), now: cheer, use: (v) => save("cheer", v),
+      price: (v) => (v ? CHEERS[v as Cheer].price : 0), buy: (v) => buyCheer(v as Cheer), gift: () => ["", ""],
+      card(v) {
+        $("batName").textContent = cheerName(v as Cheer);
+        $("batNote").textContent = v ? CHEERS[v as Cheer].about : "홈런 뒤에 바로 다음 공으로 넘어갑니다";
+        on.tryOn(fit(), v as Cheer);
+      },
+    },
+  };
+  let side: "shop" | "gear" = "shop";
+  let aisle: Aisle = "bat";
+  let want = ""; // 배트를 고르는 까닭
+  const fresh = new Set<string>(); // 방금 산 것. 화면을 나갈 때까지는 상점에 남아 산 것을 보인다
+  const stalls = (k: Aisle) => [...box.querySelectorAll<HTMLInputElement>(`[data-of=${k}] input`)];
+  const chosen = () => stalls(aisle).find((i) => i.checked && !i.parentElement!.hidden);
+
+  /** 고른 것의 이름과 그림, 그리고 아래 단추 */
+  function pick(i: HTMLInputElement | undefined) {
+    const g = goods[aisle], v = i?.value ?? "";
+    if (i) {
+      i.checked = true;
+      g.card(v);
+    }
+    const mine = !i || g.owns(v), price = g.price(v), short = price - coins();
+    for (const id of ["batTop", ...(aisle === "bat" ? ["batPower", "gauges"] : [])]) $(id).hidden = !i;
+    $("using").hidden = !i || !mine;
+    $("buy").hidden = mine;
+    $<HTMLButtonElement>("buy").disabled = !mine && price > 0 && short > 0;
+    $("buy").style.setProperty("--have", price ? `${Math.min(1, coins() / price) * 100}%` : "100%");
+    if (!mine) {
+      const [t, sub] = g.gift(v);
+      $("buy").innerHTML = !price ? `<span>${t}</span><small>${sub}</small>`
+        : short > 0 ? `<span><i class="coin"></i>${short.toLocaleString("ko")} 부족</span><small>보통 난이도 홈런 ${Math.ceil(short / PAY.homer.normal)}개</small>`
+        : `<i class="coin"></i>${price.toLocaleString("ko")}코인으로 사기`;
+    }
+    for (const c of stalls(aisle)) {
+      const s = c.nextElementSibling!.querySelector("small")!, p = g.price(c.value), own = g.owns(c.value);
+      s.className = own ? (c.value === g.now() ? "now" : "") : p && coins() >= p ? "can" : "far";
+      s.innerHTML = own ? (c.value === g.now() ? "쓰는 중" : "보유") : p ? `<i class="coin"></i>${p.toLocaleString("ko")}` : aisle === "bat" ? "도전과제" : "도장깨기";
     }
   }
-  for (const k of BAT_IDS) {
+  /** 고른 칸(상점, 장비)과 종류에 맞는 것만 늘어놓는다 */
+  function stock() {
+    const g = goods[aisle], sec = box.querySelector<HTMLElement>("[data-s=bat]")!;
+    sec.dataset.aisle = aisle;
+    sec.dataset.at = side;
+    for (const b of sec.querySelectorAll<HTMLElement>("[data-side]")) b.ariaPressed = String(b.dataset.side === side);
+    for (const b of sec.querySelectorAll<HTMLElement>("[data-kind]")) b.ariaPressed = String(b.dataset.kind === aisle);
+    for (const b of sec.querySelectorAll<HTMLElement>("[data-sift]")) b.ariaPressed = String(b.dataset.sift === want);
+    for (const el of sec.querySelectorAll<HTMLElement>("[data-of]")) el.hidden = el.dataset.of !== aisle;
+    for (const id of ["batPower", "gauges"]) $(id).hidden = aisle !== "bat";
+    box.querySelector<HTMLElement>(".sift")!.hidden = aisle !== "bat" || side !== "shop";
+    for (const i of stalls(aisle)) {
+      const own = g.owns(i.value);
+      i.parentElement!.hidden = side === "gear" ? !own : (own && !fresh.has(aisle + i.value)) || (aisle === "bat" && !!want && POWERS[i.value as BatId].goal !== want);
+    }
+    const here = stalls(aisle).filter((i) => !i.parentElement!.hidden);
+    $("soldout").hidden = here.length > 0;
+    $("soldout").textContent = want && aisle === "bat" ? "이 배트는 다 모았습니다" : "다 모았습니다. 장비에서 골라 쓰세요";
+    const first = side === "gear" ? here.find((i) => i.value === g.now()) : here[0];
+    pick(first); // 판의 높이가 정해져야 장면이 그 위에 맞게 선다
+    on.look(aisle === "bat" ? "bat" : "fit", -1);
+    if (first) g.card(first.value);
+    first?.parentElement!.scrollIntoView({ block: "nearest" });
+  }
+  for (const k of Object.keys(goods) as Aisle[]) for (const v of goods[k].ids) {
+    const g = goods[k];
     const label = document.createElement("label");
-    const i = Object.assign(document.createElement("input"), { type: "radio", name: "bat", value: k, checked: k === skin() });
+    const i = Object.assign(document.createElement("input"), { type: "radio", name: k, value: v });
     i.addEventListener("change", () => {
-      if (owns(k)) save("bat", k); // 살 수 있는 배트는 눌러도 살펴보기만 한다
+      if (side === "gear" || fresh.has(k + v)) g.use(v); // 상점에서는 눌러도 살펴보기만 한다
       on.changed();
-      batCard(k);
+      pick(i);
       label.scrollIntoView({ block: "nearest" });
     });
     label.append(i);
-    label.insertAdjacentHTML("beforeend", `<span>${thumb(k)}<b>${batName(k).replace(/ 배트| 방망이/, "")}</b><small></small>${FRESH.includes(k) && !owns(k) ? "<em>NEW</em>" : ""}</span>`);
-    box.querySelector(".bats")!.append(label);
+    label.insertAdjacentHTML("beforeend", `<span>${g.img(v)}<b>${g.name(v)}</b><small></small>${k === "bat" && FRESH.includes(v) && !g.owns(v) ? "<em>NEW</em>" : ""}</span>`);
+    box.querySelector(`[data-of=${k}]`)!.append(label);
   }
-  /** 고르는 까닭에 맞는 배트만 남긴다 */
-  function sift(want: string) {
-    for (const b of box.querySelectorAll<HTMLElement>("[data-sift]")) b.ariaPressed = String(b.dataset.sift === want);
-    for (const i of box.querySelectorAll<HTMLInputElement>("[name=bat]")) i.parentElement!.hidden = !!want && !(want === "mine" ? owns(i.value as BatId) : POWERS[i.value as BatId].goal === want);
-    box.querySelector(".bats")!.scrollTop = 0;
-  }
-  for (const b of box.querySelectorAll<HTMLElement>("[data-sift]")) b.addEventListener("click", () => sift(b.dataset.sift!));
+  for (const b of box.querySelectorAll<HTMLElement>("[data-s=bat] [data-side], [data-kind], [data-sift]")) b.addEventListener("click", () => {
+    if (b.dataset.side) side = b.dataset.side as typeof side;
+    else if (b.dataset.kind) aisle = b.dataset.kind as Aisle;
+    else want = b.dataset.sift!;
+    stock();
+  });
+  box.querySelector(".purse[data-side]")!.addEventListener("click", () => void (side = "shop"));
   $("buy").addEventListener("click", () => {
-    const i = box.querySelector<HTMLInputElement>("[name=bat]:checked")!;
-    if (PRIZES.includes(i.value)) return show("quests");
-    if (!inShop(i.value) || !buy(i.value)) return;
-    i.nextElementSibling!.querySelector("em")?.remove();
+    const i = chosen(), g = goods[aisle];
+    if (!i || g.owns(i.value)) return;
+    if (!g.price(i.value)) {
+      if (aisle === "bat") return show("quests");
+      foe = +i.value;
+      choose("boss");
+      return show("home");
+    }
+    if (!g.buy(i.value)) return;
+    fresh.add(aisle + i.value);
+    g.use(i.value); // 사면 바로 쓴다
     purse();
-    i.dispatchEvent(new Event("change")); // 사면 바로 쥔다
+    on.changed();
+    on.prize();
+    pick(i);
   });
 
   /** 도장깨기면 고른 투수가 그 옷을 입고 나온다 */
@@ -888,7 +964,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       openAll(p?.staff === true);
       if (was !== everything()) { // 개발자 계정으로 확인되면 코인과 배트가 모두 열린다
         purse();
-        tags();
+        if (box.querySelector<HTMLElement>("[data-s=bat]")!.hidden === false) stock();
         on.changed();
       }
       if (isFace(p?.face)) save("face", p.face);
@@ -976,8 +1052,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
         on.prize();
         purse();
         home();
-        tags();
-        drawQuests(q.coin ? `${prize(q)}을 받았습니다` : q.bat ? `${prize(q)}를 받았습니다. 배트 화면에서 고르세요` : "움직이는 그림을 받았습니다. 프로필에서 바꿔 보세요");
+        if (box.querySelector<HTMLElement>("[data-s=bat]")!.hidden === false) stock();
+        drawQuests(q.coin ? `${prize(q)}을 받았습니다` : q.bat ? `${prize(q)}를 받았습니다. 상점 옆 장비에서 고르세요` : "움직이는 그림을 받았습니다. 프로필에서 바꿔 보세요");
         $("quests").scrollTop = 0;
       });
       return li;

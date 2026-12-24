@@ -779,7 +779,13 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       if (!turn) return pop("지켜봄", advice(r), "dim");
       pop(turn.strike ? "스트라이크" : "볼", line(turn.strike ? "존에 들어온 공이었습니다" : watched ? "상대가 참았습니다" : "잘 참았습니다", gain), turn.strike ? "dim" : "");
     },
+    /** 세리머니를 하는 동안 결과판과 글자를 치워 둔다 */
+    curtain(on: boolean) {
+      $("call").style.visibility = on ? "hidden" : "";
+      if (on) hush();
+    },
     clear() {
+      this.curtain(false);
       $("hitter").hidden = true;
       $("next").hidden = true;
       $("call").hidden = true;

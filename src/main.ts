@@ -30,6 +30,8 @@ import { createScene } from "./view/scene";
 import { standHeight } from "./view/stadium";
 import { fenceAt } from "./sim/flight";
 import { chase, type Play } from "./sim/field";
+import { cheer as party, fit, wonFit, type Cheer } from "./closet";
+import { CHEER_SEC } from "./view/cheer";
 import { BOSSES, GOAL, progress, stepBoss } from "./sim/boss";
 import { armOf, comPitch, lineup, realStart, realSwing, stepNinth, type Real, type RealTurn } from "./sim/inning";
 import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
@@ -89,6 +91,8 @@ let passes = 0; // 송구가 글러브에 들어간 횟수
 let caught = Infinity; // 수비수가 타구를 잡는 시각 (ms)
 let opened = false; // 결과판을 폈는가
 let said = false; // 이 타구에 중계 멘트를 했는가
+let feted: Cheer | "" = ""; // 이번 홈런에 하는 세리머니
+let fetedOn = false;
 let mitted = false; // 지나간 공이 미트에 꽂혔는가
 let streak = 0; // 이어진 홈런 수
 let from: [number, number, number] = [0, 0, 0]; // 실제로 맞은 위치
@@ -249,8 +253,12 @@ const menu = createMenu(root, {
   changed: applySettings,
   prize: () => { audio.fanfare(); buzz(30); },
   peek: (id) => scene.peekBat(id),
+  tryOn(n, id) {
+    scene.wear(-1, n);
+    scene.tryCheer(id);
+  },
   look(v, foe) {
-    scene.wear(foe, load("uniform", -1));
+    scene.wear(foe, fit());
     scene.setAlone(v);
     scene.follow(false);
   },
@@ -411,7 +419,7 @@ function startSave(l: Level) {
   results = [];
   inputs = [];
   duel = match.play([]);
-  scene.wear(load("uniform", -1), -1); // 도장깨기에서 얻은 옷을 입고 던진다
+  scene.wear(fit(), -1); // 도장깨기에서 얻은 옷을 입고 던진다
   ui.mode("real");
   ui.names("나", "상대");
   nextTurn();
@@ -439,7 +447,7 @@ function challengeBoss(n: number) {
   real = true;
   setLevel("normal", bat());
   wield();
-  scene.wear(n, load("uniform", -1));
+  scene.wear(n, fit());
   newGame();
 }
 function endBoss() {
@@ -448,7 +456,7 @@ function endBoss() {
   const first = won && !adjusted() && load("beaten", 0) === n;
   if (first) {
     save("beaten", n + 1);
-    save("uniform", n);
+    if (fit() < 0 || wonFit(fit())) save("uniform", n); // 산 옷을 입고 있으면 갈아입히지 않는다
   }
   const got = progress(s, b);
   ui.endBoss(s, won ? `${b.name}를 이겼습니다` : "아쉽게 졌습니다", GOAL[b.goal], `${got}/${b.need}`);
@@ -501,7 +509,8 @@ function newGame(id: string | null = null, given?: number, power = false) {
 
 function ready() {
   swing = result = missed = null;
-  swung = landed = judged = opened = mitted = said = offered = false;
+  swung = landed = judged = opened = mitted = said = offered = fetedOn = false;
+  feted = "";
   caught = Infinity;
   scene.fx.clear();
   setCheer(0);
@@ -1079,6 +1088,7 @@ bindInput(canvas, {
   press(stamp, x, y) {
     if (phase === "enter" && performance.now() - t0 > 250) stood(performance.now());
     if (rush && phase === "flight" && judged) next(performance.now()); // 결과를 봤으면 눌러서 바로 다음 공으로
+    if (fetedOn && !opened) fly = Math.max(fly, watchMs(result!)); // 세리머니는 눌러서 넘긴다
     pressed = true;
     dropped = false;
     path = [];
@@ -1390,6 +1400,7 @@ function update(now: number, gap: number) {
           finish(result, "flight", t0 + contact + stop);
           result = field(result, pitch);
           landMs = landing(result);
+          feted = result.outcome === "homerun" && !rush && !watched ? party() : "";
           judgeMs = calling();
           fly = now - t0;
           loose = false;
@@ -1468,7 +1479,13 @@ function update(now: number, gap: number) {
     scene.setBall(p[0] + (from[0] - s[0]) * k, p[1] + (from[1] - s[1]) * k, p[2] + (from[2] - s[2]) * k, Math.max(0, ms) / 25);
     if (ms < 10) scene.squash(1 - Math.max(0, ms) / 10);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260 && !watched);
-    if (ms > wide) scene.follow(true);
+    if (ms > wide && !fetedOn) scene.follow(true);
+    if (feted && !fetedOn && ms > landMs + 1000) {
+      fetedOn = true;
+      ui.curtain(true);
+      scene.cheer(feted, audio.boom);
+      setCheer(1);
+    }
     if (ms > 0 && !landed && r.solid && !calm() && (boost || perfect(r))) scene.fx.wake(scene.ballAt(), look, !!boost);
     if (!opened && (!landed || r.outcome === "grounder")) ui.trace(ms);
     if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1900 && ms < landMs - 700) {
@@ -1499,6 +1516,7 @@ function update(now: number, gap: number) {
     const seen = watchMs(r);
     if (ms > seen && !opened) {
       opened = true;
+      ui.curtain(false);
       if (r.outcome === "grounder") ui.trace(Infinity);
       if (!minor() && !rush) reveal(current!);
     }
@@ -1550,7 +1568,7 @@ function watchMs(r: SwingResult): number {
   const p = lastPlay()?.play;
   if (p && r.outcome !== "homerun") return Math.max(judgeMs + 1300, ((p.throws.at(-1)?.end ?? 0) + 0.5) * 1000); // 송구가 글러브에 들어갈 때까지 본다
   if (r.outcome === "grounder") return Math.max(1500, Math.min((r.flight!.path.length / 3 - 1) * DT, 3500));
-  return Math.max(1500, landMs + (r.outcome === "homerun" ? 1800 : r.outcome === "foul" ? 600 : 1300));
+  return Math.max(1500, landMs + (r.outcome === "homerun" ? (feted ? 1000 + CHEER_SEC * 1000 : 1800) : r.outcome === "foul" ? 600 : 1300));
 }
 
 /** 타구가 땅이나 관중석에 닿는 시각 (ms) */

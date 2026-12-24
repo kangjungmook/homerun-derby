@@ -49,7 +49,7 @@ const RAIN: Record<BatId, Rain> = {
   gold: { grain: STAR, size: [0.018, 0.055], wide: 1.1 },
 };
 
-const MAX = 1100;
+const MAX = 2400;
 
 /** 순간 효과: 타격 섬광, 흙먼지, 불꽃놀이. 입자는 버퍼 하나로 GPU가 움직인다. */
 export function createFx(scene: THREE.Scene) {
@@ -243,6 +243,34 @@ export function createFx(scene: THREE.Scene) {
         boom(i);
       } }));
     },
+    /** 불꽃 축제: 담장 위로 불기둥이 오르고 하늘에 불꽃이 이어진다. 카메라가 가운데 담장을 볼 때 쓴다 */
+    festival(sec: number, boom: (i: number) => void) {
+      const now = u.uTime.value;
+      const n = Math.floor(sec / 0.22);
+      for (let i = 0; i < n; i++) later.push({ t: now + 0.15 + i * 0.22, run() {
+        const c = new THREE.Vector3((i % 2 ? 1 : -1) * rnd(6, 34), rnd(15, 40), -125);
+        const color = SHELLS[i % SHELLS.length];
+        for (let j = 0; j < 100; j++) emit(c, ball(rnd(20, 27)), j % 5 ? color : chalk, rnd(0.8, 1.4), rnd(1.6, 2.8), 5, SPARK);
+        sent();
+        boom(i);
+      } });
+      for (let t = 0; t < sec; t += 0.05) later.push({ t: now + t, run() {
+        for (let j = 0; j < 27; j++) emit(new THREE.Vector3(((j % 9) - 4) * 8, 1, -112), new THREE.Vector3(rnd(-4, 4), rnd(24, 50), 0), j % 2 ? SHELLS[0] : chalk, rnd(0.5, 1), rnd(1, 2), 10, SPARK);
+        sent();
+      } });
+    },
+    /** 관중석에서 카메라 플래시가 크게 터진다 */
+    cameras(sec: number) {
+      const now = u.uTime.value;
+      for (let t = 0; t < sec; t += 0.045) later.push({ t: now + t, run() {
+        for (let j = 0; j < 5; j++) {
+          const a = rnd(-0.5, 0.5), up = Math.random();
+          emit(new THREE.Vector3(Math.sin(a) * (132 + up * 26), 7 + up * 15, -Math.cos(a) * (132 + up * 26)), side.set(0, 0, 0), chalk, rnd(0.12, 0.22), rnd(2, 6), 0, STAR);
+        }
+        sent();
+      } });
+    },
+    points: dots,
     clear() {
       later.length = 0;
       last = -9;

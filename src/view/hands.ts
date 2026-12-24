@@ -40,7 +40,7 @@ const NAVY = oklch(0.32, 0.055, 258);
 const WRIST = 0.088;
 
 /** 배트를 감아쥔 오른손. 원점이 쥔 자리, +y가 배트 끝, +z가 손목. 왼손은 x를 뒤집어 쓴다 */
-export function gripGeometry() {
+export function gripGeometry(under = NAVY, glove = WHITE) {
   const parts: THREE.BufferGeometry[] = [0.033, 0.011, -0.011, -0.032].map((y, i) => {
     const s = [0.96, 1.04, 1, 0.86][i];
     return paint(finger([
@@ -49,10 +49,10 @@ export function gripGeometry() {
     ], 0.0118 * s, 0.0094 * s), (p) => {
       // 손가락 사이와 안쪽은 어둡다
       const seam = Math.abs(p.y - y) / 0.011;
-      return (p.x > 0.034 && p.z > -0.004 && p.z < 0.014 ? NAVY : WHITE).clone().multiplyScalar((1 - 0.5 * Math.min(1, seam) ** 4) * (0.62 + 0.38 * Math.min(1, Math.hypot(p.x, p.z) / 0.04)));
+      return (p.x > 0.034 && p.z > -0.004 && p.z < 0.014 ? under : glove).clone().multiplyScalar((1 - 0.5 * Math.min(1, seam) ** 4) * (0.62 + 0.38 * Math.min(1, Math.hypot(p.x, p.z) / 0.04)));
     });
   });
-  const shade = (p: THREE.Vector3) => WHITE.clone().multiplyScalar(0.72 + 0.28 * Math.min(1, Math.max(0, p.x / 0.03)));
+  const shade = (p: THREE.Vector3) => glove.clone().multiplyScalar(0.72 + 0.28 * Math.min(1, Math.max(0, p.x / 0.03)));
   // 손등, 손바닥, 엄지
   parts.push(
     paint(new THREE.SphereGeometry(1, 20, 14).scale(0.0165, 0.045, 0.043).rotateY(-0.42).translate(0.0275, 0, 0.038), shade),
@@ -61,7 +61,7 @@ export function gripGeometry() {
   );
   // 손목 띠
   parts.push(paint(new THREE.CylinderGeometry(0.0315, 0.029, 0.036, 18, 3).rotateX(Math.PI / 2).translate(0.01, 0, WRIST - 0.012),
-    (p) => (Math.abs(p.z - WRIST + 0.012) < 0.008 ? WHITE : NAVY)));
+    (p) => (Math.abs(p.z - WRIST + 0.012) < 0.008 ? WHITE : under)));
   const g = mergeGeometries(parts.map((p) => p.toNonIndexed()));
   return g;
 }

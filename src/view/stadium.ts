@@ -278,12 +278,12 @@ function crowd(park: Config["park"]) {
   const who = places.map((p) => [Math.floor(rnd() * 4), p[4], rnd()]); // 실루엣 번호, 밝기, 개인차
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: { value: 0 }, uCheer: { value: 0 }, uMove: { value: 1 }, uBall: { value: new THREE.Vector3(0, -999, 0) }, uMap: { value: crowdAtlas() },
+      uTime: { value: 0 }, uCheer: { value: 0 }, uFlash: { value: 0 }, uMove: { value: 1 }, uBall: { value: new THREE.Vector3(0, -999, 0) }, uMap: { value: crowdAtlas() },
       uSkin: { value: oklch(0.66, 0.06, 58) }, uHaze: { value: HAZE },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aWho;
-      uniform float uTime, uCheer, uMove;
+      uniform float uTime, uCheer, uMove, uFlash;
       uniform vec3 uBall;
       varying vec3 vShirt;
       varying vec2 vU;
@@ -324,7 +324,7 @@ function crowd(park: Config["park"]) {
         vLit = aWho.y * (0.85 + 0.3 * ph);
         // 가끔 터지는 카메라 플래시
         float slot = floor(uTime * 7.0 + ph * 91.0);
-        vFlash = step(0.9997 - uCheer * 0.003, fract(sin(slot * 91.7 + ph * 4375.5) * 43758.5));
+        vFlash = step(0.9997 - uCheer * 0.003 - uFlash * 0.05, fract(sin(slot * 91.7 + ph * 4375.5) * 43758.5));
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `

@@ -104,6 +104,8 @@ function capGeometry(helmet: boolean, mask: boolean) {
 export interface Kit {
   shirt: THREE.Color; pants: THREE.Color; under: THREE.Color; cap: THREE.Color; trim: THREE.Color;
   number: string;
+  /** 옷의 세로줄, 타격 장갑의 색 */
+  stripe?: THREE.Color; glove?: THREE.Color;
   skin?: THREE.Color;
 }
 
@@ -161,17 +163,18 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
   const kit = SLOTS.map(() => new THREE.Color());
   const trim = new THREE.Color();
   const belt = new THREE.Color();
+  const pin = { value: new THREE.Vector4() }; // 세로줄의 색과, 줄이 있는지
   const lit = { value: 1 }; // 0에 가까우면 누구인지 모르는 검은 윤곽
   const sockTop = { value: opt.mask ? 0.53 : 0.33 }; // 포수는 정강이 보호대를 찬다
   const num = numberTexture();
   const cloth = new THREE.MeshLambertMaterial();
   cloth.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uKit: { value: kit }, uTrim: { value: trim }, uBelt: { value: belt }, uNum: { value: num.t }, uSock: sockTop, uLit: lit });
+    Object.assign(s.uniforms, { uKit: { value: kit }, uTrim: { value: trim }, uBelt: { value: belt }, uNum: { value: num.t }, uSock: sockTop, uLit: lit, uPin: pin });
     s.vertexShader = `attribute float slot; uniform vec3 uKit[7]; varying vec3 vKit, vRest; varying float vBack, vCloth;\n${s.vertexShader}`
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vKit = uKit[int(slot + 0.5)]; vRest = position; vBack = -normal.z;
         vCloth = abs(slot - 1.0) < 0.5 || abs(slot - 3.0) < 0.5 ? 1.0 : 0.0;`);
-    s.fragmentShader = `uniform vec3 uTrim, uBelt, uKit[7]; uniform float uSock, uLit; uniform sampler2D uNum; varying vec3 vKit, vRest; varying float vBack, vCloth;\n${s.fragmentShader}`
+    s.fragmentShader = `uniform vec4 uPin; uniform vec3 uTrim, uBelt, uKit[7]; uniform float uSock, uLit; uniform sampler2D uNum; varying vec3 vKit, vRest; varying float vBack, vCloth;\n${s.fragmentShader}`
       .replace("#include <color_fragment>", /* glsl */ `
         diffuseColor.rgb = vKit;
         float px = fwidth(vRest.y) + 0.0008;
@@ -184,6 +187,13 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
         diffuseColor.rgb = mix(diffuseColor.rgb, sleeve, arm);
         float shin = step(0.14, vRest.y) * step(vRest.y, 0.56);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(uKit[4], uKit[3], smoothstep(uSock - px, uSock + px, vRest.y)), shin);
+        // 세로줄. 몸통과 다리를 저마다의 축으로 감은 각도로 그어 곧게 내려온다. 멀어서 한 점보다 가늘면 옅게 섞인다
+        float limb = step(vRest.y, 0.94);
+        float turn = limb > 0.5 ? atan(ax - 0.1, vRest.z) * 0.0828 : atan(vRest.x, vRest.z + 0.02) * 0.1433; // 한 바퀴에 13줄, 22줄
+        float gap = limb > 0.5 ? 0.04002 : 0.04093;
+        float lane = abs(fract(turn / gap) - 0.5) * gap;
+        float fine = 0.7 * (fwidth(vRest.x) + fwidth(vRest.z)) + 0.0006;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uPin.rgb, uPin.a * max(vCloth, shin * step(uSock, vRest.y)) * (1.0 - smoothstep(0.0017, 0.0017 + fine, lane)) * min(1.0, 0.006 / fine) * 0.8 * (1.0 - arm));
         float collar = step(ax, 0.085) * step(1.44, vRest.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(uTrim, uKit[0], step(1.478 - 0.02 * step(vBack, 0.0), vRest.y)), collar * step(1.462 - 0.02 * step(vBack, 0.0), vRest.y));
         float nape = step(1.585, vRest.y) * smoothstep(-0.35, -0.2, vBack - (vRest.y - 1.6) * 1.2);
@@ -326,11 +336,13 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
       const skin = k.skin ?? oklch(0.67, 0.065, 58);
       const color: Record<Slot, THREE.Color> = {
         skin, shirt: k.shirt, under: k.under, pants: k.pants, sock: k.under,
-        shoe: oklch(0.27, 0.012, 255), hand: opt.helmet && !opt.mask ? oklch(0.86, 0.01, 90) : skin,
+        shoe: oklch(0.27, 0.012, 255), hand: opt.helmet && !opt.mask ? k.glove ?? oklch(0.86, 0.01, 90) : skin,
       };
       SLOTS.forEach((s, i) => kit[i].copy(color[s]));
       trim.copy(k.trim);
       belt.copy(k.cap);
+      if (k.stripe) pin.value.set(k.stripe.r, k.stripe.g, k.stripe.b, 1);
+      else pin.value.w = 0;
       capMat.color.copy(k.cap).multiplyScalar(bright);
       num.draw(k.number);
       void document.fonts?.load("700 126px 'Barlow Condensed'").then(() => num.draw(k.number));
@@ -479,7 +491,7 @@ export const catcherPose = (x: number, y: number): Pose => ({
 
 // ---- 가만히 있을 때의 움직임. 발은 땅에 붙인 채 몸만 산다 ----
 const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
-const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+export const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 /** 0~1 사이의 자리를 옮겨 다니며 머문다. 사람의 시선과 버릇은 일정하게 흔들리지 않는다 */
 function wander(t: number, every: number, seed: number) {
   const n = Math.floor(t / every);
@@ -493,7 +505,7 @@ function tic(t: number, every: number, len: number, shift: number) {
 }
 const plus = (p: P3, x: number, y: number, z: number): P3 => [p[0] + x, p[1] + y, p[2] + z];
 /** 숨쉬기와 무게 옮기기. side는 몸을 싣는 방향, k는 세기 */
-function breathe(p: Pose, t: number, k: number, side: [number, number], turn: number): Pose {
+export function breathe(p: Pose, t: number, k: number, side: [number, number], turn: number): Pose {
   const s = (Math.sin(t * 1.3) + 0.5 * Math.sin(t * 2.1 + 1)) * 0.05 * k;
   const b = Math.sin(t * 2.4) * 0.011 * k;
   const [x, z] = [side[0] * s, side[1] * s];
@@ -628,7 +640,7 @@ const READY: Pose = {
   handR: [-0.2, 0.74, 0.42], handL: [0.2, 0.74, 0.44], elbowR: [-0.45, 0.85, 0.1], elbowL: [0.45, 0.85, 0.1],
   footR: [-0.31, 0.09, 0], footL: [0.31, 0.09, 0], kneeR: [-0.36, 0.5, 0.5], kneeL: [0.36, 0.5, 0.5],
 };
-const STAND: Pose = {
+export const STAND: Pose = {
   hip: [0, 0.92, 0], neck: [0, 1.45, 0.02], yaw: [0, 0, 0, -14, 14], heel: [0, 0],
   handR: [-0.27, 0.86, 0.1], handL: [0.27, 0.9, 0.16], elbowR: [-0.36, 1.1, -0.15], elbowL: [0.36, 1.1, -0.15],
   footR: [-0.15, 0.085, 0], footL: [0.15, 0.085, 0.02], kneeR: [-0.17, 0.5, 0.3], kneeL: [0.17, 0.5, 0.3],
