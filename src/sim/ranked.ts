@@ -1,3 +1,5 @@
+import type { BatId } from "../bats";
+import { boosted, boostFor } from "../power";
 import { swingWith, type BatKind, type Config } from "../config";
 import type { SwingInput, SwingResult } from "./contact";
 import { checkSeed, checkSwing, tally, type GameResult } from "./game";
@@ -23,14 +25,19 @@ export const goesOn = (results: Pick<SwingResult, "outcome">[], count: number) =
   results.length < count || (results.length < RANKED.max && results[results.length - 1].outcome === "homerun");
 
 /** 랭킹전 한 판을 시드와 입력만으로 다시 계산한다. 서버도 이 함수를 부른다.
- *  더 칠 수 있는데 보낸 판은 거기까지만 센다. 칠 수 없는 공을 더 보낸 판은 받지 않는다 */
-export function playRanked(seed: number, inputs: (SwingInput | null)[], base: Config, bat: BatKind = "standard"): GameResult & { points: number } {
+ *  더 칠 수 있는데 보낸 판은 거기까지만 센다. 칠 수 없는 공을 더 보낸 판은 받지 않는다.
+ *  skin: 능력 랭킹전이면 쓴 배트. 공마다 앞의 결과로 정해지는 능력을 건다 */
+export function playRanked(seed: number, inputs: (SwingInput | null)[], base: Config, bat: BatKind = "standard", skin?: BatId): GameResult & { points: number } {
   const c = { ...base, swing: swingWith(base.swing, bat) };
   const n = c.pitch.count;
   checkSeed(seed);
   if (inputs.length < n || inputs.length > RANKED.max) throw new Error("입력 개수가 맞지 않음");
   for (const i of inputs) checkSwing(i, c);
-  const results = makePitches(seed, c, inputs.length).map((p, i) => resolveSwing(p, inputs[i], c));
+  const results: SwingResult[] = [];
+  makePitches(seed, c, inputs.length).forEach((p, i) => {
+    const boost = skin && boostFor(skin, results.map((r) => r.outcome), p.plateX);
+    results.push(resolveSwing(p, inputs[i], boost ? { ...c, swing: boosted(c.swing, boost) } : c));
+  });
   for (let i = n; i < results.length; i++) if (results[i - 1].outcome !== "homerun") throw new Error("끝난 판에 공이 더 있음");
   return { ...tally(results), points: points(results) };
 }

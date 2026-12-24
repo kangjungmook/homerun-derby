@@ -1,4 +1,4 @@
-import type { BatId } from "../coins";
+import type { BatId } from "../bats";
 import { swingWith, type BatKind, type Config } from "../config";
 import { boosted, boostFor, type Boost } from "../power";
 import { resolveSwing, type SwingInput, type SwingResult } from "./contact";

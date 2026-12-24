@@ -1,4 +1,4 @@
-import { BAT_IDS, kindOf, type BatId } from "./coins";
+import { BAT_IDS, kindOf, woodSkin, type BatId } from "./bats";
 import { powerRules } from "./power";
 import { CONFIG, isBat, type BatKind, type Config, type Level } from "./config";
 import { nameProblem } from "./name";
@@ -36,14 +36,12 @@ export type Mode = "derby" | "real";
 /** 대결에서는 금속 배트를 쓰지 않는다 */
 export const duelBat = (b: BatKind): BatKind => (b === "metal" ? "standard" : b);
 
-export const duelSkin = (id: BatId): BatId => (kindOf(id) === "metal" ? "standard" : id);
-
 /** power: 배트의 능력을 쓰는 방. 홈런 더비에서만 켤 수 있다 */
 export function createMatch(me: { id: string; role: Player; name: string; bat: BatKind; skin?: BatId; mode?: Mode; power?: boolean }, c: Config = CONFIG) {
   const real = me.mode === "real";
   const power = !real && !!me.power;
   const v = version + (real ? "/real" : "") + (power ? `/power${powerRules()}` : "");
-  const my: Say = { v, id: me.id, to: null, role: me.role, name: me.name, bat: duelBat(me.bat), skin: duelSkin(me.skin ?? me.bat), g: 0, want: 0, log: [], thrown: null, go: -1, hold: false, cut: 0, next: 0 };
+  const my: Say = { v, id: me.id, to: null, role: me.role, name: me.name, bat: duelBat(me.bat), skin: woodSkin(me.skin ?? me.bat), g: 0, want: 0, log: [], thrown: null, go: -1, hold: false, cut: 0, next: 0 };
   let peer: { name: string; bat: BatKind; skin: BatId } | null = null;
   let trouble: Trouble = null;
   let asked = false;
@@ -76,7 +74,7 @@ export function createMatch(me: { id: string; role: Player; name: string; bat: B
   };
 
   /** 상대가 보낸 겉모습. 쥔 배트와 종류가 다르면 믿지 않는다 */
-  const skinOf = (m: Say): BatId => (BAT_IDS.includes(m.skin!) && duelBat(kindOf(m.skin!)) === duelBat(m.bat) ? duelSkin(m.skin!) : duelBat(m.bat));
+  const skinOf = (m: Say): BatId => (BAT_IDS.includes(m.skin!) && duelBat(kindOf(m.skin!)) === duelBat(m.bat) ? woodSkin(m.skin!) : duelBat(m.bat));
 
   /** 상대의 말을 듣는다. 규칙에 맞지 않는 말은 버린다 */
   function hear(raw: unknown): void {

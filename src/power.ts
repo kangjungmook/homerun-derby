@@ -1,4 +1,4 @@
-import type { BatId } from "./coins";
+import type { BatId } from "./bats";
 import type { Config } from "./config";
 import type { Outcome } from "./sim/contact";
 

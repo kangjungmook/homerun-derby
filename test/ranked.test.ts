@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { CONFIG as C } from "../src/config";
+import { CONFIG as C, swingWith } from "../src/config";
+import { boosted, boostFor } from "../src/power";
+import { resolveSwing } from "../src/sim/contact";
 import { playGame } from "../src/sim/game";
 import { makePitches, type Pitch } from "../src/sim/pitch";
 import { gains, goesOn, playRanked, points, RANKED } from "../src/sim/ranked";
@@ -42,4 +44,20 @@ test("끝난 판에 공을 더 보내거나 너무 많이 보내면 받지 않�
   expect(() => playRanked(74, [...i.slice(0, 9), null, i[10]], C)).toThrow();
   expect(() => playRanked(74, i.slice(0, 9), C)).toThrow();
   expect(() => playRanked(74, swings(74, 31), C)).toThrow();
+});
+
+test("능력 랭킹전은 앞의 결과로 정해지는 능력을 공마다 걸고, 그냥 랭킹전에는 걸지 않는다", () => {
+  const i = swings(74, 10);
+  const plain = playRanked(74, i, C, "standard");
+  const able = playRanked(74, i, C, "standard", "melon");
+  const changed = able.results.map((r, n) => r.distance !== plain.results[n].distance);
+  expect(changed).toEqual(changed.map((_, n) => n % 3 === 2)); // 수박은 세 번째 공마다
+  // 화면이 공마다 계산한 것과 같다
+  const swing = swingWith(C.swing, "standard");
+  const done: typeof able.results = [];
+  makePitches(74, C, 10).forEach((p, n) => {
+    const b = boostFor("melon", done.map((r) => r.outcome), p.plateX);
+    done.push(resolveSwing(p, i[n], { ...C, swing: b ? boosted(swing, b) : swing }));
+  });
+  expect(able.results).toEqual(done);
 });

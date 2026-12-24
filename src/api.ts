@@ -1,5 +1,7 @@
 import { CONFIG } from "./config";
+import type { BatId } from "./bats";
 import type { BatKind } from "./config";
+import { powerRules } from "./power";
 import type { SwingInput } from "./sim/contact";
 import { rulesOf } from "./sim/game";
 import { load, save } from "./store";
@@ -9,8 +11,10 @@ const ENDPOINT = `https://${PROJECT}.supabase.co/functions/v1/derby`;
 export const KEY = "sb_publishable_0e33I6iouoQRvWZ_07RKBw_0bAVhPvg"; // 공개용 키. 표에는 닿지 못한다
 
 /** 이번 주에 점수가 가장 높은 한 판. top은 이번 주 한 판에 가장 많이 친 홈런이고 단계를 정한다 */
-export interface Rank { rank: number; name: string; pts: number; hr: number; best: number; top: number }
-export interface Board { week: string; name: string | null; top: Rank[]; me: Rank | null; champion: Rank | null }
+export interface Rank { rank: number; name: string; pts: number; hr: number; best: number; top: number; skin?: BatId }
+export interface Board { week: string; name: string | null; top: Rank[]; me: Rank | null; champion: Rank | null; kings?: King[] }
+/** 능력 랭킹전에서 이 배트로 이번 주 가장 높은 점수를 낸 사람 */
+export interface King { skin: BatId; name: string; pts: number }
 
 async function call<T>(body: object): Promise<T> {
   const stop = new AbortController();
@@ -32,9 +36,12 @@ async function call<T>(body: object): Promise<T> {
   }
 }
 
-export const board = () => call<Board>({ do: "board" });
-export const start = () => call<{ run: string; seed: number }>({ do: "start" });
-export const finish = (run: string, inputs: (SwingInput | null)[], bat: BatKind) => call<Board>({ do: "finish", run, inputs, bat });
+/** 능력 랭킹전이면 능력의 규칙이 서버와 같은지도 견준다 */
+const able = (power: boolean) => (power ? { power: powerRules() } : {});
+export const board = (power: boolean) => call<Board>({ do: "board", ...able(power) });
+export const start = (power: boolean) => call<{ run: string; seed: number }>({ do: "start", ...able(power) });
+/** skin: 능력 랭킹전이면 쓴 배트 */
+export const finish = (run: string, inputs: (SwingInput | null)[], bat: BatKind, skin?: BatId) => call<Board>({ do: "finish", run, inputs, bat, ...able(!!skin), ...(skin && { skin }) });
 /** 구글 계정으로 로그인한다. 이 계정에 닉네임이 아직 없으면 null */
 export async function google(credential: string) {
   const r = await call<{ token: string; name: string; merged: boolean } | { name: null }>({ do: "google", credential });

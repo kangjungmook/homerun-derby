@@ -16,13 +16,13 @@ import { makePitches, type Pitch } from "./sim/pitch";
 import { duelBoost } from "./sim/duel";
 import { after, before, flying, type Scene as Situation } from "./cast";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
-import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record } from "./menu";
+import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record, batName } from "./menu";
 import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
 import { load, save, settings } from "./store";
 import { createTuner } from "./tune";
 import { gains, goesOn, playRanked, points } from "./sim/ranked";
 import { climb, gap, pt, standing, TIERS, tierOf, tierPay } from "./rank";
-import { type BatId, PAY, bat, earn, levelPay, skin } from "./coins";
+import { type BatId, PAY, bat, earn, levelPay, skin, woodSkin } from "./coins";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
 import { createScene } from "./view/scene";
@@ -115,6 +115,7 @@ let pace = 1;
 let loose = false; // 멈췄던 공이 튀어 나갔는가
 let told = false; // 얼마나 잘 맞았는지 알렸는가
 let run: string | null = null; // 랭킹전이면 서버가 준 판 번호
+let able = false; // 능력 랭킹전인가
 let game = 0; // 늦게 온 서버 응답이 다음 판의 화면을 바꾸지 않게 한다
 let turns: Turn[] = [];
 let duel: Duel | Real = playDuel([], cfg); // 혼자 하는 실전도 여기에 담는다
@@ -201,7 +202,7 @@ function showScore(n: number) {
   ui.score(results.map((r) => r.outcome), cfg.pitch.count, g.homeRuns, g.best);
   // 랭킹전이면 지금 기록이 몇 위인지, 누구를 쫓는지 알린다
   if (run) {
-    const b = menu.latest();
+    const b = menu.latest(able);
     const total = points(results);
     const { rank, up } = standing(total, b?.top ?? [], b?.me?.name ?? null);
     const more = n > cfg.pitch.count;
@@ -226,11 +227,11 @@ const menu = createMenu(root, {
   },
   boss: challengeBoss,
   save: startSave,
-  ranked(id, s) {
+  ranked(id, s, power) {
     real = false;
     setLevel("normal", duelBat(bat())); // 금속 배트는 랭킹전에서 못 쓴다. 고른 배트는 그대로 둔다
     wield();
-    newGame(id, s);
+    newGame(id, s, power);
   },
   host: (m, key, power) => void host(m, key, power),
   join: (r, key) => void join(r, key),
@@ -257,8 +258,8 @@ function charge(b: Boost | null) {
   Object.assign(cfg.swing, boosted(plain, b));
   base = JSON.stringify(cfg);
 }
-/** 능력은 혼자 하는 홈런 더비와 30초 더비에서만 걸린다 */
-const powered = () => !isDuel && !real && !run && !drill;
+/** 혼자 하는 판에서 능력이 걸리는 것은 홈런 더비, 30초 더비, 능력 랭킹전이다 */
+const powered = () => !isDuel && !real && (!run || able) && !drill;
 
 function setLevel(l: Level, b = held) {
   plain = boost = null;
@@ -323,17 +324,25 @@ function toMenu(screen: "home" | "rank" | "rooms" = match && !saving ? "rooms" :
 }
 
 /** 랭킹전 기록을 보내고 순위를 알린다 */
-async function report(id: string, sent: (SwingInput | null)[]) {
+async function report(id: string, sent: (SwingInput | null)[], used?: BatId) {
   const mine = game;
+  const kind = held;
   const board: Act = ["순위 보기", () => toMenu("rank")];
   const again: Act = ["다시 도전하기", () => void menu.challenge()];
   ui.after("기록을 보내는 중입니다", again, board, true);
   try {
-    const was = menu.latest()?.me ?? null;
-    const b = await api.finish(id, sent, held);
-    menu.take(b);
+    const was = menu.latest(!!used)?.me ?? null;
+    const b = await api.finish(id, sent, kind, used);
+    menu.take(b, !!used);
     const me = b.me;
     if (!me) return void (mine === game && ui.after("", again, board));
+    if (used) {
+      // 능력 랭킹전에는 단계가 없다. 대신 배트마다 1등이 있다
+      if (mine !== game) return;
+      const king = b.kings?.some((k) => k.skin === used && k.name === me.name);
+      if (king || (was && me.rank < was.rank)) audio.fanfare();
+      return ui.after(me.rank === 1 ? "이번 주 능력전 1등입니다" : `${king ? `이번 주 ${batName(used)} 1등입니다` : `이번 주 ${me.rank}위`}. ${gap(me, b.top)}`, again, board);
+    }
     // 등급 코인은 이번 주에 처음 오른 등급까지만 준다
     const { tier, k, left } = climb(me.top);
     const paid = load("tierPaid", { week: "", tier: 0 });
@@ -347,7 +356,7 @@ async function report(id: string, sent: (SwingInput | null)[]) {
     if (up || (was && me.rank < was.rank)) audio.fanfare();
     ui.after(`${gap(me, b.top)}. 이번 주 최고 ${pt(me.pts)}`, again, board);
   } catch (e) {
-    if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void report(id, sent)], board);
+    if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void report(id, sent, used)], board);
   }
 }
 
@@ -420,11 +429,12 @@ function endBoss() {
   );
 }
 
-function newGame(id: string | null = null, given?: number) {
+function newGame(id: string | null = null, given?: number, power = false) {
   game++;
   isDuel = false;
   watched = false;
   run = id;
+  able = power;
   playStart(id ? "ranked" : foe() ? "boss" : real ? "real" : rush ? "rush" : "derby", level);
   audio.unlock();
   const fixed = params.get("seed");
@@ -871,7 +881,7 @@ function windup(now: number) {
   ready();
   if (!isDuel && stepIn(now)) return;
   if (!isDuel) current = real ? comPitch(seed, inning(), cfg, foe()) : rush ? rushPitch(seed, results.length, cfg) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
-  charge(isDuel ? (match!.power ? duelBoost(duel as Duel, look, current!) : null) : powered() ? boostFor(skin(), results.map((r) => r.outcome), current!.plateX) : null);
+  charge(isDuel ? (match!.power ? duelBoost(duel as Duel, look, current!) : null) : powered() ? boostFor(run ? woodSkin(skin()) : skin(), results.map((r) => r.outcome), current!.plateX) : null);
   if (boost) {
     ui.charge(look, boost);
     audio.charge();
@@ -913,10 +923,10 @@ function next(now: number) {
   // 랭킹전은 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 혼자 하는 판은 공마다 배트의 능력이 달라 친 대로 센다
   showScore(results.length); // 마지막 공을 탭으로 넘겨도 점수판은 맞춘다
   const tuned = adjusted();
-  const g = tuned || !run ? tally(results) : playRanked(seed, inputs, { ...CONFIG, ...levelRules() }, held);
+  const g = tuned || !run ? tally(results) : playRanked(seed, inputs, { ...CONFIG, ...levelRules() }, held, able ? woodSkin(skin()) : undefined);
   ui.end(g, tuned, run ? gains(g.results) : null);
   if (!tuned) pay([["끝까지 치기", PAY.play], homerPay(g.homeRuns), ["랭킹전", run ? PAY.ranked : 0]]);
-  if (run) return void report(run, inputs);
+  if (run) return void report(run, inputs, able ? woodSkin(skin()) : undefined);
   const best = !tuned && keepBest(level, g.homeRuns, g.best);
   ui.after(best ? "이 난이도의 내 최고 기록입니다" : "", ["10구 다시 치기", () => newGame()], ["메뉴로", () => toMenu()], false, tuned ? null : suggest(g.homeRuns));
 }

@@ -1,6 +1,8 @@
 // 랭킹전 서버. 기록은 받지 않고, 준 시드와 받은 스윙 입력으로 처음부터 다시 계산한다.
 // 배포 파일 만들기: npm run server (dist-server/index.js)
 import { CONFIG, GOOGLE_CLIENT, isBat } from "../../../src/config";
+import { BAT_IDS, kindOf } from "../../../src/bats";
+import { powerRules } from "../../../src/power";
 import { nameKey, nameProblem } from "../../../src/name";
 import { rulesOf } from "../../../src/sim/game";
 import { playRanked } from "../../../src/sim/ranked";
@@ -30,7 +32,7 @@ async function db(path: string, method: string, body?: unknown) {
   if (!r.ok) throw Object.assign(new Error(data.message), { code: data.code });
   return data;
 }
-const board = (hash: string) => db("rpc/derby_board", "POST", { p_token: hash });
+const board = (hash: string, power: boolean) => db(power ? "rpc/derby_power_board" : "rpc/derby_board", "POST", { p_token: hash });
 
 async function sha(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -62,7 +64,8 @@ async function handle(q: Record<string, unknown>) {
     await db("rpc/derby_play", "POST", { p_token: hash, p_visitor: visitor, p_play: play });
     return { recorded: true };
   }
-  if (q.do === "board") return board(hash);
+  const power = q.power !== undefined; // 능력 랭킹전
+  if (q.do === "board") return board(hash, power);
 
   // ponytail: 닉네임을 대량으로 만드는 것은 막지 않는다. 악용이 보이면 로그인을 붙이거나 횟수를 제한한다
   if (q.do === "name") {
@@ -98,6 +101,7 @@ async function handle(q: Record<string, unknown>) {
   }
 
   if (q.rules !== rulesOf(CONFIG)) throw new Refuse("새 버전이 나왔습니다. 화면을 새로고침해 주세요");
+  if (power && q.power !== powerRules()) throw new Refuse("새 버전이 나왔습니다. 화면을 새로고침해 주세요");
   if (q.do === "start") {
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     const run = await db("rpc/derby_start", "POST", { p_token: hash, p_seed: seed });
@@ -113,13 +117,15 @@ async function handle(q: Record<string, unknown>) {
       if (took < 15_000 || took > 3_600_000) throw new Refuse("한 판에 걸린 시간이 맞지 않아 기록하지 않았습니다");
       const inputs = (q.inputs as (SwingInput | null)[]).map((i) => i && { t: i.t, x: i.x, y: i.y, a: i.a, s: i.s });
       if (!isBat(q.bat) || q.bat === "metal") throw new Refuse("랭킹전에서는 나무 배트만 쓸 수 있습니다");
+      const skin = power ? BAT_IDS.find((id) => id === q.skin && kindOf(id) === q.bat) : undefined;
+      if (power && !skin) throw new Refuse("잘못된 기록입니다");
       let g;
-      try { g = playRanked(run.seed, inputs, CONFIG, q.bat); } catch { throw new Refuse("잘못된 기록입니다"); }
+      try { g = playRanked(run.seed, inputs, CONFIG, q.bat, skin); } catch { throw new Refuse("잘못된 기록입니다"); }
       const now = new Date().toISOString();
       const week = await db("rpc/derby_week", "POST", { at: now });
-      await db(`runs?id=eq.${q.run}&finished_at=is.null`, "PATCH", { finished_at: now, week, inputs, bat: q.bat, home_runs: g.homeRuns, best: g.best, points: g.points });
+      await db(`runs?id=eq.${q.run}&finished_at=is.null`, "PATCH", { finished_at: now, week, inputs, bat: q.bat, home_runs: g.homeRuns, best: g.best, points: g.points, skin: skin ?? null });
     }
-    return board(hash);
+    return board(hash, power);
   }
   throw new Refuse("알 수 없는 요청입니다");
 }

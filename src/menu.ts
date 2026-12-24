@@ -18,7 +18,7 @@ import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { RANKED } from "./sim/ranked";
 import { climb, gap, pt, TIERS, tierOf, timeLeft } from "./rank";
-import { BAT_IDS, PAY, SHOP, bat, buy, coins, inShop, kindOf, owns, skin, type BatId } from "./coins";
+import { BAT_IDS, PAY, SHOP, bat, buy, coins, inShop, kindOf, owns, skin, woodSkin, type BatId } from "./coins";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
 
@@ -30,6 +30,7 @@ const BAT: Record<BatKind, [string, string]> = {
   torpedo: ["어뢰 배트", "몸쪽 공에 강하다. 배트 끝은 약하다"],
   metal: ["금속 배트", "나무보다 훨씬 멀리 간다. 랭킹전과 대결에서는 못 쓴다"],
 };
+export const batName = (id: BatId) => (inShop(id) ? SHOP[id].name : BAT[id][0]);
 export const record = (r: { pts: number; hr: number }) => `${pt(r.pts)}, 홈런 ${r.hr}개`;
 
 /** 난이도별 최고 기록: 홈런 수가 먼저, 같으면 비거리 */
@@ -104,7 +105,7 @@ interface Actions {
   boss(n: number): void;
   /** 컴퓨터 타자를 상대로 던진다 */
   save(level: Level): void;
-  ranked(run: string, seed: number): void;
+  ranked(run: string, seed: number, power: boolean): void;
   /** 대결 방을 만든다. key는 비밀번호이고, 없으면 누구나 들어온다 */
   host(mode: Mode, key: string, power: boolean): void;
   join(room: Listed, key: string): void;
@@ -118,7 +119,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key";
+type Screen = "login" | "home" | "bat" | "earn" | "rank" | "kings" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -200,13 +201,23 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button type="button" class="go" data-go="home">경기하러 가기</button>
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
-      ${`<header><h2>랭킹전 <small data-id="left"></small></h2><button type="button" class="link" data-go="tiers">점수 보는 법</button></header>`}
+      <header>
+        <h2 class="boards" role="group" aria-label="랭킹전 종류"><button type="button" data-board="">랭킹전</button><button type="button" data-board="1">능력전</button></h2>
+        <small data-id="left"></small>
+        <button type="button" class="link" data-id="rule" data-go="tiers">점수 보는 법</button>
+        <button type="button" class="link" data-id="toKings" data-go="kings">배트별 1등</button>
+      </header>
       <ol class="podium" data-id="podium" aria-label="이번 주 1위부터 3위"></ol>
       <ol class="ranks" data-id="ranks" tabindex="0" aria-label="이번 주 4위부터"></ol>
       <button type="button" class="card" data-id="me" data-go="tiers"></button>
       <p class="note" data-id="msg" role="status"></p>
       <button class="go" data-id="try">10구 도전하기</button>
       <div class="google" hidden></div>
+    </div></section>
+    <section data-s="kings" hidden><div class="sheet">
+      ${head("배트별 1등", `data-go="rank"`)}
+      <p class="note">배트의 능력까지 써서 겨루고, 배트마다 점수가 가장 높은 사람이 이번 주 1등입니다</p>
+      <ol class="kings" data-id="kings" tabindex="0"></ol>
     </div></section>
     <section data-s="tiers" hidden><div class="sheet">
       ${head("점수와 단계", `data-go="rank"`)}
@@ -329,6 +340,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
   const nick = box.querySelector<HTMLInputElement>("#nick")!;
   let latest: api.Board | null = null;
+  let abled: api.Board | null = null; // 능력 랭킹전의 순위표
+  let power = load<string>("board", "") === "1"; // 보고 있는 순위표
+  const shown = () => (power ? abled : latest);
   const saved = load<Pick>("mode", "derby");
   let mode: Pick = saved && Object.hasOwn(MODE, saved) ? saved : "derby";
   let foe = 0; // 고른 투수
@@ -480,7 +494,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
     if (s === "way") for (const b of box.querySelectorAll<HTMLElement>("[data-way]")) b.ariaCurrent = String(b.dataset.way === settings.way);
     if (s === "rank" || s === "bat") on.look(s, -1);
-    else if (s === "tiers") on.look("rank", -1);
+    else if (s === "tiers" || s === "kings") on.look("rank", -1);
     else look();
     purse();
     if (s === "bat") {
@@ -503,7 +517,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (s === "rank") {
       $("msg").textContent = "";
       draw();
-      void refresh();
+      void refresh(power);
     }
     if (s === "leave") {
       $("leaver").textContent = load("name", "");
@@ -549,7 +563,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("gauges").innerHTML = bar("타구 힘", "exit", `${s.exit.toFixed(0)}km/h`) + bar("스윙 속도", "speed", `${s.speed.toFixed(0)}km/h`)
       + bar("맞히기", "ease", s.ease > 80 ? "쉬움" : s.ease < 70 ? "어려움" : "보통");
   }
-  const batName = (id: BatId) => (inShop(id) ? SHOP[id].name : BAT[id][0]);
   for (const k of BAT_IDS) {
     const label = document.createElement("label");
     const i = Object.assign(document.createElement("input"), { type: "radio", name: "bat", value: k, checked: k === skin() });
@@ -688,15 +701,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const art = (html: string, cls = "") => Object.assign(document.createElement("i"), { innerHTML: html, className: cls });
   const row = (r: api.Rank) => {
     const li = cells(document.createElement("li"), [String(r.rank), r.name, `홈런 ${r.hr}`, pt(r.pts)]);
-    li.insertBefore(art(badge(tierOf(r.top), true)), li.children[1]);
-    li.classList.toggle("me", r.name === latest?.me?.name);
+    li.insertBefore(art(r.skin ? emblem(r.skin) : badge(tierOf(r.top), true)), li.children[1]);
+    li.classList.toggle("me", r.name === shown()?.me?.name);
     return li;
   };
   /** 시상대의 한 자리. 아직 없으면 빈 단만 선다 */
   const step = (rank: number, r?: api.Rank) => {
     const li = document.createElement("li");
-    li.className = `p${rank} ${r && r.name === latest?.me?.name ? "me" : ""}`;
-    if (r) li.append(...(rank === 1 ? [art(CROWN)] : []), art(badge(tierOf(r.top))));
+    li.className = `p${rank} ${r && r.name === shown()?.me?.name ? "me" : ""}`;
+    if (r) li.append(...(rank === 1 ? [art(CROWN)] : []), art(r.skin ? emblem(r.skin) : badge(tierOf(r.top))));
     li.append(...cells(document.createElement("p"), r ? [r.name, pt(r.pts), `홈런 ${r.hr}개`] : ["비어 있음"]).children);
     li.append(Object.assign(document.createElement("strong"), { textContent: String(rank), ariaLabel: `${rank}위` }));
     return li;
@@ -706,18 +719,42 @@ export function createMenu(root: HTMLElement, on: Actions) {
   function draw() {
     const on = load("google", false);
     $("try").hidden = !on;
-    $("try").textContent = bat() === "metal" ? "나무 배트로 10구 도전" : "10구 도전하기";
-    if (!latest) return $("ranks").replaceChildren(none("순위를 불러오는 중입니다"));
-    const { top, me } = latest;
-    $("left").textContent = timeLeft(latest.week, Date.now());
+    $("try").textContent = power ? `${batName(woodSkin(skin()))}${woodSkin(skin()) === "standard" ? "으로" : "로"} 도전` : bat() === "metal" ? "나무 배트로 10구 도전" : "10구 도전하기";
+    for (const b of box.querySelectorAll<HTMLElement>("[data-board]")) b.setAttribute("aria-pressed", String(!!b.dataset.board === power));
+    $("rule").hidden = power;
+    $("toKings").hidden = !power;
+    const now = shown();
+    $("me").hidden = !now;
+    if (!now) $("podium").replaceChildren();
+    if (!now) return $("ranks").replaceChildren(none("순위를 불러오는 중입니다"));
+    const { top, me } = now;
+    $("left").textContent = timeLeft(now.week, Date.now());
     $("podium").replaceChildren(...[2, 1, 3].map((n) => step(n, top[n - 1])));
     const rest = top.slice(3);
     $("ranks").replaceChildren(...(rest.length ? rest.map(row) : [none(top.length ? "4위 자리가 비어 있습니다" : "아직 기록이 없습니다. 첫 기록을 남겨 보세요")]));
     const mine = $("ranks").querySelector<HTMLElement>(".me");
     if (mine) $("ranks").scrollTop = (($("ranks").clientHeight > 90 ? (mine.previousElementSibling as HTMLElement | null) : null) ?? mine).offsetTop - $("ranks").offsetTop; // 바로 위 사람부터 보인다
-    const { tier, k, left } = climb(me?.top ?? 0);
     const card = $("me");
     const line = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+    if (power) {
+      const used = me?.skin ?? woodSkin(skin());
+      card.className = "card able";
+      card.dataset.go = "kings";
+      card.replaceChildren(art(emblem(used)), ...(me
+        ? [line("who", batName(used)), line("big", `${me.rank}위`), line("sub", `이번 주 최고 ${pt(me.pts)}`), line("sub", gap(me, top))]
+        : [line("who", on ? "아직 내 기록이 없습니다" : "로그인하면 도전할 수 있습니다"), line("sub", "배트의 능력까지 써서 겨룹니다")]));
+      $("kings").replaceChildren(...BAT_IDS.filter((id) => woodSkin(id) === id).map((id) => {
+        const k = now.kings?.find((k) => k.skin === id);
+        const li = cells(document.createElement("li"), [batName(id), k ? k.name : "아직 비어 있습니다", k ? pt(k.pts) : ""]);
+        li.prepend(art(emblem(id)));
+        li.classList.toggle("me", !!k && k.name === me?.name);
+        li.classList.toggle("open", !k);
+        return li;
+      }));
+      return;
+    }
+    card.dataset.go = "tiers";
+    const { tier, k, left } = climb(me?.top ?? 0);
     const meter = art("", "meter");
     meter.style.setProperty("--v", String(k));
     card.replaceChildren(art(badge(tier)), ...(me
@@ -732,7 +769,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
   }
 
-  function take(b: api.Board) {
+  function take(b: api.Board, able = false) {
+    if (able) {
+      abled = b;
+      return draw();
+    }
     latest = b;
     if (b.name) save("name", b.name);
     draw();
@@ -740,18 +781,19 @@ export function createMenu(root: HTMLElement, on: Actions) {
     on.board(b);
   }
 
-  async function refresh() {
+  async function refresh(able = false) {
     const token = load("token", "");
     try {
-      take(await api.board());
+      const b = await api.board(able);
+      take(b, able);
       // 서버에 없는 계정이면 이 폰의 로그인도 푼다. 그사이 로그인했다면 그대로 둔다
-      if (latest && !latest.name && token && token === load("token", "")) {
+      if (!b.name && token && token === load("token", "")) {
         api.logout();
         if (!box.hidden && !box.querySelector<HTMLElement>('[data-s="rank"]')!.hidden) show("rank");
       }
     } catch (e) {
       $("msg").textContent = (e as Error).message;
-      if (latest) return;
+      if (able ? abled : latest) return;
       const retry = Object.assign(document.createElement("button"), { className: "link", textContent: "다시 불러오기" });
       retry.addEventListener("click", () => show("rank"));
       const li = none("순위를 불러오지 못했습니다 ");
@@ -767,9 +809,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     b.disabled = true;
     $("msg").textContent = "";
     try {
-      const { run, seed } = await api.start();
+      const able = power;
+      const { run, seed } = await api.start(able);
       box.hidden = true;
-      on.ranked(run, seed);
+      on.ranked(run, seed, able);
     } catch (e) {
       if (box.hidden) show("rank");
       $("msg").textContent = (e as Error).message;
@@ -778,6 +821,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
   }
 
+  for (const b of box.querySelectorAll<HTMLElement>("[data-board]"))
+    b.addEventListener("click", () => {
+      power = !!b.dataset.board;
+      save("board", power ? "1" : "");
+      $("msg").textContent = "";
+      draw();
+      void refresh(power);
+    });
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]"))
     b.addEventListener("click", () => {
       if (b.dataset.go === "install") $("installBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
@@ -901,7 +952,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
   }
 
-  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, latest: () => latest, pick: (l: Level) => {
+  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, latest: (able = false) => (able ? abled : latest), pick: (l: Level) => {
     level = l;
     save("level", l);
     home();
