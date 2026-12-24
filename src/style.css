@@ -358,6 +358,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .cover.rush img { object-position: 50% 12%; }
 .cover.icon { background: linear-gradient(100deg, oklch(0.24 0.03 262) 35%, oklch(0.75 0.15 85)); }
 .cover.icon img { right: 18px; top: 8px; width: 88px; height: 88px; border-radius: 20px; mask-image: none; }
+.cover.load img { right: -4%; top: auto; bottom: -14%; width: 56%; height: auto; aspect-ratio: 1; object-fit: contain; mask-image: none; }
 .cover.icon time { display: none; }
 .notes ul { display: grid; gap: 10px; margin: 0; padding: 14px 16px 16px; list-style: none; }
 .notes ul li { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 10px; font-size: 0.9375rem; line-height: 1.45; text-wrap: pretty; }

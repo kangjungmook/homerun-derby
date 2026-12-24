@@ -19,56 +19,89 @@
     <link rel="preload" href="/src/assets/body.bin" as="fetch" type="application/octet-stream" crossorigin />
     <link rel="preload" href="/src/assets/glove.bin" as="fetch" type="application/octet-stream" crossorigin />
     <style>
-      #boot { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; word-break: keep-all;
-        background: oklch(0.18 0.022 262); color: oklch(0.97 0.006 90); font: 600 15px/1.4 system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; transition: opacity 0.35s; }
+      #boot { position: fixed; inset: 0; z-index: 9; overflow: hidden; word-break: keep-all; background: linear-gradient(#0a1024, #16264a 45%, #0d1a16);
+        color: #fff; font: 600 15px/1.4 system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; transition: opacity 0.35s; }
       #boot.done { opacity: 0; pointer-events: none; }
-      /* 앱 아이콘과 같은 노란 바탕 위의 캐릭터. 24칸 그림을 한 칸씩 넘긴다. 시각은 scripts/icon.html의 cuts */
-      #boot figure { position: relative; display: grid; place-items: center; --w: min(58vw, 224px, 44vh); width: var(--w); height: var(--w); margin: 0 0 20px; border-radius: 50%; background: radial-gradient(closest-side, rgb(120 56 0 / 0.4), transparent) 46% 88% / 62% 12% no-repeat, linear-gradient(#ffd257, #f7a21b); }
-      /* 사파리는 aspect-ratio로 정한 높이 안의 %를 못 풀어 24칸이 다 보인다. 한 칸(520x269)의 높이를 직접 적는다 */
-      #boot figure div { position: absolute; width: calc(var(--w) * 1.76); height: calc(var(--w) * 0.91046); overflow: hidden; }
-      #boot img { position: absolute; top: 0; left: 0; display: block; max-width: none; width: calc(var(--w) * 10.56); height: calc(var(--w) * 3.64184); animation: boot 2.2s step-end infinite; }
-      #boot b { font: 900 38px/1 "Call", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: -0.045em; font-synthesis: none; }
-      #boot i { width: 168px; height: 6px; margin-top: 12px; border-radius: 3px; overflow: hidden; background: oklch(0.32 0.024 262); }
-      #boot i::before { content: ""; display: block; height: 100%; border-radius: 3px; background: oklch(0.7 0.19 42); transform: translateX(calc(var(--p, 0) * 100% - 100%)); }
-      #boot button { min-height: 52px; margin-top: 8px; padding: 0 28px; border: 0; border-radius: 16px; background: oklch(0.7 0.19 42); color: oklch(0.18 0.022 262); font: inherit; font-weight: 800; }
+      #boot.done .art { transform: scale(1.12); transition: transform 0.35s ease-in; }
+      #boot .art { position: absolute; inset: 0; }
+      /* 경기장은 아주 천천히 다가오고, 캐릭터는 튀어나와 살짝 떠 있다 */
+      #boot .field { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; animation: near 12s ease-out both; }
+      #boot .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(6 10 24 / 0.55), transparent 32%, transparent 62%, rgb(6 10 20 / 0.94) 88%); }
+      #boot .hero { position: absolute; z-index: 1; left: 50%; top: 56%; width: min(112vw, 66vh); height: auto; translate: -50% -50%; animation: pop 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both, float 2.4s 0.55s ease-in-out infinite alternate; }
+      #boot .logo { position: absolute; z-index: 2; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 5.5vh); width: min(70vw, 36vh); translate: -50% 0; }
+      #boot .foot { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px); display: grid; justify-items: center; gap: 12px; padding: 0 28px; text-align: center; text-shadow: 0 1px 4px #000; }
+      #boot .foot p { margin: 0; }
+      #boot .foot em { margin-right: 8px; padding: 2px 7px; border-radius: 5px; background: #ff6a2a; color: #14100c; font-style: normal; font-size: 12px; font-weight: 800; text-shadow: none; }
+      #boot .bar { display: grid; grid-template-columns: 1fr 3em; align-items: center; gap: 8px; width: min(100%, 420px); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+      #boot .bar b { text-align: right; }
+      #boot i { height: 8px; border-radius: 4px; overflow: hidden; background: rgb(255 255 255 / 0.2); }
+      #boot i::before { content: ""; display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #ff5a1f, #ffc53d); transform: translateX(calc(var(--p, 0) * 100% - 100%)); }
+      #boot button { min-height: 52px; padding: 0 28px; border: 0; border-radius: 14px; background: #ff6a2a; color: #14100c; font: inherit; font-weight: 800; }
       #boot [hidden] { display: none; }
-      @media (prefers-reduced-motion: reduce) { #boot img { animation: none; } }
-      @keyframes boot { 0%, 100% { transform: translate(-0%, 0%); } 8.18% { transform: translate(-16.667%, 0%); } 15.45% { transform: translate(-33.333%, 0%); } 22.73% { transform: translate(-50%, 0%); } 28.18% { transform: translate(-66.667%, 0%); } 36.82% { transform: translate(-83.333%, 0%); } 45.45% { transform: translate(-0%, -25%); } 48.3% { transform: translate(-16.667%, -25%); } 51.14% { transform: translate(-33.333%, -25%); } 53.98% { transform: translate(-50%, -25%); } 56.82% { transform: translate(-66.667%, -25%); } 59.09% { transform: translate(-83.333%, -25%); } 61.36% { transform: translate(-0%, -50%); } 63.64% { transform: translate(-16.667%, -50%); } 65.91% { transform: translate(-33.333%, -50%); } 68.18% { transform: translate(-50%, -50%); } 70.45% { transform: translate(-66.667%, -50%); } 72.73% { transform: translate(-83.333%, -50%); } 75% { transform: translate(-0%, -75%); } 77.27% { transform: translate(-16.667%, -75%); } 81.82% { transform: translate(-33.333%, -75%); } 86.36% { transform: translate(-50%, -75%); } 90.91% { transform: translate(-66.667%, -75%); } 95.45% { transform: translate(-83.333%, -75%); } }
+      @media (orientation: landscape) and (max-height: 600px) {
+        #boot .hero { left: 69%; top: 47%; width: min(58vw, 112vh); }
+        #boot .logo { left: 25%; top: 8vh; width: min(40vw, 62vh); }
+        #boot .foot { bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); gap: 6px; }
+      }
+      @media (prefers-reduced-motion: reduce) { #boot .field, #boot .hero { animation: none; } }
+      @keyframes near { from { transform: scale(1.02); } to { transform: scale(1.14); } }
+      @keyframes pop { from { opacity: 0; transform: scale(0.7) rotate(-8deg); } }
+      @keyframes float { to { transform: translateY(-10px) rotate(1.2deg); } }
     </style>
   </head>
   <body>
-    <!-- 불러오는 동안 앱 아이콘의 캐릭터가 스윙한다 -->
+    <!-- 불러오는 동안 보이는 대표 그림. scripts/icon.html?load 와 scripts/boot.py로 만든다 -->
     <div id="boot" role="progressbar" aria-label="경기장을 준비하는 중">
-      <figure><div><img src="/src/assets/boot.webp" alt="" fetchpriority="high" /></div></figure>
-      <b>홈런 더비</b>
-      <span hidden>불러오지 못했습니다. 다시 불러와 주세요</span>
-      <i></i>
-      <button hidden onclick="location.reload()">다시 불러오기</button>
+      <div class="art">
+        <img class="field" src="/src/assets/boot-field.webp" alt="" fetchpriority="high" />
+        <img class="hero" src="/src/assets/boot-hero.webp" alt="" width="1000" height="1000" fetchpriority="high" />
+      </div>
+      <svg class="logo" viewBox="0 0 460 420" role="img" aria-label="홈런 더비">
+        <defs><linearGradient id="g1" x2="0" y2="1"><stop offset=".3" stop-color="#fff" /><stop offset="1" stop-color="#ffe3a8" /></linearGradient><linearGradient id="g2" x2="0" y2="1"><stop offset=".15" stop-color="#ffd04a" /><stop offset="1" stop-color="#ff5a1f" /></linearGradient>
+          <g id="lw" transform="rotate(-5 230 210) skewX(-6) translate(22 0)"><path d="M46 147H177V202H46ZM145 170H78V179H145ZM35 28H189V52H35ZM112 55Q143 55 160 62Q176 69 176 82Q176 95 160 102Q143 109 112 109Q81 109 65 102Q48 95 48 82Q48 69 65 62Q81 55 112 55ZM112 77Q96 77 89 78Q83 79 83 82Q83 85 89 86Q96 88 112 88Q128 88 135 86Q141 85 141 82Q141 79 135 78Q128 77 112 77ZM96 16H128V46H96ZM27 115H197V140H27ZM96 101H128V128H96ZM205 106H221Q238 106 252 106Q265 105 277 104Q290 103 302 102L304 127Q292 129 279 130Q267 131 253 131Q239 131 221 131H205ZM205 28H290V91H237V123H205V67H259V54H205ZM324 16H357V155H324ZM230 176H361V201H230ZM230 143H262V184H230ZM298 59H330V86H298Z" /><path d="M78 321H93Q110 321 123 320Q136 320 147 319Q159 318 170 316L173 342Q161 344 149 345Q137 346 124 346Q110 347 93 347H78ZM78 219H162V245H110V331H78ZM196 203H228V392H196ZM154 266H210V292H154ZM365 203H397V391H365ZM249 217H281V261H311V217H343V348H249ZM281 286V323H311V286Z" /></g></defs>
+        <use href="#lw" y="12" fill="#070a14" stroke="#070a14" stroke-width="30" stroke-linejoin="round" /><use href="#lw" fill="#14213f" stroke="#14213f" stroke-width="22" stroke-linejoin="round" />
+        <g transform="rotate(-5 230 210) skewX(-6) translate(22 0)"><path fill="url(#g1)" d="M46 147H177V202H46ZM145 170H78V179H145ZM35 28H189V52H35ZM112 55Q143 55 160 62Q176 69 176 82Q176 95 160 102Q143 109 112 109Q81 109 65 102Q48 95 48 82Q48 69 65 62Q81 55 112 55ZM112 77Q96 77 89 78Q83 79 83 82Q83 85 89 86Q96 88 112 88Q128 88 135 86Q141 85 141 82Q141 79 135 78Q128 77 112 77ZM96 16H128V46H96ZM27 115H197V140H27ZM96 101H128V128H96ZM205 106H221Q238 106 252 106Q265 105 277 104Q290 103 302 102L304 127Q292 129 279 130Q267 131 253 131Q239 131 221 131H205ZM205 28H290V91H237V123H205V67H259V54H205ZM324 16H357V155H324ZM230 176H361V201H230ZM230 143H262V184H230ZM298 59H330V86H298Z" /><path fill="url(#g2)" d="M78 321H93Q110 321 123 320Q136 320 147 319Q159 318 170 316L173 342Q161 344 149 345Q137 346 124 346Q110 347 93 347H78ZM78 219H162V245H110V331H78ZM196 203H228V392H196ZM154 266H210V292H154ZM365 203H397V391H365ZM249 217H281V261H311V217H343V348H249ZM281 286V323H311V286Z" /></g>
+      </svg>
+      <div class="foot">
+        <p class="tip"><em>TIP</em><span></span></p>
+        <div class="bar"><i></i><b>0%</b></div>
+        <p class="bad" hidden>불러오지 못했습니다. 다시 불러와 주세요</p>
+        <button hidden onclick="location.reload()">다시 불러오기</button>
+      </div>
     </div>
     <script>
       // 게임 코드가 도중에 멈추면 로딩 막대만 남지 않게 다시 불러오는 버튼을 보인다
       addEventListener("error", (e) => /\/assets\//.test(e.filename) && document.querySelector("#boot:not(.done)") && boot(-1));
       // boot(0~1): 불러온 정도, boot(-1): 실패
       window.boot = (() => {
-        const box = document.querySelector("#boot"), bar = box.querySelector("i");
+        const box = document.querySelector("#boot"), bar = box.querySelector(".bar"), rate = bar.querySelector("b");
+        const tips = ["마지막 공을 넘기면 계속 칠 수 있습니다", "연속 홈런은 점수를 더 받습니다", "공 아래쪽을 맞히면 더 높이 뜹니다", "무거운 배트는 가장 멀리 날립니다", "친구에게 링크를 보내 1대1로 겨뤄 보세요", "하루 첫 경기에는 코인을 더 받습니다"];
+        box.querySelector(".tip span").textContent = tips[Math.floor(Math.random() * tips.length)];
+        const gaps = []; // 화면이 바뀌는 간격. 저전력 모드인 아이폰은 33ms보다 빨라지지 않는다
         let goal = 0.35, now = 0, last = performance.now(), dead = false;
         requestAnimationFrame(function step(t) {
           if (dead) return;
-          const dt = Math.min(50, t - last);
+          if (gaps.length < 90) gaps.push(t - last);
+          const dt = Math.max(0, Math.min(50, t - last));
           last = t;
           if (goal < 0.9) goal += dt * 0.00002; // 느린 인터넷에서도 멈춘 것처럼 보이지 않게
           now = Math.min(goal, now + (goal - now) * dt * 0.006 + dt * 0.0003);
           bar.style.setProperty("--p", now);
+          rate.textContent = `${Math.round(now * 100)}%`;
           if (now < 1) return requestAnimationFrame(step);
           box.classList.add("done");
           setTimeout(() => box.remove(), 400);
         });
-        return (v) => {
+        const boot = (v) => {
           if (v >= 0) return void (goal = Math.max(goal, v));
           dead = true;
           bar.hidden = true;
-          for (const el of box.querySelectorAll("span, button")) el.hidden = false;
+          box.querySelector(".tip").hidden = true;
+          for (const el of box.querySelectorAll(".bad, button")) el.hidden = false;
         };
+        /** 이 화면이 가장 빨리 바뀔 때의 간격 (ms) */
+        boot.tick = () => gaps.filter((g) => g > 5).sort((a, b) => a - b)[Math.floor(gaps.length / 5)] ?? 16.7;
+        return boot;
       })();
     </script>
     <canvas id="stage" aria-label="야간 야구장 타석. 첫 화면에서 고른 대로, 위로 휘두르거나 배트를 공에 맞추고 손을 떼면 칩니다. 스페이스바로도 칩니다."></canvas>

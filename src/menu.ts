@@ -8,6 +8,7 @@ import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
 import rushArt from "./assets/mode-rush.webp";
+import loadArt from "./assets/boot-hero.webp";
 import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
 import { BOSSES } from "./sim/boss";
@@ -89,7 +90,7 @@ const WAY: Record<Exclude<Way, "">, { name: string; note: string; steps: [string
 };
 
 /** 업데이트 내용의 버전마다 붙는 그림 */
-const COVER: Record<Exclude<Art, "rank">, string> = { derby: derbyArt, rush: rushArt, bat: derbyArt, boss: bossArt, real: realArt, icon: "/icon-192.png" };
+const COVER: Record<Exclude<Art, "rank">, string> = { load: loadArt, derby: derbyArt, rush: rushArt, bat: derbyArt, boss: bossArt, real: realArt, icon: "/icon-192.png" };
 const KIND: Record<Kind, string> = { 추가: "new", 개선: "up", 수정: "fix" };
 
 interface Actions {

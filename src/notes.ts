@@ -1,5 +1,5 @@
 export type Kind = "추가" | "개선" | "수정";
-export type Art = "derby" | "rank" | "rush" | "bat" | "boss" | "real" | "icon";
+export type Art = "load" | "derby" | "rank" | "rush" | "bat" | "boss" | "real" | "icon";
 interface Note { v: string; art: Art; date: string; title: string; items: [Kind, string][] }
 
 /**
@@ -7,6 +7,11 @@ interface Note { v: string; art: Art; date: string; title: string; items: [Kind,
  * 가운데 숫자는 새로 할 것이 생겼을 때, 끝 숫자는 고치기만 했을 때 올린다. 게임하는 사람이 알아들을 말로 적는다
  */
 export const NOTES: Note[] = [
+  { v: "1.6.1", art: "load", date: "2026.12.24", title: "새로운 시작 화면", items: [
+    ["개선", "로딩 화면을 새로 그렸습니다"],
+    ["개선", "촘촘한 폰 화면에서 경기장과 선수가 더 선명합니다"],
+    ["수정", "아이폰 저전력 모드에서 화질이 낮아지던 문제"],
+  ] },
   { v: "1.6.0", art: "derby", date: "2026.12.24", title: "끊김 없는 화면", items: [
     ["추가", "첫 화면과 설정에서 보는 업데이트 내용"],
     ["개선", "느린 폰에서는 화질을 알아서 맞춰 덜 끊깁니다"],

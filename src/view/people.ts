@@ -267,7 +267,7 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
     }
   }
 
-  meshes ??= Promise.all([load(bodyUrl), load(gloveUrl)]).then(([body, glove]) => ({ body, glove, mid: { body: coarse(body, 0.018), glove: coarse(glove, 0.018) }, far: { body: coarse(body, 0.03), glove: coarse(glove, 0.03) }, blob: coarse(body, 0.06) }));
+  meshes ??= Promise.all([load(bodyUrl), load(gloveUrl)]).then(([body, glove]) => ({ body, glove, mid: { body: coarse(body, 0.012), glove: coarse(glove, 0.012) }, far: { body: coarse(body, 0.03), glove: coarse(glove, 0.03) }, blob: coarse(body, 0.06) }));
   void meshes.then((all) => {
     const g = opt.far ? all.far : all;
     const add = (m: THREE.Material, body = opt.far ? all.blob : all.far.body) => { // 땅에 눕는 그림자는 윤곽만 맞으면 된다

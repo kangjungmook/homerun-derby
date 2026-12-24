@@ -209,9 +209,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   let shake = 0;
   let punch = 0;
   let lift = 0; // 홈런 뒤 불꽃이 보이게 시선을 올리는 높이 (m)
-  // 화면이 큰 태블릿은 폰의 몇 배를 그려야 하므로, 터치 기기에서는 그리는 점의 수에 한도를 둔다
-  const most = matchMedia("(pointer: coarse)").matches ? Math.max(1, Math.sqrt(1.7e6 / (innerWidth * innerHeight))) : 2;
-  let pixelRatio = Math.min(devicePixelRatio, 2, most);
+  // 3배로 촘촘한 폰은 2배로 그리면 살짝 흐리다. 화면이 큰 태블릿과 컴퓨터는 2배면 충분하다
+  let pixelRatio = Math.min(devicePixelRatio, Math.min(innerWidth, innerHeight) < 500 ? 2.5 : 2);
   let time = 0;
   let drift = 0; // 메인 화면 카메라가 천천히 도는 시간 (s)
   let drifting = true;

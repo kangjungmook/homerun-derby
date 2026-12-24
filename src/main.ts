@@ -1399,10 +1399,8 @@ function landing(r: SwingResult): number {
 let last = performance.now();
 let frames = 0;
 let frameSum = 0;
-const RATIO_MS = 864e5; // 낮춘 해상도를 기억하는 시간. 폰이 잠깐 뜨거웠을 수도 있으니 하루 뒤에는 처음부터 다시 잰다
-const lowered = load<{ v: number; at: number } | null>("ratio", null);
-if (lowered && Date.now() - lowered.at < RATIO_MS && lowered.v < scene.pixelRatio()) scene.setPixelRatio(lowered.v);
-let tuner = createTuner(scene.pixelRatio());
+// 촘촘한 화면을 1배까지 낮추면 눈에 띄게 흐려진다. 1.5배 밑으로는 내리지 않는다
+let tuner = createTuner(scene.pixelRatio(), Math.min(1.5, scene.pixelRatio()), window.boot?.tick());
 
 requestAnimationFrame(function frame(now) {
   requestAnimationFrame(frame); // 한 번 오류가 나도 화면이 멈추지 않게 먼저 부른다
@@ -1417,10 +1415,7 @@ requestAnimationFrame(function frame(now) {
     if (++frames === 30) {
       debug?.fps((1000 * frames) / frameSum);
       const ratio = last < 3000 ? null : tuner(frameSum / frames); // 로딩 직후의 끊김은 세지 않는다
-      if (ratio) {
-        scene.setPixelRatio(ratio);
-        save("ratio", { v: ratio, at: Date.now() });
-      }
+      if (ratio) scene.setPixelRatio(ratio);
       frames = frameSum = 0;
     }
   }
