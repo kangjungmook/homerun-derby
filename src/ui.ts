@@ -415,7 +415,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       put("strong", `${c.rank}위`);
       put("em", c.was === null ? "첫 순위" : rise > 0 ? `▲ ${rise}계단` : "");
       put(".t b", TIERS[c.tier].name);
-      put(".t span", [c.up ? "새 단계" : "", c.pay ? `+${c.pay}코인` : ""].filter(Boolean).join(" "));
+      put(".t span", [c.up ? "새 단계" : "", c.pay ? `+${c.pay.toLocaleString("ko")}코인` : ""].filter(Boolean).join(" "));
       put("small", c.note);
     },
     /** 타석에 들어서는 타자의 자막. 이름이 없으면 치운다 */

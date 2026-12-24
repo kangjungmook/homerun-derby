@@ -25,6 +25,8 @@ export const TIERS = [
   { name: "4번 타자", hr: 6, pay: 80 },
   { name: "올스타", hr: 8, pay: 150 },
   { name: "전설", hr: 10, pay: 300 },
+  { name: "명예의 전당", hr: 13, pay: 500 },
+  { name: "영구결번", hr: 20, pay: 1000 },
 ] as const;
 export const tierOf = (hr: number) => TIERS.filter((t) => hr >= t.hr).length - 1;
 

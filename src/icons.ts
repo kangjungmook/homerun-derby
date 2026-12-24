@@ -56,7 +56,7 @@ const star = (x: number, y: number, r: number) =>
   }).join("L")}z`;
 const both = (inner: string) => `<g>${inner}</g><g transform="matrix(-1 0 0 1 96 0)">${inner}</g>`;
 const bat = (deg: number) => `<path class="bat" transform="rotate(${deg} 48 46)" d="M46.4 63h3.2l-.3-10 2.7-17c.5-5.5-1.5-8-4-8s-4.5 2.5-4 8l2.7 17z" />`;
-/** 단계 배지. 깎은 금속 홈플레이트에 단계가 오를수록 방망이, 월계수, 날개, 왕관이 붙는다. small은 목록에 쓰는 판만 있는 배지. 색은 style.css의 .t0~.t5 */
+/** 단계 배지. 깎은 금속 홈플레이트에 단계가 오를수록 방망이, 월계수, 날개, 왕관이 붙는다. small은 목록에 쓰는 판만 있는 배지. 색은 style.css의 .t0~.t7 */
 export function badge(tier: number, small = false): string {
   const id = `bdg${badges++}`;
   const wing = both(`<path class="wing" d="M72 24L95 10L91 26L72 37z" /><path class="wing w2" d="M72 36L91 29L86 42L72 48z" /><path class="wing w3" d="M71 48L85 45L78 56L64 60z" />`);
@@ -64,6 +64,7 @@ export function badge(tier: number, small = false): string {
     const a = ((100 + i * 17) * Math.PI) / 180;
     return `<ellipse class="leaf" rx="7" ry="3.3" transform="translate(${(48 + Math.sin(a) * 34).toFixed(1)} ${(47 - Math.cos(a) * 36).toFixed(1)}) rotate(${100 + i * 17 - 35})" />`;
   }).join(""));
+  const gilt = laurel.replaceAll("leaf", "leaf gold");
   const crown = `<path class="gold" d="M33 19L29 4L40 11L48 0L56 11L67 4L63 19z" /><circle class="gem" cx="48" cy="13" r="2.6" /><circle class="gem" cx="39" cy="14.5" r="1.8" /><circle class="gem" cx="57" cy="14.5" r="1.8" />`;
   const mark = [
     `<circle class="mark" cx="48" cy="44" r="11" /><path class="cutout" d="M41 36q6 8 0 16M55 36q-6 8 0 16" />`,
@@ -72,18 +73,23 @@ export function badge(tier: number, small = false): string {
     `<path class="mark" d="M51 30h5v17h5v5h-5v7h-7v-7H35v-5zM49 38l-6 9h6z" />`,
     `<path class="mark" d="${star(48, 45, 16)}" />`,
     `<path class="mark" d="${star(48, 45, 16)}" /><path class="gem" d="M48 39l5 6-5 7-5-7z" />`,
+    // 명예의 전당: 기둥이 선 전당
+    `<path class="mark" d="M48 26L64 35V38.500H32V35zM35 40.500h5v9.500h-5zM45.500 40.500h5v9.500h-5zM56 40.500h5v9.500h-5zM33 52H63V56H33z" />`,
+    // 영구결번: 걸어 둔 유니폼
+    `<path class="mark" d="M42 28L48 33L54 28L65 33L62 43L57.500 41V60H38.500V41L34 43L31 33z" /><path class="trim" d="M42 28L48 34L54 28M33.200 40L38 37.800M62.800 40L58 37.800" /><path class="gem" d="M50.500 39V53H53V56H43V53H46V43.500L43 44.500V41.500L48 39z" />`,
   ][tier];
-  const behind = small ? "" : [
+  const behind = [
     "", "", "", laurel, wing,
     `<path class="rays" d="${Array.from({ length: 12 }, (_, i) => {
       const a = (i * Math.PI) / 6, p = (d: number, o: number) => `${(48 + Math.sin(a + o) * d).toFixed(1)} ${(46 - Math.cos(a + o) * d).toFixed(1)}`;
       return `M48 46L${p(46, -0.09)}L${p(46, 0.09)}z`;
     }).join("")}" />${wing}`,
-  ][tier];
-  const over = small ? "" : ["", "", "", "", `<path class="gold" d="${star(48, 10, 7)}${star(34, 14, 4.5)}${star(62, 14, 4.5)}" />`, crown][tier];
+  ];
+  const back = [...behind, wing + gilt, behind[5] + gilt][tier];
+  const over = small ? "" : ["", "", "", "", `<path class="gold" d="${star(48, 10, 7)}${star(34, 14, 4.5)}${star(62, 14, 4.5)}" />`, crown, crown, crown][tier];
   return `<svg class="badge t${tier}" viewBox="${small ? "20 18 56 62" : tier < 3 ? "10 12 76 69" : "0 0 96 84"}" aria-hidden="true">
     <defs><linearGradient id="${id}" x2=".7" y2="1"><stop class="s0" /><stop class="s1" offset="1" /></linearGradient></defs>
-    ${behind}<path class="line" d="M22 20H74V50L48 78L22 50z" />
+    ${small ? "" : back}<path class="line" d="M22 20H74V50L48 78L22 50z" />
     <path class="f1" d="M22 20H74L67 27H29z" /><path class="f2" d="M22 20L29 27V47L22 50z" /><path class="f4" d="M74 20L67 27V47L74 50z" /><path class="f3" d="M22 50L29 47L48 68V78z" /><path class="f5" d="M74 50L67 47L48 68V78z" />
     <path fill="url(#${id})" d="M29 27H67V47L48 68L29 47z" /><path class="gloss" d="M29 27H56L33 51.500L29 47z" />${mark}${over}</svg>`;
 }

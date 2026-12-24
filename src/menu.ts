@@ -229,7 +229,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       </ul>
       <div class="mytier" data-id="mytier"></div>
       <ol class="tiers" data-id="tiers">
-        ${TIERS.map((t, i) => `<li class="t${i}">${badge(i)}<b>${t.name}</b><span>${t.hr ? `한 판에 홈런 ${t.hr}개` : "첫 도전"}</span><em>${t.pay ? `<i class="coin"></i>${t.pay}` : ""}</em></li>`).reverse().join("")}
+        ${TIERS.map((t, i) => `<li class="t${i}">${badge(i)}<b>${t.name}</b><span>${t.hr ? `한 판에 홈런 ${t.hr}개` : "첫 도전"}</span><em>${t.pay ? `<i class="coin"></i>${t.pay.toLocaleString("ko")}` : ""}</em></li>`).reverse().join("")}
       </ol>
       <p class="note">한 주마다 새로 시작하고, 처음 오를 때 코인을 받습니다</p>
     </div></section>
@@ -303,7 +303,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       ${head("패치노트", `data-go="settings" data-id="notesBack"`)}
       <ol class="notes" tabindex="0" aria-label="지금까지의 패치노트">
         ${NOTES.map((n, i) => `<li>
-          <div class="cover ${n.art}">${n.art === "rank" ? `<i class="t5">${badge(5)}</i>` : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}
+          <div class="cover ${n.art}">${n.art === "rank" ? `<i class="t${TIERS.length - 1}">${badge(TIERS.length - 1)}</i>` : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}
             <p><b>${n.v}</b>${i ? "" : "<em>지금 버전</em>"}</p><h3>${n.title}</h3><time>${n.date}</time></div>
           <ul>${n.items.map(([k, t]) => `<li><b class="${KIND[k]}">${k}</b><span>${t}</span></li>`).join("")}</ul>${i ? "" : insta("<b>업데이트 소식은 인스타에서</b><small></small>")}</li>`).join("")}
       </ol>

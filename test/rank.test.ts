@@ -19,15 +19,17 @@ test("한국 시간 월요일 0시까지 남은 시간", () => {
 });
 
 test("홈런 수로 등급과 다음 등급까지 남은 홈런을 정한다", () => {
-  expect([0, 1, 2, 5, 6, 9, 10].map(tierOf)).toEqual([0, 0, 1, 2, 3, 4, 5]);
+  expect([0, 1, 2, 5, 6, 9, 10, 12, 13, 19, 20, 30].map(tierOf)).toEqual([0, 0, 1, 2, 3, 4, 5, 5, 6, 6, 7, 7]);
   expect(climb(5)).toEqual({ tier: 2, k: 0.5, left: 1 });
-  expect(climb(10)).toEqual({ tier: 5, k: 1, left: 0 });
+  expect(climb(10)).toEqual({ tier: 5, k: 0, left: 3 });
+  expect(climb(24)).toEqual({ tier: 7, k: 1, left: 0 });
 });
 
 test("등급 코인은 그 주에 아직 받지 않은 등급만 준다", () => {
   expect(tierPay(3, 0)).toBe(140);
   expect(tierPay(3, 2)).toBe(80);
   expect(tierPay(1, 3)).toBe(0);
+  expect(tierPay(7, 5)).toBe(1500);
 });
 
 test("치는 도중의 순위는 내 지난 기록을 빼고 센다", () => {

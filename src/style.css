@@ -297,12 +297,16 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .badge .gold { fill: oklch(0.87 0.16 90); stroke: oklch(0.13 0.02 262); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
 .badge .gem { fill: oklch(0.62 0.23 25); }
 .badge .rays { fill: oklch(0.8 0.17 70 / 0.35); }
+.t7 .rays { fill: oklch(0.93 0.07 95 / 0.42); }
+.badge .trim { fill: none; stroke: oklch(0.62 0.23 25); stroke-width: 1.8; }
 .t0 { --a: oklch(0.7 0.02 258); --b: oklch(0.38 0.02 258); --c: oklch(0.5 0.025 258); --d: oklch(0.31 0.02 258); --m: oklch(0.9 0.005 258); }
 .t1 { --a: oklch(0.76 0.11 58); --b: oklch(0.42 0.09 45); --c: oklch(0.56 0.11 50); --d: oklch(0.34 0.08 42); --m: oklch(0.9 0.07 75); }
 .t2 { --a: oklch(0.9 0.012 240); --b: oklch(0.52 0.03 255); --c: oklch(0.62 0.05 245); --d: oklch(0.37 0.05 258); --m: oklch(0.98 0.005 240); }
 .t3 { --a: oklch(0.88 0.15 92); --b: oklch(0.55 0.12 68); --c: oklch(0.52 0.12 150); --d: oklch(0.32 0.08 155); --m: oklch(0.93 0.13 95); }
 .t4 { --a: oklch(0.87 0.09 215); --b: oklch(0.48 0.14 250); --c: oklch(0.6 0.19 262); --d: oklch(0.34 0.17 272); --m: oklch(0.98 0.03 215); }
 .t5 { --a: oklch(0.88 0.16 88); --b: oklch(0.55 0.16 48); --c: oklch(0.58 0.24 24); --d: oklch(0.31 0.14 15); --m: oklch(0.94 0.13 95); }
+.t6 { --a: oklch(0.84 0.1 308); --b: oklch(0.46 0.17 300); --c: oklch(0.55 0.21 305); --d: oklch(0.28 0.14 295); --m: oklch(0.95 0.08 95); }
+.t7 { --a: oklch(0.95 0.05 95); --b: oklch(0.62 0.12 78); --c: oklch(0.36 0.03 265); --d: oklch(0.14 0.02 265); --m: oklch(0.99 0.01 95); }
 .crown { width: 24px; height: 16px; fill: oklch(0.86 0.15 88); }
 .meter { display: block; height: 6px; border-radius: 3px; background: linear-gradient(var(--clay), var(--clay)) 0 / calc(var(--v, 0) * 100%) no-repeat var(--line); }
 /* 시상대: 가운데가 1위. 금, 은, 동 단의 높이가 다르다 */
@@ -839,6 +843,10 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .ranked .other { min-height: 44px; }
   .climb .t span { font-size: 0.75rem; }
   .mytier { display: none; }
+  .climb .t { flex-wrap: wrap; gap: 0 10px; }
+  .rules { gap: 4px; }
+  .rules li { padding: 6px 0; font-size: 0.6875rem; letter-spacing: -0.05em; }
+  .rules b { font-size: 1.25rem; }
   .tiers li { min-height: 42px; }
   .tiers .badge { width: 46px; height: 40px; }
   .ranks li { min-height: 44px; }
