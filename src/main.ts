@@ -15,7 +15,7 @@ import { playGame, tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record } from "./menu";
-import { invite, isRoom, newRoom, openRoom, type Room } from "./net";
+import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
 import { load, save, settings } from "./store";
 import { createTuner } from "./tune";
 import { gains, goesOn, playRanked, points } from "./sim/ranked";
@@ -224,9 +224,8 @@ const menu = createMenu(root, {
     wield();
     newGame(id, s);
   },
-  duel(m) {
-    enter(newRoom(), 0, m);
-  },
+  host: (m, key) => void host(m, key),
+  join: (r, key) => void join(r, key),
   changed: applySettings,
   peek: (id) => scene.peekBat(id),
   look(v, foe) {
@@ -275,7 +274,8 @@ function showChampion(b: api.Board) {
   if (phase === "menu") scene.hero(hero);
 }
 
-function toMenu(screen: "home" | "rank" = "home") {
+/** 메뉴로 돌아간다. 대결하던 사람은 방 목록으로 간다 */
+function toMenu(screen: "home" | "rank" | "rooms" = match && !saving ? "rooms" : "home") {
   leave();
   game++;
   phase = "menu";
@@ -445,8 +445,24 @@ function ready() {
 const tell = () => { if (match) room?.send(match.say()); };
 setInterval(tell, 3000);
 
-/** 대결 방에 들어간다. role 0이 방을 연 사람 */
-function enter(code: string, role: Player, mode: Mode, ask = false) {
+/** 목록에 올린 내 방. key는 비밀번호 */
+interface Mine { id: string; key: string }
+/** 방을 만들어 목록에 올린다 */
+async function host(mode: Mode, key: string) {
+  const id = newRoom();
+  enter(key ? await lockRoom(id, key) : id, 0, mode, false, { id, key });
+}
+/** 목록에서 고른 방에 들어간다. 방장이 답하지 않으면 기다리지 않고 알린다 */
+async function join(r: Listed, key: string) {
+  enter(r.lock ? await lockRoom(r.id, key) : r.id, 1, r.mode);
+  const mine = match;
+  setTimeout(() => {
+    if (match === mine && mine && !mine.peer && !mine.trouble) stop(r.lock ? "비밀번호가 다르거나 없어진 방입니다" : "방장이 답하지 않습니다");
+  }, 8000);
+}
+
+/** 대결 방에 들어간다. role 0이 방을 연 사람. ask는 링크로 들어왔거나 새로고침해서 먼저 물어볼 때 */
+function enter(code: string, role: Player, mode: Mode, ask = false, listed: Mine | null = null) {
   menu.hide();
   real = mode === "real";
   scene.wear(-1, -1); // 대결에서는 두 팀의 옷을 헷갈리지 않게 원래대로 입는다
@@ -463,52 +479,50 @@ function enter(code: string, role: Player, mode: Mode, ask = false) {
   const url = `${location.origin}${location.pathname}?room=${code}${real ? "&mode=real" : ""}`;
   // 새로고침해도 같은 사람으로 돌아온다
   const id = history.state?.id ?? newRoom();
-  history.replaceState({ id, role }, "", url);
+  history.replaceState({ id, role, listed }, "", url);
   saving = null;
-  match = createMatch({ id, role, name: load("name", "") || "친구", bat: bat(), mode });
+  match = createMatch({ id, role, name: load("name", "") || "손님", bat: bat(), mode });
   phase = "pass";
   ui.mode(real ? "real" : "duel");
-  if (role === 0) ui.names("나", "친구");
-  else ui.names("친구", "나");
+  if (role === 0) ui.names("나", "상대");
+  else ui.names("상대", "나");
   ready();
   scene.versus(role === 0, role === 1);
   const rule = real ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다. 홈런 3점, 80m 넘는 뜬 타구와 참아 낸 볼은 1점";
-  const join = () => {
+  const go = () => {
     audio.unlock();
-    void connect(code);
+    void connect(code, role === 0 ? listed : null);
     const mine = match;
     const share = (sent = "") => {
-      ui.pass(sent ? "친구를 기다리는 중" : "친구를 초대하세요", sent || rule, sent ? "링크 다시 보내기" : "초대 링크 보내기", () => void invite(url).then((t) => {
+      const how = listed?.key ? `비밀번호는 ${listed.key}입니다` : "방 목록에 보입니다. 누가 들어오면 바로 시작합니다";
+      ui.pass("상대를 기다리는 중", sent || how, sent ? "링크 다시 보내기" : "친구에게 링크 보내기", () => void invite(url).then((t) => {
         if (t && match === mine && playing < 0 && phase === "pass") share(t);
       }));
-      // 링크를 보낸 뒤에는 방식을 바꾸지 않는다. 받은 친구가 다른 방에 들어가게 된다
-      ui.versus(1, real, sent || ask ? undefined : (r) => {
-        leave();
-        enter(newRoom(), 0, r ? "real" : "derby");
-      });
+      ui.versus(1);
     };
     if (role === 0) share();
     else {
-      ui.pass("친구를 기다리는 중", "초대한 친구가 게임을 켜 두면 바로 시작합니다");
-      ui.versus(0, real);
+      ui.pass(ask ? "상대를 기다리는 중" : "들어가는 중", ask ? "초대한 친구가 게임을 켜 두면 바로 시작합니다" : rule);
+      ui.versus(0);
     }
   };
   if (ask) {
-    ui.pass(role === 0 ? "하던 대결이 있습니다" : `${real ? "실전 야구" : "홈런 더비"} 도전장`, rule, role === 0 ? "이어 하기" : "도전 받기", join);
-    ui.versus(1 - role, real);
-  } else join();
+    ui.pass(role === 0 ? "하던 대결이 있습니다" : `${real ? "실전 야구" : "홈런 더비"} 도전장`, rule, role === 0 ? "이어 하기" : "도전 받기", go);
+    ui.versus(1 - role);
+  } else go();
 }
 
-async function connect(code: string) {
+async function connect(code: string, listed: Mine | null) {
   const mine = match;
+  const row = (): Listed => ({ id: listed!.id, name: load("name", "") || "손님", mode: real ? "real" : "derby", lock: !!listed!.key, busy: !!mine?.peer });
   const hear = (m: unknown) => {
     if (match !== mine || !mine) return;
     const known = mine.peer;
     const [g, n] = [mine.g, mine.log.length];
     mine.hear(m);
     if (mine.trouble === "full" || mine.trouble === "version")
-      return stop(mine.trouble === "full" ? "이미 다른 친구와 겨루는 방입니다" : "두 폰의 게임 버전이 다릅니다. 둘 다 새로고침해 주세요");
-    if (mine.trouble === "bye") return stop("친구가 나갔습니다");
+      return stop(mine.trouble === "full" ? "다른 사람이 먼저 들어간 방입니다" : "두 폰의 게임 버전이 다릅니다. 둘 다 새로고침해 주세요");
+    if (mine.trouble === "bye") return stop("상대가 나갔습니다");
     if (!mine.peer) return;
     heard = performance.now();
     if (!known || g !== mine.g || n !== mine.log.length) tell(); // 새로 안 것이 있으면 바로 답한다
@@ -519,7 +533,7 @@ async function connect(code: string) {
     const r = await openRoom(code, hear, (on) => {
       wired = on;
       if (on) tell();
-    });
+    }, listed ? row : undefined);
     if (match === mine) room = r;
     else r.close();
     tell();
@@ -537,7 +551,7 @@ function stop(why: string) {
   scene.follow(false);
   scene.hideBall();
   setCheer(0);
-  ui.pass(why, "", "메뉴로", () => toMenu());
+  ui.pass(why, "", "방 목록으로", () => toMenu());
 }
 
 function leave() {
@@ -554,6 +568,7 @@ function leave() {
 /** 상대가 들어왔거나 둘 다 한 판 더 하기로 했다 */
 function startDuel() {
   const m = match!;
+  room?.list(); // 목록에 경기 중이라고 보인다
   playing = m.g;
   entered = -1;
   cancels = 3;
@@ -578,7 +593,7 @@ function startDuel() {
   setCheer(0.6);
   audio.mitt();
   ui.pass("플레이볼", m.side() === 0 ? "먼저 던집니다" : "먼저 칩니다");
-  ui.versus(-1, real);
+  ui.versus(-1);
   setTimeout(() => {
     if (match === m && playing === m.g && phase === "pass" && !m.trouble) nextTurn();
   }, 2400);
@@ -666,7 +681,7 @@ function offer(now: number) {
   if (!isDuel || saving) return ui.next(text);
   const [mine, theirs] = match!.passed(turns.length);
   if (mine && theirs) return next(now);
-  ui.next(mine ? "친구를 기다리는 중" : text, mine ? "친구도 눌러야 넘어갑니다" : theirs ? "친구가 기다리고 있습니다" : "", mine);
+  ui.next(mine ? "상대를 기다리는 중" : text, mine ? "상대도 눌러야 넘어갑니다" : theirs ? "상대가 기다리고 있습니다" : "", mine);
 }
 
 /** 코스를 정한 뒤 화살표 쪽으로 그었다. 그은 순간이 공을 놓는 순간이다 */
@@ -734,9 +749,9 @@ function endDuel() {
   const m = match!;
   scene.versus(true, true);
   const menuAct: Act = ["메뉴로", () => toMenu()];
-  if (m.trouble === "bye") ui.after("친구가 나갔습니다", menuAct, ["", () => {}]);
-  else if (m.waiting) ui.after("친구의 대답을 기다리는 중입니다", ["한 판 더", () => {}], menuAct, true);
-  else ui.after(m.asked ? "친구가 한 판 더 하자고 합니다" : "", ["한 판 더", () => {
+  if (m.trouble === "bye") ui.after("상대가 나갔습니다", menuAct, ["", () => {}]);
+  else if (m.waiting) ui.after("상대의 대답을 기다리는 중입니다", ["한 판 더", () => {}], menuAct, true);
+  else ui.after(m.asked ? "상대가 한 판 더 하자고 합니다" : "", ["한 판 더", () => {
     m.again();
     tell();
     endDuel();
@@ -1428,7 +1443,7 @@ toMenu();
 void menu.refresh();
 // 초대 링크로 들어왔다. 소리를 켜려면 한 번 눌러야 하므로 바로 시작하지 않는다
 const invited = params.get("room");
-if (isRoom(invited)) enter(invited, history.state?.role === 0 ? 0 : 1, params.get("mode") === "real" ? "real" : "derby", true);
+if (isRoom(invited)) enter(invited, history.state?.role === 0 ? 0 : 1, params.get("mode") === "real" ? "real" : "derby", true, history.state?.listed ?? null);
 
 // 선수 모델과 글꼴이 오고 첫 장면을 두 번 그린 뒤에 로딩 화면을 걷는다. 처음 그릴 때의 끊김이 그 뒤에 숨는다
 void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 3000))])]).then(() => {

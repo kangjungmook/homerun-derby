@@ -75,7 +75,7 @@
       // boot(0~1): 불러온 정도, boot(-1): 실패
       window.boot = (() => {
         const box = document.querySelector("#boot"), bar = box.querySelector(".bar"), rate = bar.querySelector("b");
-        const tips = ["마지막 공을 넘기면 계속 칠 수 있습니다", "연속 홈런은 점수를 더 받습니다", "공 아래쪽을 맞히면 더 높이 뜹니다", "무거운 배트는 가장 멀리 날립니다", "친구에게 링크를 보내 1대1로 겨뤄 보세요", "하루 첫 경기에는 코인을 더 받습니다"];
+        const tips = ["마지막 공을 넘기면 계속 칠 수 있습니다", "연속 홈런은 점수를 더 받습니다", "공 아래쪽을 맞히면 더 높이 뜹니다", "무거운 배트는 가장 멀리 날립니다", "대결방에서 모르는 사람과 1대1로 겨뤄 보세요", "하루 첫 경기에는 코인을 더 받습니다"];
         box.querySelector(".tip span").textContent = tips[Math.floor(Math.random() * tips.length)];
         const gaps = []; // 화면이 바뀌는 간격. 저전력 모드인 아이폰은 33ms보다 빨라지지 않는다
         let goal = 0.35, now = 0, last = performance.now(), dead = false;

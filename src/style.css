@@ -322,7 +322,26 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .climb em:not(:empty) { animation: rise 0.4s 0.3s ease-out both; }
 @keyframes stamp { from { transform: scale(2.4) rotate(-14deg); opacity: 0; } }
 .ranked .far { font-size: clamp(3rem, 15vw, 4rem); }
-#nick {
+/* 대결방 목록 */
+.sheet > .rooms { display: grid; grid: auto-flow / 1fr; align-content: start; gap: 8px; height: min(46vh, 400px); margin: 0; padding: 2px 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+.rooms button { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 6px 14px 6px 6px; border-radius: 14px; background: var(--tile); text-align: left; }
+.rooms img { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; object-position: 50% 30%; }
+.rooms span { flex: 1; min-width: 0; }
+.rooms b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 1.0625rem / 1.35 var(--body); letter-spacing: -0.03em; }
+.rooms small { color: var(--muted); }
+.rooms em { color: var(--clay); font-style: normal; font-size: var(--fs-s); font-weight: 800; text-align: right; white-space: nowrap; }
+.rooms button:disabled em { color: var(--muted); }
+.rooms em small { font: 700 1rem / 1.2 var(--num); }
+/* 닉네임에는 제목 글꼴에 없는 글자가 올 수 있다 */
+[data-id="keyRoom"] { font-family: var(--body); font-weight: 800; }
+.rooms .lock { color: oklch(0.86 0.14 88); }
+.rooms .lock .ic { width: 20px; height: 20px; }
+.rooms .none { display: grid; align-content: center; gap: 6px; height: 100%; min-height: 96px; border-radius: 14px; background: oklch(0.24 0.03 262 / 0.6); color: var(--text); font-weight: 700; text-align: center; }
+.rooms .none small { font: 500 var(--fs-s) / 1.4 var(--body); }
+[data-s="rooms"] h2 small { margin-left: 4px; color: var(--clay); font: 700 1.25rem / 1 var(--num); letter-spacing: 0; }
+[data-s="make"] .row { border: 0; }
+@media (orientation: landscape) and (max-height: 500px) { .menu [data-s="make"] h2 { font-size: 1.5rem; } [data-id="duelRule"] { display: none; } .menu [data-s="make"] .row { min-height: 44px; } .key { min-height: 48px; margin-top: 0; } .sheet > .rooms { height: 40vh; } }
+#nick, .key {
   width: 100%; min-height: 56px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: 16px;
   background: var(--text); color: var(--ink); font: inherit; font-size: max(16px, 1em); font-weight: 700; -webkit-user-select: text; user-select: text;
 }

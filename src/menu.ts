@@ -11,6 +11,7 @@ import rushArt from "./assets/mode-rush.webp";
 import loadArt from "./assets/boot-hero.webp";
 import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
+import { isKey, watchRooms, type Listed } from "./net";
 import { BOSSES } from "./sim/boss";
 import { nameProblem } from "./name";
 import { RANKED } from "./sim/ranked";
@@ -102,7 +103,9 @@ interface Actions {
   /** 컴퓨터 타자를 상대로 던진다 */
   save(level: Level): void;
   ranked(run: string, seed: number): void;
-  duel(mode: Mode): void;
+  /** 대결 방을 만든다. key는 비밀번호이고, 없으면 누구나 들어온다 */
+  host(mode: Mode, key: string): void;
+  join(room: Listed, key: string): void;
   /** 설정이 바뀔 때마다 */
   changed(): void;
   /** 사기 전의 배트를 꽂이에서 살펴볼 때 */
@@ -113,7 +116,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes";
+type Screen = "login" | "home" | "bat" | "earn" | "rank" | "tiers" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "rooms" | "make" | "key";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -184,7 +187,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         ${[
           ["하루 첫 경기", PAY.daily], ["한 판 끝까지 치기", PAY.play],
           ["홈런 더비와 30초 더비 홈런 하나", `${PAY.homer.easy}~${PAY.homer.hard}`], ["랭킹전 한 판", PAY.ranked],
-          ["실전 야구 승리나 세이브", `${PAY.win.easy}~${PAY.win.hard}`], ["도장깨기 투수 첫 승", PAY.boss], ["친구와 겨뤄 승리", PAY.duel],
+          ["실전 야구 승리나 세이브", `${PAY.win.easy}~${PAY.win.hard}`], ["도장깨기 투수 첫 승", PAY.boss], ["대결 승리", PAY.duel],
         ].map(([t, n]) => `<li>${t}<b><i class="coin"></i>${n}</b></li>`).join("")}
       </ul>
       <p class="note">어려울수록 더 많이 받습니다. 30초 더비는 한 판에 홈런 10개까지입니다. 코인과 배트는 이 폰에만 저장됩니다</p>
@@ -220,6 +223,33 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <li>단원들의 홈런을 모아 구단끼리 겨룹니다</li>
         <li>우리 구단 색 유니폼을 함께 입습니다</li>
       </ul>
+    </div></section>
+    <section data-s="rooms" hidden><div class="sheet">
+      <header><h2>대결방 <small data-id="roomCount"></small></h2></header>
+      <ul class="rooms" data-id="rooms" tabindex="0" aria-label="지금 열린 방"></ul>
+      <button type="button" class="go" data-go="make">방 만들기</button>
+    </div></section>
+    <section data-s="make" hidden><div class="sheet">
+      ${head("방 만들기", `data-go="rooms"`)}
+      <form data-id="makeForm">
+        <div class="modes pair" role="radiogroup" aria-label="대결 방식">
+          ${([["derby", derbyArt], ["real", realArt]] as const).map(([k, a], i) => `<label><input type="radio" name="duel" value="${k}"${i ? "" : " checked"} /><span><img src="${a}" alt="" /><b>${MODE[k][0]}</b></span></label>`).join("")}
+        </div>
+        <p class="note" data-id="duelRule"></p>
+        <label class="row">비밀번호 걸기<input type="checkbox" data-id="locked" /></label>
+        <input class="key" data-id="newKey" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="숫자 4자리" aria-label="비밀번호 숫자 4자리" hidden />
+        <p class="note bad" data-id="makeMsg" role="alert"></p>
+        <button class="go">방 열기</button>
+      </form>
+    </div></section>
+    <section data-s="key" hidden><div class="sheet">
+      ${head(`<span data-id="keyRoom"></span>`, `data-go="rooms"`)}
+      <form data-id="keyForm">
+        <label class="note" for="roomKey">비밀번호를 건 방입니다. 방장에게 숫자 4자리를 물어보세요</label>
+        <input class="key" id="roomKey" data-id="roomKey" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="숫자 4자리" />
+        <p class="note bad" data-id="keyMsg" role="alert"></p>
+        <button class="go">들어가기</button>
+      </form>
     </div></section>
     <section data-s="name" hidden><div class="sheet">
       ${head("닉네임", `data-id="nameBack"`)}
@@ -279,7 +309,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button type="button" data-go="rank">${ICON.rank}랭킹전</button>
       <button type="button" data-go="club">${ICON.club}구단</button>
       <button type="button" data-go="bat">${ICON.bat}배트</button>
-      <button type="button" data-id="duel">${ICON.duel}친구랑</button>
+      <button type="button" data-go="rooms">${ICON.duel}대결</button>
     </nav>`;
   root.append(box);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -353,6 +383,51 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
   }
 
+  // 방 목록은 보는 동안에만 서버와 이어 둔다
+  let unwatch: (() => void) | null = null;
+  const watch = (on: boolean) => {
+    if (on === !!unwatch) return;
+    unwatch?.();
+    unwatch = null;
+    if (!on) return;
+    listRooms();
+    unwatch = watchRooms(listRooms);
+  };
+  let wanted: Listed | null = null; // 비밀번호를 물어보는 방
+  /** 열린 방을 늘어놓는다. 아직 받지 못했으면 undefined, 연결하지 못했으면 null */
+  function listRooms(rooms?: Listed[] | null) {
+    $("roomCount").textContent = rooms?.length ? `${rooms.length}개` : "";
+    const line = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
+    if (!rooms?.length) {
+      const li = none(rooms ? "지금 열린 방이 없습니다" : rooms === null ? "방 목록을 불러오지 못했습니다" : "방을 찾는 중입니다");
+      if (rooms) li.append(line("small", "방을 만들어 두면 다른 사람에게 보입니다"));
+      return $("rooms").replaceChildren(li);
+    }
+    $("rooms").replaceChildren(...rooms.map((r) => {
+      const li = document.createElement("li");
+      const b = Object.assign(document.createElement("button"), { type: "button", disabled: r.busy });
+      const text = document.createElement("span");
+      text.append(line("b", `${r.name}님의 방`), line("small", MODE[r.mode][0]));
+      const state = line("em", r.busy ? "경기 중" : "들어가기");
+      state.append(line("small", r.busy ? "2/2" : "1/2"));
+      b.append(Object.assign(document.createElement("img"), { src: r.mode === "real" ? realArt : derbyArt, alt: "" }), text, ...(r.lock ? [art(ICON.lock, "lock")] : []), state);
+      if (r.lock) b.setAttribute("aria-label", `${r.name}님의 방, ${MODE[r.mode][0]}, 비밀번호 있음`);
+      b.addEventListener("click", () => {
+        if (!r.lock) return play(() => on.join(r, ""));
+        wanted = r;
+        show("key");
+      });
+      li.append(b);
+      return li;
+    }));
+  }
+  /** 메뉴를 닫고 대결로 간다. 치는 법을 아직 안 골랐으면 먼저 묻는다 */
+  const play = (go: () => void) => choosing(() => {
+    watch(false);
+    box.hidden = true;
+    go();
+  });
+
   function show(s: Screen) {
     // 로그인하지 않았으면 들어올 때마다 로그인 화면부터 보인다
     if (s === "home" && GOOGLE_CLIENT && !load("google", false) && !guest) s = "login";
@@ -361,9 +436,16 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.hidden = false;
     // 탭은 오가는 화면에서만 보인다. 설정처럼 들어갔다 나오는 화면은 뒤로 버튼을 쓴다
     const tab = s === "tiers" ? "rank" : s;
-    box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat"].includes(tab);
+    box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat", "rooms"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
+    watch(s === "rooms" || s === "make" || s === "key");
+    if (s === "make") $("makeMsg").textContent = "";
+    if (s === "key") {
+      $("keyRoom").textContent = `${wanted!.name}님의 방`;
+      $("keyMsg").textContent = $<HTMLInputElement>("roomKey").value = "";
+      $("roomKey").focus({ preventScroll: true });
+    }
     if (s === "way") for (const b of box.querySelectorAll<HTMLElement>("[data-way]")) b.ariaCurrent = String(b.dataset.way === settings.way);
     if (s === "rank" || s === "bat") on.look(s, -1);
     else if (s === "tiers") on.look("rank", -1);
@@ -726,18 +808,37 @@ export function createMenu(root: HTMLElement, on: Actions) {
     else on.solo(level, mode);
   };
   $("start").addEventListener("click", () => (mode === "save" ? start() : choosing(start)));
-  $("duel").addEventListener("click", () => choosing(() => {
-    box.hidden = true;
-    on.duel(mode === "derby" || mode === "rush" ? "derby" : "real");
-  }));
-  box.querySelector("form")!.addEventListener("submit", async (e) => {
+  const picked = () => box.querySelector<HTMLInputElement>("[name=duel]:checked")!.value as Mode;
+  const rule = () => void ($("duelRule").textContent = picked() === "real" ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다");
+  for (const i of box.querySelectorAll("[name=duel]")) i.addEventListener("change", rule);
+  rule();
+  const [locked, newKey, roomKey] = [$<HTMLInputElement>("locked"), $<HTMLInputElement>("newKey"), $<HTMLInputElement>("roomKey")];
+  locked.addEventListener("change", () => {
+    newKey.hidden = !locked.checked;
+    if (locked.checked) newKey.focus({ preventScroll: true });
+  });
+  const wrong = "숫자 4자리를 넣어 주세요";
+  $("makeForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (locked.checked && !isKey(newKey.value)) return void ($("makeMsg").textContent = wrong);
+    newKey.blur();
+    play(() => on.host(picked(), locked.checked ? newKey.value : ""));
+  });
+  $("keyForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!isKey(roomKey.value)) return void ($("keyMsg").textContent = wrong);
+    roomKey.blur();
+    const r = wanted!;
+    play(() => on.join(r, roomKey.value));
+  });
+  box.querySelector('[data-s="name"] form')!.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = nick.value.trim().normalize("NFC");
     const problem = nameProblem(name);
     $("nameMsg").classList.add("bad");
     $("nameMsg").textContent = problem ?? "";
     if (problem) return;
-    const b = box.querySelector<HTMLButtonElement>("form button")!;
+    const b = box.querySelector<HTMLButtonElement>('[data-s="name"] form button')!;
     b.disabled = true;
     try {
       // 닉네임은 정했는데 로그인만 실패했으면 로그인부터 잇는다
@@ -764,5 +865,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
   }
 
-  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, latest: () => latest, hide: () => void (box.hidden = true) };
+  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, latest: () => latest, hide: () => {
+    watch(false);
+    box.hidden = true;
+  } };
 }

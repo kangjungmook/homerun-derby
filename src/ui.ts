@@ -1,5 +1,3 @@
-import derbyArt from "./assets/mode-derby.webp";
-import realArt from "./assets/mode-real.webp";
 import { barrel, type Outcome, type SwingResult } from "./sim/contact";
 import { isStrike, type Duel, type Player } from "./sim/duel";
 import type { GameResult } from "./sim/game";
@@ -157,10 +155,6 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     </section>
     <section class="end" data-id="pass" hidden>
       <div class="vs" data-id="passVs"><p><span></span></p><strong></strong><p><span></span></p></div>
-      <div class="modes pair" data-id="rule" role="radiogroup" aria-label="대결 방식" hidden>
-        <label><input type="radio" name="rule" value="derby" /><span><img src="${derbyArt}" alt="" /><b>홈런 더비</b></span></label>
-        <label><input type="radio" name="rule" value="real" /><span><img src="${realArt}" alt="" /><b>실전 야구</b></span></label>
-      </div>
       <h2 data-id="passName"></h2>
       <p class="note" data-id="passNote"></p>
       <button type="button" class="go" data-id="passGo"></button>
@@ -235,8 +229,6 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     types.append(label);
   }
   let onPass = () => {};
-  let onRule: (real: boolean) => void = () => {};
-  $("rule").addEventListener("change", (e) => onRule((e.target as HTMLInputElement).value === "real"));
   let names = ["", ""];
   $("passGo").addEventListener("click", () => onPass());
   /** 판정 문구를 크게 한 번 띄운다. 같은 자리를 다시 쓰므로 앞 문구는 바로 바뀐다 */
@@ -558,18 +550,14 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       onPass = go;
       $("pass").hidden = !title;
       if (!title) $("duel").hidden = false; // 마주 선 화면에서 감춘 점수판을 다시 편다
-      $("rule").hidden = true;
       $("pass").classList.remove("start");
       faces("passVs", "");
     },
-    /** 안내판 위에 두 사람의 이름표를 세운다. wait는 아직 오지 않은 자리, pick이 있으면 대결 방식을 고를 수 있다 */
-    versus(wait: number, real: boolean, pick?: (real: boolean) => void) {
+    /** 안내판 위에 두 사람의 이름표를 세운다. wait는 아직 오지 않은 자리 */
+    versus(wait: number) {
       $("duel").hidden = true;
       faces("passVs", "VS", wait);
       $("pass").classList.toggle("start", wait < 0);
-      $("rule").hidden = !pick;
-      onRule = pick ?? (() => {});
-      for (const r of $("rule").querySelectorAll("input")) r.checked = (r.value === "real") === real;
     },
     /** energy: 투수 모드의 체력. 없으면 체력과 전력투구를 숨긴다 */
     picker(on: boolean, energy: number | null = null) {

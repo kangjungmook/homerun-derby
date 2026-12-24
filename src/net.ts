@@ -1,16 +1,70 @@
 import type { RealtimeChannel } from "@supabase/realtime-js";
 import { KEY, PROJECT } from "./api";
+import type { Mode } from "./match";
+import { nameProblem } from "./name";
+
+// 대결할 때만 받는다. 첫 화면을 느리게 하지 않는다
+async function dial() {
+  const { RealtimeClient } = await import("@supabase/realtime-js");
+  return new RealtimeClient(`wss://${PROJECT}.supabase.co/realtime/v1`, { params: { apikey: KEY } });
+}
+
+/** 방 목록의 한 줄. 비밀번호를 건 방의 id로는 들어갈 수 없다. 비밀번호를 섞어야 진짜 방 번호가 나온다 */
+export interface Listed { id: string; name: string; mode: Mode; lock: boolean; busy: boolean }
+const LOBBY = `derby-lobby${import.meta.env?.DEV ? "-dev" : ""}`; // 개발하며 만든 방이 진짜 목록에 뜨지 않게 한다
+
+/** 지금 열린 방. 아무나 적어 넣을 수 있는 값이라 모양이 맞는 것만 받는다. 들어갈 수 있는 방이 먼저다 */
+export function roomsIn(state: Record<string, unknown[]>): Listed[] {
+  const all = new Map<string, Listed>();
+  for (const raw of Object.values(state).flat()) {
+    const r = raw as Partial<Listed> | null;
+    if (all.size >= 60) break;
+    if (!r || typeof r.id !== "string" || !isRoom(r.id) || (r.mode !== "derby" && r.mode !== "real")) continue;
+    all.set(r.id, { id: r.id, name: typeof r.name === "string" && !nameProblem(r.name) ? r.name : "손님", mode: r.mode, lock: r.lock === true, busy: r.busy === true });
+  }
+  return [...all.values()].sort((a, b) => Number(a.busy) - Number(b.busy));
+}
+
+/** 방 목록을 지켜본다. 방이 생기고 없어질 때마다 부르고, 연결하지 못했으면 null을 준다 */
+export function watchRooms(seen: (rooms: Listed[] | null) => void): () => void {
+  let stop = () => {};
+  let off = false;
+  void dial().then((client) => {
+    if (off) return;
+    const channel = client.channel(LOBBY);
+    channel.on("presence", { event: "sync" }, () => { if (!off) seen(roomsIn(channel.presenceState())); });
+    channel.subscribe((s) => { if (!off && (s === "CHANNEL_ERROR" || s === "TIMED_OUT")) seen(null); });
+    const wake = () => { if (!document.hidden && !client.isConnected()) client.connect(); };
+    document.addEventListener("visibilitychange", wake);
+    stop = () => {
+      document.removeEventListener("visibilitychange", wake);
+      void client.disconnect();
+    };
+  }, () => { if (!off) seen(null); });
+  return () => {
+    off = true;
+    stop();
+  };
+}
 
 /** 두 폰을 잇는 줄. 방 번호를 아는 사람만 들어온다. 끊기면 라이브러리가 알아서 다시 잇는다 */
-export async function openRoom(room: string, hear: (m: unknown) => void, state: (on: boolean) => void) {
-  // 대결할 때만 받는다. 첫 화면을 느리게 하지 않는다
-  const { RealtimeClient } = await import("@supabase/realtime-js");
-  const client = new RealtimeClient(`wss://${PROJECT}.supabase.co/realtime/v1`, { params: { apikey: KEY } });
+export async function openRoom(room: string, hear: (m: unknown) => void, state: (on: boolean) => void, listing?: () => Listed) {
+  const client = await dial();
   let on = false;
   const channel: RealtimeChannel = client.channel(`derby-${room}`);
   channel.on("broadcast", { event: "say" }, (m) => hear(m.payload));
   channel.subscribe((s) => state((on = s === "SUBSCRIBED")));
+  // 방을 연 사람은 이어져 있는 동안 목록에 보인다. 끊기면 저절로 빠진다
+  const lobby = listing && client.channel(LOBBY);
+  let listed = false;
+  const list = () => { if (listed) void lobby!.track(listing!()); };
+  lobby?.subscribe((s) => {
+    listed = s === "SUBSCRIBED";
+    list();
+  });
   return {
+    /** 목록에 적힌 내 방을 고쳐 쓴다 */
+    list,
     send: (payload: object) => void (on && channel.send({ type: "broadcast", event: "say", payload })),
     /** 화면을 벗어난 사이 끊겼으면 바로 다시 잇는다 */
     wake: () => { if (!client.isConnected()) client.connect(); },
@@ -21,8 +75,12 @@ export async function openRoom(room: string, hear: (m: unknown) => void, state: 
 export type Room = Awaited<ReturnType<typeof openRoom>>;
 
 /** 헷갈리는 글자를 뺀 방 번호 */
-export const newRoom = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+export const newRoom = () => spell(crypto.getRandomValues(new Uint8Array(10)));
+const spell = (bytes: Uint8Array) => Array.from(bytes, (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+/** 비밀번호를 건 방의 진짜 번호. 비밀번호가 다르면 아무도 없는 방이 나온다 */
+export const lockRoom = async (id: string, key: string) =>
+  spell(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${id}/${key}`))).slice(0, 10));
+export const isKey = (s: string) => /^\d{4}$/.test(s);
 export const isRoom = (s: string | null): s is string => !!s && /^[a-z2-9]{10}$/.test(s);
 
 /** 초대 링크를 보낸다. 공유 창이 없으면 복사한다. 돌려주는 말은 화면에 보인다 */

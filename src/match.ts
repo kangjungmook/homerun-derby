@@ -81,7 +81,7 @@ export function createMatch(me: { id: string; role: Player; name: string; bat: B
     if (![m.g, m.want, m.go, m.cut, m.next].every(Number.isInteger) || !Array.isArray(m.log) || !isBat(m.bat)) return;
     trouble = null;
     my.to = m.id;
-    peer ??= { name: typeof m.name === "string" && m.name && !nameProblem(m.name) ? m.name : "친구", bat: duelBat(m.bat) };
+    peer ??= { name: typeof m.name === "string" && m.name && !nameProblem(m.name) ? m.name : "손님", bat: duelBat(m.bat) };
     if (m.g > my.g) begin(m.g); // 상대가 이미 새 판을 열었거나, 내가 새로고침했다
     else if (m.want > my.g && my.want > my.g) begin(my.g + 1);
     asked = m.want > my.g;
