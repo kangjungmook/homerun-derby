@@ -16,12 +16,12 @@ import { makePitches, type Pitch } from "./sim/pitch";
 import { duelBoost } from "./sim/duel";
 import { after, before, flying, type Scene as Situation } from "./cast";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
-import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record, batName } from "./menu";
+import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, batName } from "./menu";
 import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
 import { load, save, settings } from "./store";
 import { createTuner } from "./tune";
 import { gains, goesOn, playRanked, points } from "./sim/ranked";
-import { gap, place, PLACING, pt, standing, tierPay } from "./rank";
+import { gap, place, PLACING, pt, seatGap, standing, tierPay } from "./rank";
 import { type BatId, PAY, bat, earn, levelPay, skin, woodSkin } from "./coins";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
@@ -203,14 +203,15 @@ function showScore(n: number) {
   }
   const g = tally(results);
   ui.score(results.map((r) => r.outcome), cfg.pitch.count, g.homeRuns, g.best);
-  // 랭킹전이면 지금 기록이 몇 위인지, 누구를 쫓는지 알린다
+  // 랭킹전이면 목표까지 얼마나 남았는지, 능력전이면 지금 몇 위인지 알린다
   if (run) {
     const b = menu.latest(able);
     const total = points(results);
     const { rank, up } = standing(total, b?.top ?? [], b?.me?.name ?? null);
+    const goal = place(b?.rp ?? 0).goal, most = b?.top[0]?.pts ?? 0;
     const more = n > cfg.pitch.count;
     if (results.length < n && n >= cfg.pitch.count) ui.net(more ? "보너스 공. 넘기면 계속 칩니다" : "마지막 공. 넘기면 계속 칩니다");
-    else if (!able && b && total < place(b.rp ?? 0).goal) ui.net(total ? `목표까지 ${pt(place(b.rp ?? 0).goal - total)}` : `이번 판 목표 ${pt(place(b.rp ?? 0).goal)}`);
+    else if (!able && b) ui.net(total < goal ? (total ? `목표까지 ${pt(goal - total)}` : `이번 판 목표 ${pt(goal)}`) : total > most ? "이번 주 최고 기록입니다" : `목표 달성. 이번 주 최고 기록까지 ${pt(most - total)}`);
     else ui.net(!b || !total ? "" : rank === 1 ? "지금 1위 점수입니다" : `지금 ${rank ? `${rank}위` : "50위 아래"}${up ? `. 바로 위 ${up.name} ${pt(up.pts)}` : ""}`);
     return scene.board(["BALL", "HR", "SCORE"], [more ? `+${n - cfg.pitch.count}` : `${n}/${cfg.pitch.count}`, String(g.homeRuns), String(total)]);
   }
@@ -294,14 +295,13 @@ function applySettings() {
   scene.drift(!calm());
 }
 
-/** 지난주 1등을 전광판에 올린다. 아직 없으면 이번 주 선두를 올린다 */
-let hero = { title: "주간 랭킹전", name: "홈런 더비", detail: "첫 1등의 자리가 비어 있습니다" };
+/** 랭킹전의 지금 1등을 전광판에 올린다 */
+const EMPTY = { title: "랭킹전", name: "홈런 더비", detail: "첫 1등의 자리가 비어 있습니다" };
+let hero = EMPTY;
 function showChampion(b: api.Board) {
-  const r = b.champion ?? b.top[0];
-  if (r) {
-    hero = { title: b.champion ? "지난주 1등" : "이번 주 선두", name: r.name, detail: record(r) };
-    scene.ribbon(`${b.champion ? "지난주 1등" : "이번 주 선두"} ${r.name}`);
-  }
+  const r = b.tiers?.[0];
+  hero = r ? { title: "지금 1등", name: r.name, detail: `${place(r.rp).name}, ${r.rp.toLocaleString("ko")}포인트` } : EMPTY;
+  if (r) scene.ribbon(`지금 1등 ${r.name}`);
   if (phase === "menu") scene.hero(hero);
 }
 
@@ -339,7 +339,7 @@ async function report(id: string, sent: (SwingInput | null)[], used?: BatId) {
     const b = await api.finish(id, sent, kind, used);
     menu.take(b, !!used);
     const me = b.me;
-    if (!me) return void (mine === game && ui.after("", again, board));
+    if (!me || (!used && !b.seat)) return void (mine === game && ui.after("", again, board));
     if (used) {
       // 능력 랭킹전에는 티어가 없다. 대신 배트마다 1등이 있다
       if (mine !== game) return;
@@ -357,14 +357,16 @@ async function report(id: string, sent: (SwingInput | null)[], used?: BatId) {
     if (mine !== game) return;
     const up = now.tier > old.tier, moved = now.name !== old.name, placing = PLACING - (b.runs ?? PLACING);
     // 내려갔다 다시 오른 티어는 장면 없이 알린다
+    const seat = b.seat!, stood = before?.season === b.season ? before?.seat ?? null : null;
     const show = up && now.tier > got && !calm() ? { hit: () => { audio.crack(true); buzz(20, 40, 60); }, land: () => { audio.fanfare(); buzz(30); } } : null;
     ui.climb({
-      rank: me.rank, was: was?.rank ?? null, tier: now.tier, name: now.name, up, from: old.tier, show, gain, k: now.k, pay: coin,
+      rank: seat, was: stood, tier: now.tier, name: now.name, up, from: old.tier, show, gain, k: now.k, pay: coin,
       start: moved ? (gain > 0 ? 0 : 1) : old.k,
       note: placing > 0 ? `배치 ${placing}판 남음. 지금은 포인트가 크게 움직입니다` : `${moved && !up ? (gain > 0 ? "승급. " : "강등. ") : ""}${now.note}`,
     });
-    if (!show && (up || (moved && gain > 0) || (was && me.rank < was.rank))) audio.fanfare();
-    ui.after(`${gap(me, b.top)}. 이번 주 최고 ${pt(me.pts)}`, again, board);
+    if (!show && (up || (moved && gain > 0) || (stood && seat < stood))) audio.fanfare();
+    const best = me.rank === 1 && me.pts > (was?.pts ?? 0);
+    ui.after(best ? `이번 주 최고 기록입니다. ${pt(me.pts)}` : `${seatGap(seat, rp, b.tiers ?? [])}. 이번 주 내 최고 ${pt(me.pts)}`, again, board);
   } catch (e) {
     if (mine === game) ui.after((e as Error).message, ["다시 보내기", () => void report(id, sent, used)], board);
   }

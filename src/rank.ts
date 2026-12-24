@@ -1,4 +1,4 @@
-import type { Rank } from "./api";
+import type { Rank, Seat } from "./api";
 
 /** 이번 주가 끝나는 월요일 0시(한국 시간)까지 남은 시간. week은 그 주 월요일 날짜 */
 export function timeLeft(week: string, now: number): string {
@@ -15,6 +15,14 @@ export function gap(me: Rank, top: Rank[]): string {
   const up = top[Math.min(me.rank - 1, top.length) - 1];
   if (!up) return "";
   return up.pts > me.pts ? `${up.rank}위와 ${pt(up.pts - me.pts)} 차이` : `${up.rank}위와 같은 점수`;
+}
+
+/** 티어 순위에서 바로 위 사람과의 차이. 순위표 밖이면 순위표 마지막 사람과 견준다 */
+export function seatGap(rank: number, rp: number, seats: Seat[]): string {
+  if (rank === 1) return "지금 1등입니다";
+  const up = seats[Math.min(rank - 1, seats.length) - 1];
+  if (!up) return "";
+  return up.rp > rp ? `${up.rank}위와 ${(up.rp - rp).toLocaleString("ko")}포인트 차이` : `${up.rank}위와 같은 포인트`;
 }
 
 /** 티어. 한 티어는 100포인트씩 세 칸(3, 2, 1)이고 맨 위만 칸이 없다. goal은 칸마다 넘겨야 하는 한 판의 점수, pay는 한 시즌에 처음 오를 때 받는 코인.

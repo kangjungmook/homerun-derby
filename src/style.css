@@ -349,9 +349,37 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .card .big { font: 800 1.75rem / 1 var(--num); text-align: right; }
 .card .meter { grid-column: 2 / -1; margin: 4px 0; }
 .card .sub { grid-column: 2 / -1; color: var(--muted); font-size: 0.8125rem; line-height: 1.35; }
-.card.plain { grid-template-columns: 1fr auto; padding: 14px 16px; background: var(--tile); }
-.card.plain .sub, .card.plain .who:not(:has(+ .big)) { grid-column: 1 / -1; }
 .card .who:not(:has(+ .big)) { grid-column: 2 / -1; font: 700 var(--fs-m) / 1.3 var(--body); letter-spacing: 0; }
+/* 이번 주에 가장 잘 친 한 판. 순위와 섞이지 않게 표 밖에 따로 건다 */
+.sheet > .record { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0 0 8px; padding: 6px 12px; border-radius: 10px; background: linear-gradient(90deg, oklch(0.85 0.14 88 / 0.2), oklch(0.85 0.14 88 / 0.05)); font-size: var(--fs-s); line-height: 1.2; white-space: nowrap; }
+.record .t { color: oklch(0.87 0.14 88); font-weight: 700; }
+.record .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; text-align: right; }
+.record .p { font: 800 1.125rem / 1 var(--num); }
+/* 순위가 바뀐 것을 한 번 알리는 화면 */
+.menu [data-s="merged"] { background: var(--ink); }
+.menu [data-s="merged"] .sheet { display: flex; flex-direction: column; min-height: 100%; margin: 0; padding-top: calc(var(--top) + 28px); background: radial-gradient(120% 340px at 50% -60px, oklch(0.42 0.06 262), transparent) var(--ink); }
+.menu [data-s="merged"] .sheet::before { display: none; }
+.menu [data-s="merged"] .sheet > * { flex: none; }
+.menu [data-s="merged"] h2 { font-size: clamp(1.75rem, 8.6vw, 2.375rem); line-height: 1.18; }
+.swap { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 18px 0 8px; }
+.swap > div { min-width: 0; padding: 12px 10px 12px 12px; border-radius: 12px; background: var(--tile); }
+.swap p { margin: 0; color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
+.swap h3 { margin: 2px 0 8px; font: 700 var(--fs-m) / 1.25 var(--body); letter-spacing: -0.02em; white-space: nowrap; }
+.swap ol { display: grid; grid: auto-flow / 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.swap li { display: grid; grid-template-columns: 12px 32px 1fr; align-items: center; gap: 7px; min-height: 40px; font-size: var(--fs-s); font-weight: 700; line-height: 1.25; white-space: nowrap; }
+.swap li b { color: var(--muted); font: 700 1.0625rem / 1 var(--num); }
+.swap li i { height: 34px; }
+.swap li em { display: block; color: var(--muted); font-size: 0.75rem; font-style: normal; font-weight: 600; }
+.swap small { display: block; margin-top: 8px; color: var(--muted); font-size: 0.75rem; line-height: 1.4; }
+.swap > div:not(.now) :is(ol, h3) { opacity: 0.55; }
+.swap .now { box-shadow: inset 0 0 0 2px var(--clay); }
+.swap .now p { color: var(--clay); }
+.swap .now small { color: var(--text); }
+[data-s="merged"] .facts b { font: 700 var(--fs-m) / 1.4 var(--body); letter-spacing: -0.02em; }
+[data-s="merged"] .foot { position: sticky; bottom: 0; margin: auto calc(-1 * var(--side)) calc(-16px - var(--bottom)); padding: 20px var(--side) calc(var(--bottom) + 8px); background: linear-gradient(transparent, var(--ink) 20px); }
+[data-s="merged"] .foot .go { width: 100%; margin: 0; }
+[data-s="merged"] .foot .quit { margin-top: 2px; }
+[data-s="tiers"] header .link { margin-left: auto; }
 /* 등급표: 위에 내 단계를 크게, 아래에 오를 순서대로 */
 .mytier { display: grid; grid-template-columns: 124px 1fr; align-items: center; gap: 0 16px; padding: 12px 18px 12px 10px; border-radius: 16px; background: radial-gradient(circle at 72px 50%, color-mix(in oklab, var(--a) 48%, transparent), transparent 210px) var(--tile); }
 .mytier > i:first-child { grid-row: span 3; width: 124px; height: 108px; filter: drop-shadow(0 6px 10px oklch(0 0 0 / 0.45)); }
@@ -425,6 +453,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .climb .t span { color: oklch(0.86 0.14 88); font-size: var(--fs-s); font-weight: 700; }
 .climb .meter { grid-column: 2 / -1; margin: 6px 0; }
 .climb .meter { transition: background-size 0.9s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.climb.fell em { color: var(--muted); }
 .climb.down .t span { color: var(--muted); }
 .climb small { grid-column: 2 / -1; color: var(--muted); font-size: var(--fs-s); }
 .climb.up:not(.shown) .badge { animation: stamp 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
@@ -874,6 +903,14 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .sheet { padding-top: 12px; }
   [data-s="rank"] .sheet { max-height: 100%; }
   .podium li > i, .podium span:nth-of-type(3) { display: none; }
+  .sheet > .record { display: none; }
+  .menu [data-s="merged"] .sheet { padding-top: 14px; }
+  .menu [data-s="merged"] h2 { font-size: 1.375rem; }
+  .swap { margin-top: 10px; }
+  .swap h3 { font-size: var(--fs-s); }
+  .swap > div { padding: 8px; }
+  .swap li { gap: 4px; }
+  [data-s="merged"] .foot .go { min-height: 48px; }
   .card .meter { margin: 2px 0; }
   .card .sub + .sub { display: none; }
   .card .who { font-size: 1.125rem; }

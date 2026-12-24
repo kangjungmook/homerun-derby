@@ -15,7 +15,7 @@ export interface Rank { rank: number; name: string; pts: number; hr: number; bes
 export interface Board { week: string; name: string | null; top: Rank[]; me: Rank | null; champion: Rank | null; kings?: King[];
   /** 능력 랭킹전에는 없다. season은 이번 시즌의 첫날, rp는 내 티어 포인트, gain은 마지막 판에 오르내린 포인트, runs는 이번 시즌에 친 판 */
   season?: string; rp?: number; runs?: number | null; gain?: number | null;
-  /** 이번 시즌의 티어 순서와 그 안의 내 자리 */
+  /** 랭킹전의 순위. 이번 시즌의 티어 포인트 순서와 그 안의 내 자리다. top은 이번 주에 가장 잘 친 한 판의 순서라서 최고 기록에만 쓴다 */
   tiers?: Seat[]; seat?: number | null }
 export interface Seat { rank: number; name: string; rp: number }
 /** 능력 랭킹전에서 이 배트로 이번 주 가장 높은 점수를 낸 사람 */

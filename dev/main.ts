@@ -240,14 +240,14 @@ function home(s: Stats) {
     card("recent", "방금 온 계정", "누르면 자세히 봅니다", h("ul", {}, ...s.accounts.slice(0, 6).map((a) => h("li", {}, button("", see(a), face(a), h("span", {}, h("b", {}, a.name), h("span", { class: "note" }, a.plays ? `게임 ${n(a.plays)}판` : "아직 게임 전")), h("small", { class: `pill ${ago(a.last) === "방금" ? "up" : ""}` }, ago(a.last))))))),
     card("top", "인기 모드", `${span(s)} 한 게임`, five.length ? h("div", { class: "split" }, bubbles(five.map((m) => ({ name: modeName(m.mode), value: m.plays })), "판"),
       h("ul", {}, ...five.map((m, k) => { const i = h("i", { class: `b${k}` }); i.style.width = `${(100 * m.plays) / most}%`; return h("li", {}, art(m.mode), h("b", {}, modeName(m.mode)), h("span", {}, `${n(m.plays)}판`), h("em", {}, i)); }))) : h("p", { class: "note" }, "아직 기록이 없습니다")),
-    h("section", { class: "card podium" }, picture(stadium, "sky"), h("header", {}, h("h2", {}, "이번 주 랭킹"), h("p", { class: "note" }, "랭킹전 1위부터 3위")),
+    h("section", { class: "card podium" }, picture(stadium, "sky"), h("header", {}, h("h2", {}, "이번 주 최고 기록"), h("p", { class: "note" }, "랭킹전 한 판 점수 1위부터 3위")),
       best.length ? h("ol", {}, ...best.map((a, i) => h("li", { class: `p${i}` }, button("", see(a), face(a), h("b", {}, a.name), h("span", { class: "note" }, a.top === null ? "" : `홈런 ${a.top}개`), h("span", { class: "step" }, a.rank))))) : h("p", { class: "note" }, "이번 주 기록이 아직 없습니다"))];
 }
 
 const PER = 10;
 const COLS: [string, (a: Account) => string, (a: Account) => number | string][] = [
   ["닉네임", (a) => a.name, (a) => a.name], ["입장", (a) => said(a.entries), (a) => a.entries], ["온 날", (a) => said(a.days), (a) => a.days], ["쓴 시간", (a) => (a.time.secs ? hms(a.time.secs) : "-"), (a) => a.time.secs], ["게임", (a) => said(a.plays), (a) => a.plays], ["홈런", (a) => said(a.homers), (a) => a.homers],
-  ["최고 비거리", (a) => (a.best ? `${Math.round(a.best)}m` : "-"), (a) => a.best ?? 0], ["이번 주", (a) => (a.rank ? `${n(a.rank)}위` : "-"), (a) => -(a.rank ?? 1e9)], ["마지막", (a) => ago(a.last), (a) => a.last]];
+  ["최고 비거리", (a) => (a.best ? `${Math.round(a.best)}m` : "-"), (a) => a.best ?? 0], ["주간 점수", (a) => (a.rank ? `${n(a.rank)}위` : "-"), (a) => -(a.rank ?? 1e9)], ["마지막", (a) => ago(a.last), (a) => a.last]];
 const SORT = COLS.length - 1;
 const FILTERS: [string, (a: Account) => boolean][] = [["전체", () => true], ["오늘 온 사람", (a) => kday.format(new Date(a.last)) === kday.format(new Date())], ["오늘 가입", (a) => kday.format(new Date(a.created)) === kday.format(new Date())], ["랭킹전 한 사람", (a) => a.ranked > 0], ["로그인 안 함", (a) => !a.google], ["숨긴 사람", (a) => a.time.hidden]];
 const view = { by: SORT, down: true, find: "", at: 0, only: 0 }; // 새로고침해도 보던 자리를 지킨다
@@ -270,7 +270,7 @@ function people(s: Stats) {
     side.replaceChildren(h("header", {}, arcs(), face(a), h("div", {}, h("h2", {}, a.name), h("p", { class: "note" }, `${a.google ? "구글 로그인" : "로그인 안 함"}, ${date(a.created)} 가입`)), h("button", { type: "button", class: "round shut", "aria-label": "닫기", onclick: close }, icon("close"))),
       ...spent(a), h("h3", {}, "기록"),
       h("dl", { class: "facts" }, fact("입장", said(a.entries, "번")), fact("온 날", said(a.days, "일")), fact("게임", said(a.plays, "판")), fact("끝까지", pct(a.finished, a.plays)), fact("홈런", said(a.homers, "개")), fact("최고 비거리", a.best ? `${Math.round(a.best)}m` : "-"), fact("랭킹전 티어", a.ranked ? place(a.time.rp).name : "-"),
-        fact("이번 주 순위", a.rank ? `${n(a.rank)}위` : "-"), fact("랭킹전 최고", a.top === null ? "-" : `홈런 ${a.top}개`), fact("쓰는 기기", a.platform ? `${word(a.platform)}, ${word(a.browser ?? "other")}` : "-")),
+        fact("이번 주 점수 순위", a.rank ? `${n(a.rank)}위` : "-"), fact("랭킹전 최고", a.top === null ? "-" : `홈런 ${a.top}개`), fact("쓰는 기기", a.platform ? `${word(a.platform)}, ${word(a.browser ?? "other")}` : "-")),
       h("h3", {}, "한 모드"), list.length ? rows(list.map(([m, c]) => ({ name: modeName(m), value: c, note: a.time.modes[m] ? hms(a.time.modes[m]) : "" })), "판") : h("p", { class: "note" }, "아직 기록된 게임이 없습니다"),
       hider(a));
   }

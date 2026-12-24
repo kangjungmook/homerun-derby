@@ -34,7 +34,6 @@ const BAT: Record<BatKind, [string, string]> = {
   metal: ["금속 배트", "나무보다 훨씬 멀리 간다. 랭킹전과 대결에서는 못 쓴다"],
 };
 export const batName = (id: BatId) => (inShop(id) ? SHOP[id].name : BAT[id][0]);
-export const record = (r: { pts: number; hr: number }) => `${pt(r.pts)}, 홈런 ${r.hr}개`;
 
 /** 난이도별 최고 기록: 홈런 수가 먼저, 같으면 비거리 */
 export function keepBest(level: Level, hr: number, best: number): boolean {
@@ -125,7 +124,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
+type Screen = "login" | "home" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "merged" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -135,6 +134,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const old = load("seen", "") !== "" || load("noticed", false) || load("drilled", false) || load("google", false);
   if (!old) {
     save("seen", VERSION);
+    save("merged", true);
     save("level", "easy"); // 처음 온 사람은 홈런 맛부터 본다. 바꾸면 그 뒤로는 고른 대로 간다
   }
   const patches = unseen(load("seen", "")).length;
@@ -215,11 +215,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
       <header>
-        <h2 class="boards" role="group" aria-label="랭킹전 종류"><button type="button" data-board="">랭킹전</button><button type="button" data-board="tier">티어</button><button type="button" data-board="1">능력전</button></h2>
-        <button type="button" class="link" data-id="rule" data-go="score">점수 보는 법</button>
+        <h2 class="boards" role="group" aria-label="랭킹전 종류"><button type="button" data-board="">랭킹전</button><button type="button" data-board="1">능력전</button></h2>
         <button type="button" class="link" data-id="toKings" data-go="kings">배트별 1등</button>
         <button type="button" class="link" data-id="toTiers" data-go="tiers">티어 안내</button>
       </header>
+      <p class="record" data-id="record"></p>
       <ol class="podium" data-id="podium" aria-label="1위부터 3위"></ol>
       <ol class="ranks" data-id="ranks" tabindex="0" aria-label="4위부터"></ol>
       <button type="button" class="card" data-id="me" data-go="tiers"></button>
@@ -233,7 +233,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <ol class="kings" data-id="kings" tabindex="0"></ol>
     </div></section>
     <section data-s="score" hidden><div class="sheet">
-      ${head("점수 보는 법", `data-go="rank"`)}
+      ${head("점수 보는 법", `data-go="tiers"`)}
       <p class="say">홈런이 날아간 거리가 점수입니다</p>
       <ol class="sample" aria-label="점수 예시">
         ${gains(SAMPLE).map((g, i) => `<li${g.chain ? "" : ` class="miss"`}><span>${i + 1}구</span><b>${g.chain ? `홈런 ${g.far}m` : "뜬공"}</b><em>${g.bonus ? `${g.chain}개 연속 +${g.bonus}` : ""}</em><strong>${pt(g.far + g.bonus)}</strong></li>`).join("")}
@@ -243,16 +243,29 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <li><b>이어 치면 더 받습니다</b>홈런을 연속으로 칠 때마다 ${RANKED.step}점씩 더 붙습니다. 공 하나에 ${RANKED.cap}점까지입니다</li>
         <li><b>10구째가 홈런이면 계속합니다</b>홈런이 끊길 때까지 공을 더 칩니다</li>
       </ul>
-      <button type="button" class="go" data-go="tiers">티어 보기</button>
+      <button type="button" class="go" data-go="rank">순위 보기</button>
     </div></section>
     <section data-s="tiers" hidden><div class="sheet">
-      ${head("티어", `data-go="rank"`)}
+      ${head("티어", `data-go="rank"`).replace("</header>", `<button type="button" class="link" data-go="score">점수 보는 법</button></header>`)}
       <div class="mytier" data-id="mytier"></div>
-      <p class="say small">한 판의 점수가 목표를 넘으면 오르고, 못 넘으면 내려갑니다. 많이 치는 것보다 잘 치는 것이 중요합니다</p>
+      <p class="say small">한 판의 점수가 목표를 넘으면 오르고, 못 넘으면 내려갑니다. 순위는 티어와 포인트가 높은 순서입니다</p>
       <ol class="tiers" data-id="tiers">
         ${TIERS.map((t, i) => `<li class="t${i}">${badge(i)}<b>${t.name}</b><span>목표 ${t.goal.length > 1 ? `${t.goal[0].toLocaleString("ko")}~${pt(t.goal.at(-1)!)}` : pt(t.goal[0])}</span><em>${t.pay ? `<i class="coin"></i>${t.pay.toLocaleString("ko")}` : ""}</em></li>`).reverse().join("")}
       </ol>
       <p class="note" data-id="season"></p>
+    </div></section>
+    <section data-s="merged" hidden><div class="sheet">
+      <h2>순위와 티어를<br />하나로 합쳤습니다</h2>
+      <p class="say small">내 점수와 티어, 포인트는 그대로입니다. 순위를 매기는 순서만 다릅니다</p>
+      <div class="swap">
+        ${([["전에는", "한 판 점수 순서", [["1", 2, "1,720점"], ["2", 3, "1,500점"]], "낮은 티어가 위에 있기도 했습니다"], ["이제는", "티어 순서", [["1", 3, "1,074포인트"], ["2", 2, "864포인트"]], "티어가 높으면 순위도 높습니다"]] as const).map(([when, title, rows, note], i) => `<div${i ? ` class="now"` : ""}><p>${when}</p><h3>${title}</h3><ol>${rows.map(([n, t, v]) => `<li><b>${n}</b><i>${badge(t, true)}</i><span>${TIERS[t].name}<em>${v}</em></span></li>`).join("")}</ol><small>${note}</small></div>`).join("")}
+      </div>
+      <div class="card" data-id="mergedMe" hidden></div>
+      <ul class="facts">
+        <li><b>순위를 올리려면 목표를 넘기세요</b>한 판의 점수가 목표를 넘으면 포인트가 오르고, 못 넘으면 내려갑니다</li>
+        <li><b>한 판 최고 점수는 기록으로 남습니다</b>이번 주에 가장 잘 친 사람의 이름이 순위표 위에 걸립니다</li>
+      </ul>
+      <div class="foot"><button type="button" class="go" data-go="rank">새 순위 보기</button><button type="button" class="link quit" data-go="home">확인했습니다</button></div>
     </div></section>
     <section data-s="club" hidden><div class="sheet">
       ${head("구단")}
@@ -362,8 +375,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const nick = box.querySelector<HTMLInputElement>("#nick")!;
   let latest: api.Board | null = null;
   let abled: api.Board | null = null; // 능력 랭킹전의 순위표
-  // 보고 있는 순위표. 랭킹전은 이번 주에 가장 잘 친 한 판, 티어는 평소 실력의 순서라서 한 줄에 섞지 않는다
-  let view = load<string>("board", "");
+  // 보고 있는 순위표. 랭킹전은 이번 시즌의 티어 순서, 능력전(1)은 이번 주에 가장 잘 친 한 판의 순서다
+  let view = load<string>("board", "") === "1" ? "1" : "";
   let power = view === "1";
   const shown = () => (power ? abled : latest);
   const saved = load<Pick>("mode", "derby");
@@ -550,7 +563,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if ((s === "make" || s === "key") && off("duel")) s = "rooms";
     // 로그인하지 않았으면 들어올 때마다 로그인 화면부터 보인다
     if (s === "home" && GOOGLE_CLIENT && !load("google", false) && !guest) s = "login";
-    if (s === "home" && (guest || load("google", false))) trackEntry(load("google", false) && !guest ? "google" : "guest");
+    // 하던 사람에게는 순위가 바뀐 것을 한 번 크게 알린다
+    if (s === "home" && old && !load("merged", false)) s = "merged";
+    if ((s === "home" || s === "merged") && (guest || load("google", false))) trackEntry(load("google", false) && !guest ? "google" : "guest");
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     // 탭은 오가는 화면에서만 보인다. 설정처럼 들어갔다 나오는 화면은 뒤로 버튼을 쓴다
@@ -774,7 +789,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const won = mode === "save" ? "연속 세이브" : "연승";
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
-    $("mine").textContent = latest?.me ? `이번 주 ${latest.me.rank}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 주 기록 없음" : "로그인 안 함";
+    $("mine").textContent = latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
     const fast = rushes()[level];
     const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
       ? n.streak ? [`${n.streak}${won}`, "이어 가는 중"] : n.best ? [`${n.best}${won}`, "내 최고"] : ["", ""]
@@ -804,7 +819,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   /** 시상대의 한 자리. 아직 없으면 빈 단만 선다 */
   const step = (rank: number, r: { name: string } | undefined, pic: string, texts: string[]) => {
     const li = document.createElement("li");
-    li.className = `p${rank} ${r && r.name === (view === "tier" ? latest?.name : shown()?.me?.name) ? "me" : ""}`;
+    li.className = `p${rank} ${r && r.name === shown()?.name ? "me" : ""}`;
     if (r) li.append(...(rank === 1 ? [art(CROWN)] : []), ...(pic ? [art(pic)] : []));
     li.append(...cells(document.createElement("p"), r ? [r.name, ...texts] : ["비어 있음"]).children);
     li.append(Object.assign(document.createElement("strong"), { textContent: String(rank), ariaLabel: `${rank}위` }));
@@ -820,12 +835,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $<HTMLButtonElement>("try").disabled = shut || starting;
     if (shut) $("try").textContent = power ? "능력전은 지금 쉬고 있습니다" : "랭킹전은 지금 쉬고 있습니다";
     for (const b of box.querySelectorAll<HTMLElement>("[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === view));
-    const tiers = view === "tier";
-    $("rule").hidden = view !== "";
-    $("toTiers").hidden = !tiers;
+    $("toTiers").hidden = power;
     $("toKings").hidden = !power;
     const now = shown();
     $("me").hidden = !now;
+    $("record").hidden = power || !now?.top.length;
     if (!now) $("podium").replaceChildren();
     if (!now) return $("ranks").replaceChildren(none("순위를 불러오는 중입니다"));
     const { top, me } = now;
@@ -833,10 +847,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const left = timeLeft(now.week, Date.now());
     $("podium").replaceChildren(...[2, 1, 3].map((n) => {
       const s = seats[n - 1], r = top[n - 1];
-      return tiers ? step(n, s, s ? badge(tierOf(s.rp)) : "", s ? [place(s.rp).name, `${s.rp.toLocaleString("ko")}포인트`] : [])
+      return !power ? step(n, s, s ? badge(tierOf(s.rp)) : "", s ? [place(s.rp).name, `${s.rp.toLocaleString("ko")}포인트`] : [])
         : step(n, r, r?.skin ? emblem(r.skin) : "", r ? [pt(r.pts), `홈런 ${r.hr}개`] : []);
     }));
-    const list = tiers ? seats : top, rest = tiers ? seats.slice(3).map(seatRow) : top.slice(3).map(row);
+    const list = power ? top : seats, rest = power ? top.slice(3).map(row) : seats.slice(3).map(seatRow);
     $("ranks").replaceChildren(...(rest.length ? rest : [none(list.length ? "4위 자리가 비어 있습니다" : "아직 기록이 없습니다. 첫 기록을 남겨 보세요")]));
     const mine = $("ranks").querySelector<HTMLElement>(".me");
     if (mine) $("ranks").scrollTop = (($("ranks").clientHeight > 90 ? (mine.previousElementSibling as HTMLElement | null) : null) ?? mine).offsetTop - $("ranks").offsetTop; // 바로 위 사람부터 보인다
@@ -859,15 +873,17 @@ export function createMenu(root: HTMLElement, on: Actions) {
       }));
       return;
     }
+    if (top[0]) $("record").replaceChildren(line("t", "이번 주 최고 기록"), line("n", top[0].name), line("p", pt(top[0].pts)));
     const rp = now.rp ?? 0, { tier, name, k, goal, note } = place(rp);
     const meter = art("", "meter");
     meter.style.setProperty("--v", String(k));
-    card.dataset.go = tiers ? "tiers" : "score";
-    card.className = tiers ? `card t${tier}` : "card plain";
-    if (!on) card.replaceChildren(...(tiers ? [art(badge(tier))] : []), line("who", "로그인하면 도전할 수 있습니다"), line("sub", tiers ? "한 판을 치면 티어가 생깁니다" : `한 판을 치면 순위에 오릅니다. ${left}`));
-    else if (tiers) card.replaceChildren(art(badge(tier)), line("who", name), ...(now.seat ? [line("big", `${now.seat}위`)] : []), meter, line("sub", note), line("sub", `다음 판 목표 ${pt(goal)}`));
-    else if (me) card.replaceChildren(line("who", `이번 주 최고 ${pt(me.pts)}`), line("big", `${me.rank}위`), line("sub", `${gap(me, top)}, ${left}`));
-    else card.replaceChildren(line("who", "이번 주 기록이 아직 없습니다"), line("sub", `한 판을 치면 순위에 오릅니다. ${left}`));
+    card.dataset.go = "tiers";
+    card.className = `card t${tier}`;
+    if (!on) card.replaceChildren(art(badge(tier)), line("who", "로그인하면 도전할 수 있습니다"), line("sub", "한 판을 치면 티어와 순위가 생깁니다"));
+    else card.replaceChildren(art(badge(tier)), line("who", name), ...(now.seat ? [line("big", `${now.seat}위`)] : []), meter, line("sub", note), line("sub", `다음 판 목표 ${pt(goal)}`));
+    $("mergedMe").hidden = !on || !now.seat;
+    $("mergedMe").className = `card t${tier}`;
+    $("mergedMe").replaceChildren(art(badge(tier)), line("who", name), line("big", `${now.seat}위`), line("sub", "지금 내 자리"), line("sub", note));
     $("mytier").className = `mytier t${tier}`;
     $("mytier").replaceChildren(art(badge(tier)), line("who", name), meter.cloneNode(), line("sub", note), line("goal", `다음 판 목표 ${pt(goal)}`));
     $("season").textContent = `시즌의 처음 ${PLACING}판은 배치라서 포인트가 크게 움직입니다. ${now.season ? `${nextSeason(now.season)}에 한 티어 내려가 새 시즌을 시작합니다. ` : ""}코인은 시즌마다 처음 오를 때 받습니다`;
@@ -944,6 +960,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
   /** data-go에 적힌 화면으로 간다 */
   function follow(b: HTMLElement) {
+    if (b.closest('[data-s="merged"]')) {
+      save("merged", true);
+      view = "";
+      power = false;
+      save("board", view);
+    }
     if (b.dataset.go === "install") $("installBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;
     if (b.dataset.go === "notes") {
       $("notesBack").dataset.go = b.closest<HTMLElement>("[data-s]")!.dataset.s;

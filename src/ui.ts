@@ -417,7 +417,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       el.innerHTML = `${badge(c.tier)}<p><strong></strong><em></em></p><p class="t"><b></b><span></span></p><i class="meter" style="--v:${c.start}"></i><small></small>`;
       const put = (sel: string, text: string) => void (el.querySelector(sel)!.textContent = text);
       put("strong", `${c.rank}위`);
-      put("em", c.was === null ? "첫 순위" : rise > 0 ? `▲ ${rise}계단` : "");
+      put("em", c.was === null ? "첫 순위" : rise ? `${rise > 0 ? "▲" : "▼"} ${Math.abs(rise)}계단` : "");
+      el.classList.toggle("fell", rise < 0);
       put(".t b", c.name);
       put(".t span", `${c.gain > 0 ? "+" : ""}${c.gain}포인트`);
       el.classList.toggle("down", c.gain < 0);
