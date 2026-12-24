@@ -21,6 +21,7 @@
 .clubpage .bad { color: oklch(0.8 0.14 30); }
 .clubpage .mid { text-align: center; margin: 12px 0 0; }
 .clubpage .two { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+.clubpage .sheet > .two:last-child, .clubpage .sheet > .link.wide:last-child { margin-bottom: 14px; }
 .clubpage .wide { display: block; margin: 8px auto 0; background: none; color: var(--muted); }
 .clubpage .quiet { display: grid; gap: 4px; margin: auto; padding: 24px 0; text-align: center; color: var(--muted); font-size: 0.9375rem; line-height: 1.45; }
 .clubpage .quiet b { color: var(--text); font-size: 1.0625rem; }

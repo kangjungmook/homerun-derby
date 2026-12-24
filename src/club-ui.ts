@@ -188,7 +188,7 @@ export function createClub(el: HTMLElement, on: Hooks) {
     return html`<button type="button" class="back over" data-do="back" aria-label="뒤로">${raw(ICON.back)}</button><div class="stage"></div><div class="sheet"><div class="title">${pic(c)}<div><h2>${c.name}</h2><p>번호 ${c.code}, ${ENTRY[c.entry]}</p></div>${own ? "" : html`<button type="button" class="dots" data-do="report:club" aria-label="구단 신고">${DOTS}</button>`}</div>${c.say ? html`<p class="quote">${c.say}</p>` : ""}
       <dl class="nums"><div><dt>선수</dt><dd>${c.n}/${CLUB_MAX}</dd></div><div><dt>3연전</dt><dd>${c.won}<em>승</em> ${c.lost}<em>패</em></dd></div><div><dt>최소 티어</dt><dd class="w">${c.tier ? TIERS[c.tier].name : "없음"}</dd></div></dl>
       <ul class="men">${c.men.map((m) => html`<li>${head(m.face)}<b>${m.name}${m.boss ? html`<small>감독</small>` : ""}</b>${raw(badge(tierOf(m.rp), true))}</li>`)}</ul>${said()}
-      ${why ? html`<p class="note mid">${why}</p>` : ""}${own || mine() ? "" : html`<button type="button" class="go" data-do="${asked ? "unask" : logged() ? "join" : "login"}:${c.code}"${raw(why && !asked && logged() ? " disabled" : "")}>${label}</button>`}</div>`;
+      ${why ? html`<p class="note mid">${why}</p>` : ""}${own || mine() ? "" : html`<button type="button" class="go" data-do="${asked ? "unask" : logged() ? "join" : "login"}:${c.code}"${raw(why && !asked && logged() ? " disabled" : "")}>${label}</button>`}${own ? html`<button type="button" class="link wide" data-do="quit">구단 탈퇴</button>` : ""}</div>`;
   };
   const makeButton = () => {
     const short = CLUB_PRICE - coins();
@@ -228,10 +228,12 @@ export function createClub(el: HTMLElement, on: Hooks) {
       ${s.game ? board(s, c) : html`<ol class="days">${[0, 1, 2].map((i) => html`<li><small>${i + 1}차전</small><b>${dayOf(s.day, i)}</b></li>`)}</ol>`}
       ${s.game && !s.over ? html`<div class="sub"><b>오늘 우리 타석</b><small>많이 친 ${COUNTED}명의 홈런을 더합니다</small></div><ul class="men tight">${did.map((b, i) => html`<li class="${i < COUNTED ? "in" : ""}">${head(b.face)}<b>${b.name}</b><span class="r">${b.hr}<em>개</em></span></li>`)}${yet.length ? html`<li class="off">${head(yet[0].face)}<b>${yet.map((b) => b.name).join(", ")}</b><span class="r">아직 안 쳤습니다</span></li>` : ""}</ul>${said()}
       <button type="button" class="go fit" data-do="bat"${raw(done || out ? " disabled" : "")}>${done ? `오늘 홈런 ${s.mine!.hr}개` : out ? "오늘 타석은 끝났습니다" : "내 타석 치기"}<small>${done ? (s.game < 3 ? "내일 다음 경기가 열립니다" : "오늘 밤에 결과가 나옵니다") : out ? "도중에 나간 타석은 기록되지 않습니다" : s.mine ? "이번에 나가면 다시 못 칩니다" : need <= 0 ? "이기고 있습니다. 점수를 더 벌리세요" : need > 10 ? "한 명씩 따라붙으면 됩니다" : `홈런 ${need}개면 앞섭니다`}</small></button>` : said()}
-      ${s.practice && c.boss ? html`<button type="button" class="link wide" data-do="foes">다른 구단에 도전하기</button>` : ""}</div>`;
+      ${c.boss ? html`<div class="two">${s.practice ? html`<button type="button" class="link" data-do="foes">다른 구단에 도전하기</button>` : ""}${s.over ? "" : html`<button type="button" class="link" data-do="giveup">${s.practice ? "연습 그만하기" : s.game ? "기권하기" : "3연전 취소하기"}</button>`}</div>` : ""}</div>`;
   };
   const newsLine = (n: NonNullable<Line["news"]>): [string, string] => {
     if (n.k === "bat") return [`${n.name}님 홈런 ${n.hr}개`, `${n.us} : ${n.them}`];
+    if (n.k === "end" && n.quit) return [n.w![0] > n.w![1] ? `${n.them}의 기권으로 이겼습니다` : `${n.them} 상대로 기권했습니다`, ""];
+    if (n.k === "off") return [`${n.them} 상대 3연전이 취소됐습니다`, ""];
     if (n.k === "end") return [`${n.them}과의 3연전 ${n.w![0] > n.w![1] ? "승리" : n.w![0] < n.w![1] ? "패배" : "무승부"}`, `${n.w![0]} : ${n.w![1]}`];
     return [n.k === "new" ? `${n.name}님이 구단을 만들었습니다` : n.k === "in" ? `${n.name}님이 들어왔습니다` : n.k === "out" ? `${n.name}님이 구단을 떠났습니다` : n.k === "boss" ? `${n.name}님이 새 감독입니다` : n.k === "call" ? `${n.them}에서 도전장이 왔습니다` : `상대는 ${n.them}입니다. 3연전이 잡혔습니다`, ""];
   };
@@ -248,7 +250,7 @@ export function createClub(el: HTMLElement, on: Hooks) {
     ${line2(`선수 ${c.n}/${CLUB_MAX}`, html`<small>${c.series ? "이번 3연전 홈런" : "지난 3연전 홈런"}</small>`)}
     <ul class="men crew">${c.men.map((m) => html`<li>${head(m.face)}<span class="nm"><b>${m.name}${m.boss ? html`<small>감독</small>` : ""}</b><small class="${m.ago <= 0 ? "on" : ""}">${m.me ? "나" : ago(m.ago)}${m.off ? ", 글 안 보는 중" : ""}</small></span>${raw(badge(tierOf(m.rp), true))}<span class="r">${m.hr}<em>개</em></span>${m.me ? html`<span></span>` : html`<button type="button" class="dots" data-do="man:${m.name}" aria-expanded="${String(openMan === m.name)}" aria-label="${m.name} 더 보기">${DOTS}</button>`}</li>
       ${openMan === m.name && !m.me ? html`<li class="acts"><button type="button" data-do="visit:${m.name}">프로필</button><button type="button" data-do="hide:${m.name}:${m.off ? 0 : 1}">${m.off ? "글 보기" : "글 안 보기"}</button>${c.boss ? html`<button type="button" data-do="boss:${m.name}">감독 넘기기</button>` : ""}<button type="button" class="bad" data-do="report:man:${m.name}">신고</button>${c.boss ? html`<button type="button" class="bad" data-do="kick:${m.name}">내보내기</button>` : ""}</li>` : ""}`)}</ul>
-    <div class="two">${c.boss ? html`<button type="button" class="link" data-do="edit">구단 꾸미기</button>` : ""}<button type="button" class="link" data-do="quit">구단 나가기</button></div></div>`;
+    <div class="two">${c.boss ? html`<button type="button" class="link" data-do="edit">구단 꾸미기</button>` : ""}<button type="button" class="link" data-do="quit">구단 탈퇴</button></div></div>`;
   const foesPage = () => html`<div class="sheet full">${top("3연전 상대")}${finder("상대 찾기")}${line2(query ? "찾은 구단" : "도전할 구단", again)}${said()}
     <ul class="clubs" tabindex="0">${(foes ?? []).map((f) => { const sent = mine()?.sent.some((x) => x.club.code === f.code); return html`<li style="${tint(f)}"><button type="button" class="body" data-do="look:${f.code}">${pic(f)}<span><b>${f.name}</b><em>${f.past[0] + f.past[1] ? `통산 ${f.past[0]}승 ${f.past[1]}패` : "처음 만나는 구단"}</em><small><i>${f.n}</i>명, ${record(f)}</small></span></button><button type="button" class="join" data-do="call:${f.code}"${raw(sent || f.busy ? " disabled" : "")}>${sent ? "보냄" : f.busy ? "경기 중" : "도전"}</button></li>`; })}
     ${query || !foes ? "" : html`<li style="${tint(PRACTICE)}"><span class="body">${pic(PRACTICE)}<span><b>연습 구단</b><em>컴퓨터가 치는 구단. 오늘 바로 시작합니다</em><small>이겨도 전적에 남지 않습니다</small></span></span><button type="button" class="join" data-do="practice"${raw(mine()?.series ? " disabled" : "")}>시작</button></li>`}</ul>${foes ? (query && !foes.length ? wait("그런 구단이 없습니다") : "") : wait("상대를 찾는 중입니다")}</div>`;
@@ -258,19 +260,19 @@ export function createClub(el: HTMLElement, on: Hooks) {
       <ol class="days">${[1, 2, 3].map((i) => html`<li><small>${i}차전</small><b>${dayOf(today, i)}</b></li>`)}</ol><p class="rule">오늘 받아들이면 내일 시작합니다. 두 구단이 하루 한 번 같은 공 10개를 치고, 많이 친 ${COUNTED}명의 홈런을 더합니다</p>
       <form data-form="call"><div class="field"><label for="clubCall">한마디</label><input id="clubCall" class="input" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="상대에게 보일 말 (안 적어도 됩니다)" /></div>${said()}<button class="go fit">도전장 보내기<small>상대 감독이 받아들이면 시작합니다</small></button></form></div>`;
   };
-  const verdict = (s: Series) => { const [a, b] = winner(s.scores); return { a, b, title: a > b ? (b === 0 && a === 3 ? "스윕 승리" : "위닝 시리즈") : a < b ? (a === 0 && b === 3 ? "스윕 패배" : "시리즈 패배") : "무승부" }; };
+  const verdict = (s: Series) => { if (s.quit) return s.quit === "them" ? { a: 3, b: 0, title: "기권승" } : { a: 0, b: 3, title: "기권패" }; const [a, b] = winner(s.scores); return { a, b, title: a > b ? (b === 0 && a === 3 ? "스윕 승리" : "위닝 시리즈") : a < b ? (a === 0 && b === 3 ? "스윕 패배" : "시리즈 패배") : "무승부" }; };
   const resultPage = (c: api.Mine) => {
     const s = result!, { a, b, title } = verdict(s), them = s.them ?? PRACTICE;
-    return html`<button type="button" class="back over right" data-do="back" aria-label="닫기">${raw(ICON.close)}</button><div class="stage"></div><div class="sheet done ${a > b ? "won" : ""}"><h2>${title}</h2><p class="tag2">${them.name}, ${a}승 ${b}패${3 - a - b ? ` ${3 - a - b}무` : ""}</p>${board(s, c)}
+    return html`<button type="button" class="back over right" data-do="back" aria-label="닫기">${raw(ICON.close)}</button><div class="stage"></div><div class="sheet done ${a > b ? "won" : ""}"><h2>${title}</h2><p class="tag2">${s.quit ? (s.quit === "them" ? `${them.name}의 기권으로 이겼습니다` : `${them.name} 상대로 기권했습니다`) : `${them.name}, ${a}승 ${b}패${3 - a - b ? ` ${3 - a - b}무` : ""}`}</p>${s.quit ? "" : board(s, c)}
       ${s.mvp ? html`<div class="mvp">${head(s.mvp.face)}<div><small>우리 구단 MVP</small><b>${s.mvp.name}</b></div><span>${s.mvp.hr}<em>홈런</em></span></div>` : ""}${paid ? html`<p class="paid"><i class="coin"></i>${paid}코인을 받았습니다</p>` : ""}
-      ${s.past ? html`<p class="rival">${pic(c)}통산 <b>${s.past[0]} : ${s.past[1]}</b>${pic(them)}</p>` : ""}<div class="go2">${s.them && !s.them.gone && c.boss && !c.series ? html`<button type="button" class="go" data-do="again">다시 도전하기</button>` : html`<button type="button" class="go" data-do="back">확인</button>`}<button type="button" class="link" data-do="boast">자랑하기</button></div></div>`;
+      ${s.past ? html`<p class="rival">${pic(c)}통산 <b>${s.past[0]} : ${s.past[1]}</b>${pic(them)}</p>` : ""}<div class="go2">${s.them && !s.them.gone && c.boss && !c.series ? html`<button type="button" class="go" data-do="again">다시 도전하기</button>` : html`<button type="button" class="go" data-do="back">확인</button>`}${s.quit === "us" ? "" : html`<button type="button" class="link" data-do="boast">자랑하기</button>`}</div></div>`;
   };
   let paid = 0;
   /** 끝난 3연전을 처음 볼 때 결과를 펴고, 한 번이라도 친 사람에게 코인을 준다 */
   function celebrate(s: Series) {
     const { a, b } = verdict(s), done = load<number[]>("clubPaid", []);
     paid = 0;
-    if (s.did && !done.includes(s.id)) {
+    if (s.did && s.quit !== "us" && !done.includes(s.id)) {
       const p = s.practice ? PAY.practice : PAY.series;
       paid = a > b ? p.win : p.play;
       earn([["3연전", paid]]);
@@ -286,7 +288,7 @@ export function createClub(el: HTMLElement, on: Hooks) {
   const story = (n: News): { art: Part; name: string; text: string; big: Part; go: string } => {
     if (n.k === "end") {
       const [w, l] = n.w!, up = w >= l, x = (up ? n.a : n.b)!, y = (up ? n.b : n.a)!, [p, q] = up ? [w, l] : [l, w];
-      return { art: pic(x), name: x.name, text: p === q ? `${y.name}과 3연전 무승부` : `${y.name} 상대로 3연전 ${p === 3 ? "스윕" : "승리"}`, big: html`${p}<u>:</u>${q}`, go: x.gone ? "" : `look:${x.code}` };
+      return { art: pic(x), name: x.name, text: n.v ? `${y.name}의 기권으로 승리` : p === q ? `${y.name}과 3연전 무승부` : `${y.name} 상대로 3연전 ${p === 3 ? "스윕" : "승리"}`, big: n.v ? "" : html`${p}<u>:</u>${q}`, go: x.gone ? "" : `look:${x.code}` };
     }
     if (n.k === "new") { const c = n.a!, room = CLUB_MAX - c.n; return { art: pic(c), name: c.name, text: c.entry !== "invite" && room > 0 ? `선수를 찾습니다. ${room}자리 남음` : "새 구단이 생겼습니다", big: "", go: `look:${c.code}` }; }
     if (n.k === "bat") return { art: head(n.face), name: n.who!, text: `${n.a?.name ?? "구단"} 경기에서 홈런`, big: html`${n.v}<u>개</u>`, go: `visit:${n.who}` };
@@ -474,7 +476,16 @@ export function createClub(el: HTMLElement, on: Hooks) {
     hide: (n, v) => act(() => api.hide(n, v === "1"), () => { lines = []; }),
     boss: (n) => ask(`${n}님에게 감독을 넘깁니다`, "감독만 도전장을 보내고 선수를 받을 수 있습니다", "넘기기", () => void act(() => api.boss(n), () => { openMan = ""; line?.ping(); })),
     kick: (n) => ask(`${n}님을 내보냅니다`, "7일 동안 다시 들어올 수 없습니다", "내보내기", () => void act(() => api.kick(n), () => { openMan = ""; })),
-    quit() { const c = mine()!; ask("구단에서 나갑니다", c.n === 1 ? "마지막 선수가 나가면 구단이 없어집니다" : c.boss ? "감독은 가장 오래된 선수가 이어받습니다" : "다시 들어오려면 가입해야 합니다", "나가기", () => void act(async () => { const h = await api.leave(); line?.ping(); return h; }, () => { found = null; void pull(true); })); },
+    giveup() {
+      const s = mine()!.series!, lose = !s.practice && s.game > 0, them = s.them?.name ?? PRACTICE.name;
+      const [title, text, ok] = s.practice ? ["연습을 그만합니다", "지금까지 친 홈런은 남지 않습니다", "그만하기"] : lose ? ["3연전을 기권합니다", `지금 점수와 상관없이 ${them}에 집니다. 전적과 순위 점수가 깎이고 코인도 받지 못합니다`, "기권하기"] : ["3연전을 취소합니다", "아직 시작하지 않아 전적에 남지 않습니다", "취소하기"];
+      ask(title, text, ok, () => void act(() => api.quit(s.id, lose), () => {
+        line?.ping();
+        const last = mine()?.last;
+        if (last?.id === s.id) { save("clubSaw", last.id); celebrate(last); }
+      }));
+    },
+    quit() { const c = mine()!, on3 = c.series && !c.series.practice && c.series.game > 0 && !c.series.over; ask("구단에서 탈퇴합니다", c.n === 1 ? `마지막 선수가 나가면 구단이 없어집니다${on3 ? ". 하던 3연전은 기권패가 됩니다" : ""}` : c.boss ? "감독은 가장 오래된 선수가 이어받습니다" : "다시 들어오려면 가입해야 합니다", "탈퇴하기", () => void act(async () => { const h = await api.leave(); line?.ping(); return h; }, () => { page = ""; found = null; void pull(true); })); },
     report(k, id) {
       if (k === "club" && looked) return logged() ? accuse({ code: looked.code }, looked.name, looked.say, null, null) : ask("로그인하면 신고할 수 있습니다", "", "로그인하기", () => on.login());
       if (k === "man") { const m = mine()!.men.find((m) => m.name === id); if (m) accuse({ name: m.name }, m.name, "", m.face, m.name); return; }
@@ -484,7 +495,7 @@ export function createClub(el: HTMLElement, on: Hooks) {
     quick: (q) => send(q),
     clap: (_a, _b, b) => clap(b.dataset.do!.slice(5), b),
     invite() { const c = mine()!; void share(`${c.name} 구단에 들어오세요. 홈런 더비 3연전을 같이 합니다`, `${location.origin}/?club=${c.code}.${c.invite}`); },
-    boast() { const c = mine()!, { a, b } = verdict(result!); void share(`${c.name}, ${result!.them?.name ?? PRACTICE.name} 상대로 3연전 ${a}승 ${b}패!`, `${location.origin}/?club=${c.code}`); },
+    boast() { const c = mine()!, { a, b } = verdict(result!); void share(`${c.name}, ${result!.them?.name ?? PRACTICE.name} 상대로 3연전 ${result!.quit ? "기권승" : `${a}승 ${b}패`}!`, `${location.origin}/?club=${c.code}`); },
     bat: () => on.choose(() => void hit()),
   };
   async function hit() {

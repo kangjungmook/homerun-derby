@@ -99,6 +99,7 @@ const DO: Record<string, (q: Q, t: string) => Promise<unknown>> = {
   call: (q, t) => rpc("club_call", { p_token: t, p_code: code(q.code), p_say: text(q.say, 20, "한마디") }),
   reply: (q, t) => rpc("club_reply", { p_token: t, p_id: id(q.id), p_ok: flag(q.ok), p_seeds: seeds() }),
   practice: (_, t) => rpc("club_practice", { p_token: t, p_seeds: seeds() }),
+  quit: (q, t) => rpc("club_quit", { p_token: t, p_id: id(q.id), p_lose: flag(q.lose) }),
   bat(q, t) {
     if (q.rules !== RULES) throw new Refuse("새 버전이 나왔습니다. 새로고침한 뒤 다시 해 주세요");
     return rpc("club_bat", { p_token: t });
