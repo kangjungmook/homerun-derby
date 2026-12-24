@@ -2,7 +2,7 @@ import { instaLink, orWeb } from "./insta";
 import { NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { coinTimes, DOORS, type Door } from "./site";
-import { freshSite, site } from "./site-live";
+import { closed, freshSite, site } from "./site-live";
 import { trackEntry } from "./entry-analytics";
 import { emblem, tintOf, thumb } from "./emblem";
 import { POWERS } from "./power";
@@ -158,6 +158,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <h2>점검 중</h2>
       <p class="note" data-id="closedText" role="status"></p>
       <button type="button" class="go" data-id="reopen">다시 확인하기</button>
+      <button type="button" class="link" data-id="staffIn">개발자 로그인</button>
     </div></section>
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
@@ -425,6 +426,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
     el.replaceChildren(slot, ...(s === "rank" ? [] : [note("다른 폰에서도 내 닉네임과 랭킹 기록을 이어 씁니다. 이메일과 이름은 저장하지 않습니다")]), say);
     googleButton(slot, (c) => void login(c, s, say), () => s === "login" && slot.isConnected && slot.offsetParent !== null).catch(() => (say.textContent = "구글 로그인을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요"));
   }
+  /** 점검 중에 로그인했으면 개발자 계정인지 서버에 묻는다. 아니면 점검 화면으로 돌아간다 */
+  async function recheck() {
+    if (!site().closed.on) return;
+    entry = false;
+    await sync(true);
+  }
   async function login(credential: string, s: Screen, say: HTMLElement) {
     say.textContent = "로그인하는 중";
     try {
@@ -438,6 +445,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         return void ($("nameMsg").textContent = "이 구글 계정으로 쓸 닉네임을 정해 주세요");
       }
       guest = false;
+      await recheck();
       const to = s === "name" ? back : s === "login" ? "home" : s;
       show(to);
       const text = r.merged ? `${r.name} 닉네임으로 이 폰의 기록을 합쳤습니다` : `${r.name} 닉네임으로 로그인했습니다`;
@@ -538,6 +546,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   /** 운영 값을 다시 받아 화면에 맞춘다. 점검이 시작되거나 끝나면 그 화면으로 바꾼다 */
   async function sync(force = false) {
     if (!(await freshSite(force))) return;
+    $("guest").textContent = closed() ? "돌아가기" : "로그인 없이 하기";
     drawNews();
     bell();
     draw();
@@ -545,7 +554,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     purse();
     if (box.hidden) return;
     const shown = box.querySelector<HTMLElement>("[data-s]:not([hidden])")?.dataset.s as Screen;
-    if (site().closed.on !== (shown === "closed") || shown === "rooms") show(shown === "closed" ? "home" : shown);
+    if (closed() ? shown !== "closed" && !(entry && (shown === "login" || shown === "name")) : shown === "closed" || shown === "rooms") show(shown === "closed" ? "home" : shown);
   }
   setInterval(() => { if (site().closed.on && !box.hidden && !document.hidden) void sync(true); }, 30_000);
   $("reopen").addEventListener("click", async () => {
@@ -554,8 +563,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $<HTMLButtonElement>("reopen").disabled = false;
   });
 
+  /** 개발자로 로그인하려 한다. 점검 중에도 로그인 화면까지는 열어 준다 */
+  let entry = new URLSearchParams(location.search).has("login");
   function show(s: Screen) {
-    if (site().closed.on) {
+    if (closed() && entry) {
+      if (s !== "name") s = "login";
+    } else if (closed()) {
       const { text, until } = site().closed;
       $("closedText").textContent = `${text || "더 좋은 경기를 준비하고 있습니다"}${until ? `. ${day.format(new Date(until))}쯤 다시 엽니다` : ""}`;
       s = "closed";
@@ -790,7 +803,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const won = mode === "save" ? "연속 세이브" : "연승";
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
-    $("mine").textContent = latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
+    $("mine").textContent = site().closed.on ? "점검 중, 개발자만 입장" : latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
     const fast = rushes()[level];
     const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
       ? n.streak ? [`${n.streak}${won}`, "이어 가는 중"] : n.best ? [`${n.best}${won}`, "내 최고"] : ["", ""]
@@ -1004,7 +1017,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]")) b.addEventListener("click", () => follow(b));
   if (ig.app) for (const a of box.querySelectorAll<HTMLAnchorElement>(".insta")) a.addEventListener("click", () => orWeb(a));
+  $("staffIn").addEventListener("click", () => {
+    entry = true;
+    show("login");
+  });
   $("guest").addEventListener("click", () => {
+    if (closed()) {
+      entry = false;
+      return show("home");
+    }
     guest = true;
     show("home");
   });
@@ -1093,6 +1114,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       // 닉네임은 정했는데 로그인만 실패했으면 로그인부터 잇는다
       if (!load("token", "")) await api.rename(name);
       if (pending && await api.google(pending)) guest = false;
+      await recheck();
       nick.blur();
       show(back);
       if (back !== "rank") void refresh();

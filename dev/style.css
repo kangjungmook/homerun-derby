@@ -36,6 +36,8 @@ button { cursor: pointer; }
 #app { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100dvh; }
 #app[aria-busy] .main { opacity: 0.55; transition: opacity 0.2s 0.15s; }
 
+.tools .play { display: none; color: inherit; } /* 좁은 화면에서는 왼쪽 메뉴의 게임 열기가 없어 위에 둔다 */
+
 /* 들어오는 문 */
 #app.login { position: relative; isolation: isolate; display: grid; grid-template-columns: auto; place-content: center; padding: 24px; overflow: hidden; background: #0c0f1a; color: #fff; }
 .sky { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; filter: brightness(0.42); }
@@ -49,6 +51,10 @@ button { cursor: pointer; }
 .opening .slot { position: relative; }
 .opening .slot::after { content: "들어가는 중"; position: absolute; inset: 0; display: grid; place-items: center; visibility: visible; font-weight: 700; white-space: nowrap; }
 .bad { min-height: 1.5em; color: #ffb4ac; }
+
+.enter { display: grid; place-content: center; min-height: 46px; margin-top: 12px; border-radius: 15px; background: var(--soft); color: inherit; font-weight: 700; text-decoration: none; }
+.enter:hover { background: var(--line); }
+.enter + .note { margin-top: 6px; }
 
 /* 왼쪽 메뉴 */
 .side { position: sticky; top: var(--gap); align-self: start; display: flex; flex-direction: column; gap: 22px; height: calc(100dvh - 2 * var(--gap)); margin: var(--gap) 0 var(--gap) var(--gap); padding: 22px 14px 14px; border-radius: 26px; background: var(--side); overflow-y: auto; scrollbar-width: none; }
@@ -299,6 +305,7 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
   :root { --gap: 10px; }
   #app { display: block; }
   .brand, nav a { display: none !important; }
+  .tools .play { display: grid; }
   .side { position: fixed; z-index: 4; inset: auto 10px calc(10px + env(safe-area-inset-bottom)); height: auto; margin: 0; padding: 6px; align-items: stretch; border-radius: 24px; background: var(--dark); color: #b9bccb; box-shadow: 0 10px 30px rgb(12 15 26 / 0.3); }
   nav { grid-template-columns: repeat(6, 1fr); }
   nav button { flex-direction: column; gap: 2px !important; width: auto !important; font-size: 12px; border-radius: 18px !important; }

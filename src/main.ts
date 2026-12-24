@@ -35,7 +35,7 @@ import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
 import { hotCells, slugger } from "./sim/save";
 import { playEnd, playStart } from "./play-log";
 import { coinTimes } from "./site";
-import { site } from "./site-live";
+import { closed, site } from "./site-live";
 import { countStay } from "./stay";
 import { boosted, boostFor, coinRate, type Boost } from "./power";
 import { bend, cost, FLICK_PX, flickOff, release, shakeOf } from "./throwing";
@@ -550,7 +550,7 @@ function enter(code: string, role: Player, mode: Mode, power: boolean, ask = fal
   scene.versus(role === 0, role === 1);
   const rule = real ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다. 홈런 3점, 80m 넘는 뜬 타구와 참아 낸 볼은 1점" + (power ? ". 배트마다 능력이 걸립니다" : "");
   const go = () => {
-    if (site().closed.on || site().off.includes("duel")) return stop(site().closed.on ? "지금은 서버 점검 중입니다" : "대결방은 지금 쉬고 있습니다");
+    if (closed() || site().off.includes("duel")) return stop(closed() ? "지금은 서버 점검 중입니다" : "대결방은 지금 쉬고 있습니다");
     audio.unlock();
     void connect(code, role === 0 ? listed : null);
     const mine = match;

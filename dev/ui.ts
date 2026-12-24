@@ -28,3 +28,10 @@ export const hms = (s: number) => {
   const [hh, m, sec] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), Math.floor(s % 60)];
   return [hh ? `${hh.toLocaleString("ko")}시간` : "", hh || m ? `${m}분` : "", `${sec}초`].filter(Boolean).join(" ");
 };
+
+/** 새 창으로 게임을 여는 링크. 점검 중이어도 로그인해서 들어간다. 갈 곳이 늘 같아 주소는 밖에서 받지 않는다 */
+export function toGame(cls: string, ...kids: Kids) {
+  const a = h("a", { class: cls, target: "_blank", rel: "noopener", title: "게임 열기" }, ...kids) as HTMLAnchorElement;
+  a.href = "/?login";
+  return a;
+}

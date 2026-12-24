@@ -49,6 +49,9 @@ async function accountToken(account: string) {
   return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-");
 }
 
+/** 점검 중에도 들어가는 개발자 계정인가 */
+const staff = async (hash: string): Promise<boolean> => !!hash && (await db("rpc/derby_staff", "POST", { p_token: hash })) === true;
+
 async function handle(q: Record<string, unknown>) {
   const token = typeof q.token === "string" && /^[0-9a-f-]{36}$/.test(q.token) ? q.token : null;
   const hash = token ? await sha(token) : "";
@@ -70,7 +73,10 @@ async function handle(q: Record<string, unknown>) {
     await db("rpc/derby_stay", "POST", { p_token: hash, p_visitor: visitor, p_secs: q.secs });
     return { recorded: true };
   }
-  if (q.do === "site") return db("rpc/derby_site", "POST", {});
+  if (q.do === "site") {
+    const s = await db("rpc/derby_site", "POST", {});
+    return s.doc?.closed?.on ? { ...s, staff: await staff(hash) } : s;
+  }
   const power = q.power !== undefined; // 능력 랭킹전
   if (q.do === "board") return board(hash, power);
 
@@ -112,7 +118,7 @@ async function handle(q: Record<string, unknown>) {
   if (q.do === "start") {
     // 하던 판은 끝까지 기록되도록 시작할 때만 막는다
     const { doc } = await db("rpc/derby_site", "POST", {}), site = doc && parseSite(doc);
-    if (site?.closed.on) throw new Refuse("지금은 서버 점검 중입니다");
+    if (site?.closed.on && !(await staff(hash))) throw new Refuse("지금은 서버 점검 중입니다");
     if (site?.off.includes(power ? "ability" : "ranked")) throw new Refuse(`${power ? "능력전" : "랭킹전"}은 지금 쉬고 있습니다`);
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     const run = await db("rpc/derby_start", "POST", { p_token: hash, p_seed: seed });

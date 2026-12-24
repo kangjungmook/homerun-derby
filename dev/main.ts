@@ -15,7 +15,7 @@ import stadium from "./stadium.webp";
 import { manage } from "./manage";
 import { clock, spent } from "./time";
 import type { Account, Stats } from "./types";
-import { button, card, hms, icon, ICON, picture, table, type Kids } from "./ui";
+import { button, card, hms, icon, ICON, picture, table, type Kids, toGame } from "./ui";
 
 const ENDPOINT = "https://taglvsjsbbxydyguidbs.supabase.co/functions/v1/derby-admin";
 const KEY = "sb_publishable_0e33I6iouoQRvWZ_07RKBw_0bAVhPvg"; // 공개용 키. 이것만으로는 아무것도 볼 수 없다
@@ -169,19 +169,17 @@ function draw(s: Stats) {
   const page = here(), [title, , body] = PAGES[page], t = s.total;
   const range = h("div", { class: "seg", role: "group", "aria-label": "기간" }, ...[1, 7, 30, 90].map((d) => h("button", { type: "button", "aria-pressed": String(d === s.days), onclick: () => { days = d; void open(); } }, d === 1 ? "오늘" : `${d}일`)));
   // 다 만든 뒤에 바꾼다. 응답이 망가졌으면 보던 화면이 그대로 남는다
-  const game = h("a", { target: "_blank", rel: "noopener" }, icon("open"), h("span", {}, "게임 열기")) as HTMLAnchorElement;
-  game.href = "/";
   const quick = h("input", { type: "search", placeholder: "닉네임 찾기", "aria-label": "닉네임 찾기", maxlength: 8, autocomplete: "off" }) as HTMLInputElement;
   const seek = h("form", { class: "find", role: "search", onsubmit: (e: Event) => { e.preventDefault(); [view.find, view.only, view.at, chosen] = [quick.value.trim().toLowerCase(), 0, 0, -1]; location.hash = "people"; } }, icon("find"), quick);
   const parts = [
     h("aside", { class: "side" },
       h("div", { class: "brand" }, picture("/icon-192.png", "logo"), h("b", {}, "홈런 더비")),
-      h("nav", { "aria-label": "메뉴" }, h("p", {}, "메뉴"), ...(Object.keys(PAGES) as Page[]).map((k) => button("", () => { chosen = -1; location.hash = k; }, icon(PAGES[k][1]), h("span", {}, PAGES[k][0]), k === "people" ? h("small", {}, n(t.accounts)) : null)), h("p", {}, "바로가기"), game),
+      h("nav", { "aria-label": "메뉴" }, h("p", {}, "메뉴"), ...(Object.keys(PAGES) as Page[]).map((k) => button("", () => { chosen = -1; location.hash = k; }, icon(PAGES[k][1]), h("span", {}, PAGES[k][0]), k === "people" ? h("small", {}, n(t.accounts)) : null)), h("p", {}, "바로가기"), toGame("", icon("open"), h("span", {}, "게임 열기"))),
       h("dl", { class: "sofar" }, arcs(), h("dt", {}, "지금까지"), ...([["계정", t.accounts, "명"], ["입장", t.entries, "번"], ["게임", t.plays, "판"], ["랭킹전", t.ranked, "판"]] as const).map(([k, v, u]) => h("dd", {}, h("span", {}, k), h("b", {}, `${n(v)}${u}`))))),
     h("div", { class: "main" },
       h("header", { class: "bar" }, h("div", {}, h("h1", {}, title), h("p", { class: "note", id: "say", role: "status" }, `${when(s.now)} 기준`)),
         ...(page === "people" ? [] : page === "manage" ? [seek] : [seek, range]),
-        h("div", { class: "tools" }, h("button", { type: "button", class: "round", "aria-label": "새로고침", title: "새로고침", onclick: () => void open() }, icon("refresh")),
+        h("div", { class: "tools" }, toGame("round play", icon("open")), h("button", { type: "button", class: "round", "aria-label": "새로고침", title: "새로고침", onclick: () => void open() }, icon("refresh")),
           h("button", { type: "button", class: "round", "aria-label": "로그아웃", title: "로그아웃", onclick: () => void leave() }, icon("out")))),
       h("div", { class: `page ${page}` }, ...body(s).filter((x) => x !== null))),
     tipBox()];

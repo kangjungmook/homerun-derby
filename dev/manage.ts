@@ -1,7 +1,7 @@
 import { ARTS, changes, coinTimes, DOORS, GOES, MAX, parseSite, PLAIN, type Door, type Notice, type Site } from "../src/site";
 import { h } from "./dom";
 import type { Stats } from "./types";
-import { button, card, icon, type Kids } from "./ui";
+import { button, card, icon, toGame, type Kids } from "./ui";
 
 /** 고치는 중인 값. 다른 메뉴에 갔다 와도 저장하기 전까지 남아 있다 */
 let draft: Site | null = null;
@@ -90,7 +90,8 @@ export function manage(s: Stats, post: (act: "set", value: object) => Promise<st
     cols(card("", "공지", "맨 위부터 게임의 공지에 보입니다. 누르면 고칩니다", list, add),
       card("", "바꾼 기록", "최근 20번", s.more.log.length ? h("ul", { class: "log" }, ...s.more.log.map((l) => h("li", {}, h("span", {}, l.what.join(", ")), h("small", { class: "note" }, said.format(new Date(l.at)))))) : h("p", { class: "note" }, "아직 바꾼 적이 없습니다"))),
     cols(card("", "서버 점검", "켜면 게임 대신 점검 안내가 보입니다. 하던 판은 끝까지 하고 기록도 남습니다", state(now.closed.on, now.closed.on ? "지금 게임을 닫아 두었습니다" : "게임이 열려 있습니다"),
-      toggle("게임 닫기", d.closed.on, (v) => { d.closed.on = v; }), line("안내 글", d.closed.text, MAX.closed, (v) => { d.closed.text = v; }, "더 좋은 경기를 준비하고 있습니다"), when("다시 여는 때. 알려 주기만 합니다", d.closed.until, (v) => { d.closed.until = v; })),
+      toggle("게임 닫기", d.closed.on, (v) => { d.closed.on = v; }), line("안내 글", d.closed.text, MAX.closed, (v) => { d.closed.text = v; }, "더 좋은 경기를 준비하고 있습니다"), when("다시 여는 때. 알려 주기만 합니다", d.closed.until, (v) => { d.closed.until = v; }),
+      toGame("enter", "점검 중에도 게임 들어가기"), h("p", { class: "note" }, "개발자 계정으로 게임에 로그인하면 닫혀 있어도 들어갑니다")),
       card("", "경기 열고 닫기", "끄면 게임에서 고를 수 없습니다. 홈런 더비는 늘 열려 있습니다", ...(Object.keys(DOORS) as Door[]).map((k) => toggle(DOORS[k], !d.off.includes(k), (v) => { d.off = v ? d.off.filter((x) => x !== k) : [...d.off, k]; }))),
       card("", "코인 이벤트", "경기로 버는 코인을 늘립니다. 티어 보상은 그대로입니다", state(live > 1, live > 1 ? `지금 ${live}배로 주고 있습니다${now.coin.until ? `. ${said.format(new Date(now.coin.until))}까지` : ""}` : "평소대로 주고 있습니다"), times, until)),
     bar);
