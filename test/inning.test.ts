@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFIG as C, LEVELS, REAL_BAT, type Level } from "../src/config";
+import { CONFIG as C, LEVELS, REAL_BAT, BOSS_AIM, type Level } from "../src/config";
 import { aimSwing } from "../src/gesture";
 import { rng } from "../src/sim/math";
 import { launch, type Outcome, type SwingResult } from "../src/sim/contact";
@@ -165,7 +165,7 @@ function season(level: Level, real: boolean, shake = 1) {
   const c = structuredClone(C);
   Object.assign(c.pitch, LEVELS[level].pitch);
   Object.assign(c.swing, LEVELS[level].swing, real && REAL_BAT.swing[level]);
-  if (real) Object.assign(c.input, REAL_BAT.input);
+  Object.assign(c.input, real ? REAL_BAT.input : BOSS_AIM);
   c.swing = realSwing(c.swing, c);
   const r = rng(5), g = () => (r() + r() + r() + r() - 2) * 1.73 * shake;
   let [hits, homers, won] = [0, 0, 0];
@@ -182,7 +182,7 @@ function season(level: Level, real: boolean, shake = 1) {
   return [homers / hits, won / 70];
 }
 it("실전 야구에서는 안타의 대부분이 홈런이 아니고, 그래도 이길 만하다", () => {
-  expect(season("easy", false)[0]).toBeGreaterThan(0.6); // 더비의 수치를 그대로 쓰면 거의 다 넘어간다
+  expect(season("easy", false)[0]).toBeGreaterThan(0.6); // 늘 같은 각으로 뜨고 쉬움의 힘을 그대로 쓰면 거의 다 넘어간다
   for (const l of ["easy", "normal"] as Level[]) {
     const [share, won] = season(l, true);
     expect(share, l).toBeLessThan(0.25);

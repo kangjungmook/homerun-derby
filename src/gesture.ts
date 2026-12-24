@@ -78,7 +78,7 @@ export function aimSwing(pitch: Pitch, x: number, y: number, at: number, c: Conf
   const k = I.aimMiss * Math.max(0, 1 - I.aimLock / Math.max(1e-6, Math.hypot(dx, dy)));
   const missX = dx * k;
   const late = within((at - pitch.plateSec * 1000) / S.whiffMs, -1, 1);
-  const lift = I.aimLift + I.aimTilt * (late * I.lateLift + (pitch.plateY - I.midY) * I.heightLift);
+  const lift = I.aimLift + late * I.aimLate + (pitch.plateY - I.midY) * I.aimHigh;
   const missY = dy * k + (lift / S.launchDegPerMiss) * S.whiffHeight;
   const mm = (v: number, [lo, hi]: number[]) => Math.round(within(v, lo, hi) * 1000);
   return { t: Math.max(0, Math.round(at * 10)), x: mm(pitch.plateX - missX, I.aimX), y: mm(pitch.plateY - missY, I.aimY), a: Math.round(pitch.plateX * I.aimPull * 10) || 0, s: Math.round(S.fullSpeed * I.aimPower * 1000) };
@@ -92,8 +92,12 @@ export function steady(path: Touch[], pitch: Pitch, up: number, c: Config): Touc
   return path.slice(Math.max(0, from)).reduce((a, p) => (far(p) <= far(a) ? p : a));
 }
 
+/** 짐작한 도착점은 진짜 도착점에서 이보다 멀리 뜨지 않는다 (m) */
+const STRAY = 0.45;
+
 /** 지금까지의 공만 보고 짐작한 도착점. 휘는 공은 다가올수록 제자리로 꺾인다. bend는 투수 쪽에서 본 [오른쪽, 아래] m */
 export function guess(pitch: Pitch, ms: number, bend: [number, number]): [number, number] {
   const left = 1 - within(ms / (pitch.plateSec * 1000), 0, 1);
-  return [pitch.plateX + bend[0] * left * left, pitch.plateY + bend[1] * left * left];
+  const k = left * left * STRAY / (Math.hypot(...bend) + STRAY); // 크게 휘는 공도 스트라이크 존 근처에서 꺾여 들어온다
+  return [pitch.plateX + bend[0] * k, pitch.plateY + bend[1] * k];
 }

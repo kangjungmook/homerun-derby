@@ -129,7 +129,8 @@ export const CONFIG = {
     aimPower: 0.9, // 동그라미를 맞추고 손을 뗀 스윙의 힘. 가장 센 스윙이 1
     aimLift: 8, // 도, 정확히 맞춘 스윙이 더 뜨는 각
     aimPull: 0, // 도/m, 몸쪽 공은 왼쪽으로 당겨지고 바깥쪽 공은 오른쪽으로 밀리는 각
-    aimTilt: 0, // 공 높이와 타이밍에 따라 뜨고 구르는 비율. 1이면 휘두르기와 같다
+    aimLate: 18, // 도, 타이밍이 허용치 끝까지 늦으면 뜨고 그만큼 이르면 깔리는 각
+    aimHigh: 15, // 도/m, 높은 공이 더 뜨는 각
     aimGain: 1.3, // 손가락 이동 대비 동그라미 이동 배율
     follow: 0.5, // 배트가 공의 좌우를 따라가는 비율
     chase: 0.7, // 스트라이크존을 벗어난 거리만큼 더 빗나가는 비율
@@ -199,9 +200,12 @@ export const LEVELS: Record<Level, { pitch: Partial<Config["pitch"]>; swing: Par
  * 주자가 쌓일 틈이 없다. 도장깨기는 투수마다 수치를 따로 맞췄으므로 쓰지 않는다
  */
 export const REAL_BAT: { input: Partial<Config["input"]>; swing: Record<Level, Partial<Config["swing"]>> } = {
-  input: { aimLift: 3, aimTilt: 0.5, aimPull: 80 },
+  input: { aimLift: 3, aimLate: 15, aimHigh: 22.5, aimPull: 80 },
   swing: { easy: { batKmh: 126 }, normal: {}, hard: {} },
 };
+
+/** 도장깨기는 투수마다 난이도를 맞춰 두었으므로, 조준한 스윙이 늘 같은 각으로 뜬다 */
+export const BOSS_AIM: Partial<Config["input"]> = { aimLate: 0, aimHigh: 0 };
 
 /** 10구 더비를 이만큼 치면 권할 난이도. 알맞으면 null */
 export const nextLevel = (level: Level, hr: number): Level | null =>

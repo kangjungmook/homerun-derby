@@ -124,6 +124,8 @@ it("휘는 공의 도착점은 다가올수록 제자리로 온다", () => {
   const off = [0, 0.5, 1].map((k) => Math.hypot(...guess(mid, k * mid.plateSec * 1000, [0.3, 0.2]).map((v, i) => v - [mid.plateX, mid.plateY][i])));
   expect(off[0]).toBeGreaterThan(off[1]);
   expect(off[2]).toBeCloseTo(0);
+  const far = guess(mid, 0, [-0.56, 1.65]); // 커브. 전광판까지 올라가면 어디를 볼지 알 수 없다
+  expect(Math.hypot(far[0] - mid.plateX, far[1] - mid.plateY)).toBeLessThan(0.45);
 });
 
 it("사람이 칠 때 두 방식의 홈런 비율이 비슷하고, 조준 실력이 결과를 가른다", () => {
@@ -139,4 +141,13 @@ it("사람이 칠 때 두 방식의 홈런 비율이 비슷하고, 조준 실력
   expect(Math.abs(usual - swiped)).toBeLessThan(0.06);
   expect(good).toBeGreaterThan(usual * 2);
   expect(rough).toBeLessThan(usual * 0.6);
+});
+
+it("조준한 스윙은 늦으면 뜨고 이르면 깔리며, 정확한 타이밍은 웬만한 공을 넘긴다", () => {
+  expect(aimed(0, 0, 25).launchDeg).toBeGreaterThan(aimed().launchDeg);
+  expect(aimed(0, 0, -25).launchDeg).toBeLessThan(aimed().launchDeg);
+  const pitches = Array.from({ length: 30 }, (_, i) => makePitches(i + 1, C)).flat();
+  const share = (ms: number) => pitches.filter((p) => aimed(0, 0, ms, p).outcome === "homerun").length / pitches.length;
+  expect(share(0)).toBeGreaterThan(0.8);
+  for (const ms of [-27, 27]) expect(share(ms), `${ms}ms`).toBeLessThan(0.6);
 });
