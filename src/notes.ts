@@ -7,6 +7,9 @@ interface Note { v: string; art: Art; date: string; title: string; items: [Kind,
  * 가운데 숫자는 새로 할 것이 생겼을 때, 끝 숫자는 고치기만 했을 때 올린다. 게임하는 사람이 알아들을 말로 적는다
  */
 export const NOTES: Note[] = [
+  { v: "1.12.2", art: "icon", date: "2026.12.24", title: "인스타에서 만나요", items: [
+    ["추가", "공지와 패치노트에서 인스타그램으로 바로 갑니다. 업데이트 소식을 올리고 댓글로 의견을 받습니다"],
+  ] },
   { v: "1.12.1", art: "derby", date: "2026.12.24", title: "긴급 패치: 직구만 던집니다", items: [
     ["개선", "홈런 더비, 30초 더비, 랭킹전, 능력전에서 직구만 던집니다. 공은 뒤로 갈수록 조금씩 빨라집니다"],
     ["개선", "변화구는 실전 야구와 도장깨기, 친구와의 대결에서 그대로 나옵니다"],
@@ -89,8 +92,11 @@ export const NOTES: Note[] = [
   ] },
 ];
 export const VERSION = NOTES[0].v;
-/** 공지. 새것을 맨 위에 적는다. id는 한 번 정하면 바꾸지 않고(읽었는지를 이것으로 안다), go는 눌렀을 때 갈 화면이다 */
-export const NEWS: { id: string; art: Art; title: string; text: string; go: "rooms" | "install" }[] = [
+/** 업데이트 소식을 올리고 의견을 받는 곳 */
+export const INSTA = "https://www.instagram.com/jungmook.dev/";
+/** 공지. 새것을 맨 위에 적는다. id는 한 번 정하면 바꾸지 않고(읽었는지를 이것으로 안다), go는 눌렀을 때 갈 화면이다. insta면 밖의 INSTA로 간다 */
+export const NEWS: { id: string; art: Art; title: string; text: string; go: "rooms" | "install" | "insta" }[] = [
+  { id: "insta", art: "icon", title: "업데이트 소식은 인스타에서", text: "댓글로 의견을 남겨 주세요", go: "insta" },
   { id: "rooms", art: "real", title: "대결방이 열렸습니다", text: "모르는 사람과도 1대1로 겨뤄 보세요", go: "rooms" },
   { id: "install", art: "icon", title: "앱으로 설치하기", text: "주소창 없이 전체 화면으로 합니다", go: "install" },
 ];

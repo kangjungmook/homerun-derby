@@ -364,7 +364,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .ranked .far { font-size: clamp(3rem, 15vw, 4rem); }
 /* 대결방 목록 */
 .sheet > .rooms { display: grid; grid: auto-flow / minmax(0, 1fr); align-content: start; gap: 8px; height: min(46vh, 400px); margin: 0; padding: 2px 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
-.rooms button { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 6px 14px 6px 6px; border-radius: 14px; background: var(--tile); text-align: left; }
+.rooms button, .insta { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 6px 14px 6px 6px; border-radius: 14px; background: var(--tile); text-align: left; }
 .rooms img { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; object-position: 50% 30%; }
 .rooms span { flex: 1; min-width: 0; }
 .rooms b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 1.0625rem / 1.35 var(--body); letter-spacing: -0.03em; }
@@ -381,7 +381,16 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .rooms .none small { font: 500 var(--fs-s) / 1.4 var(--body); }
 .sheet > .news { height: min(46vh, 400px); }
 .news b { font-size: var(--fs-m); }
-.news button::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border: solid var(--muted); border-width: 2px 2px 0 0; rotate: 45deg; }
+.news .insta b { white-space: normal; word-break: keep-all; }
+/* 인스타그램으로 가는 줄. 공지와 패치노트의 맨 위 카드에 있다 */
+.insta { color: var(--text); text-decoration: none; }
+.insta i { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 10px; background: var(--clay); color: var(--ink); }
+.insta .ic { width: 32px; height: 32px; }
+.notes .insta { min-height: 60px; margin: 0 16px 16px; padding: 8px 14px 8px 8px; background: oklch(0.24 0.03 262); }
+.notes .insta i { width: 44px; height: 44px; }
+.notes .insta .ic { width: 26px; height: 26px; }
+.notes .insta span { flex: 1; font: 800 1rem / 1.3 var(--body); letter-spacing: -0.03em; word-break: keep-all; }
+.insta::after, .news button::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border: solid var(--muted); border-width: 2px 2px 0 0; rotate: 45deg; }
 .news .new::after { width: auto; height: auto; margin: 0; padding: 0 8px; border: 0; border-radius: 10px; background: oklch(0.6 0.22 27); content: "NEW"; font: 700 0.875rem / 20px var(--num); rotate: none; }
 [data-s="rooms"] h2 small { margin-left: 4px; color: var(--clay); font: 700 1.25rem / 1 var(--num); letter-spacing: 0; }
 [data-s="make"] .row { border: 0; }

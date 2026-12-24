@@ -1,4 +1,4 @@
-import { NEWS, NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
+import { INSTA, NEWS, NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
 import { emblem, tintOf } from "./emblem";
@@ -136,6 +136,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const read = new Set(load<string[]>("read", load("noticed", false) ? ["install"] : []));
   const unread = new Set(news.map((n) => n.id).filter((id) => !read.has(id)));
   const head = (title: string, back = "") => `<header>${back && `<button type="button" class="back" ${back} aria-label="뒤로">${ICON.back}</button>`}<h2>${title}</h2></header>`;
+  const insta = (inside: string, more = "") => `<a class="insta" href="${INSTA}" target="_blank" rel="noopener"${more}><i>${ICON.insta}</i><span>${inside}</span></a>`;
   const tile = (k: Pick, art: string) =>
     `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span></label>`;
   box.innerHTML = `
@@ -295,7 +296,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <section data-s="news" hidden><div class="sheet">
       ${head("공지", `data-go="home"`)}
       <ul class="rooms news" tabindex="0" aria-label="공지 목록">
-        ${news.map((n) => `<li><button type="button" data-go="${n.go}" data-news="${n.id}"><img src="${COVER[n.art as Exclude<Art, "rank">]}" alt="" /><span><b>${n.title}</b><small>${n.text}</small></span></button></li>`).join("")}
+        ${news.map((n) => n.go === "insta" ? `<li>${insta(`<b>${n.title}</b><small>${n.text}</small>`, ` data-news="${n.id}"`)}</li>` : `<li><button type="button" data-go="${n.go}" data-news="${n.id}"><img src="${COVER[n.art as Exclude<Art, "rank">]}" alt="" /><span><b>${n.title}</b><small>${n.text}</small></span></button></li>`).join("")}
       </ul>
     </div></section>
     <section data-s="notes" hidden><div class="sheet">
@@ -304,7 +305,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         ${NOTES.map((n, i) => `<li>
           <div class="cover ${n.art}">${n.art === "rank" ? `<i class="t5">${badge(5)}</i>` : `<img src="${COVER[n.art]}" alt="" loading="lazy" />`}
             <p><b>${n.v}</b>${i ? "" : "<em>지금 버전</em>"}</p><h3>${n.title}</h3><time>${n.date}</time></div>
-          <ul>${n.items.map(([k, t]) => `<li><b class="${KIND[k]}">${k}</b><span>${t}</span></li>`).join("")}</ul></li>`).join("")}
+          <ul>${n.items.map(([k, t]) => `<li><b class="${KIND[k]}">${k}</b><span>${t}</span></li>`).join("")}</ul>${i ? "" : insta("<b>업데이트 소식은 인스타에서</b>")}</li>`).join("")}
       </ol>
     </div></section>
     <section data-s="way" hidden><div class="sheet">
@@ -841,6 +842,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
       if (b.dataset.news) unread.delete(b.dataset.news);
       show(b.dataset.go as Screen);
+    });
+  for (const a of box.querySelectorAll<HTMLElement>("a[data-news]"))
+    a.addEventListener("click", () => {
+      unread.delete(a.dataset.news!);
+      a.classList.remove("new");
     });
   $("guest").addEventListener("click", () => {
     guest = true;
