@@ -111,3 +111,32 @@ test("실전 야구도 두 폰이 같고, 던지는 사람은 이닝이 바뀔 �
   a.hear(wire(createMatch({ id: "b", role: 1, name: "두리", bat: "metal" })));
   expect(a.trouble).toBe("version");
 });
+
+test("능력을 켠 방에서는 배트의 능력까지 두 폰이 똑같이 계산하고, 끈 방과는 이어지지 않는다", () => {
+  const make = (power: boolean) => {
+    const a = createMatch({ id: "a", role: 0, name: "하나", bat: "standard", skin: "wave", power });
+    const b = createMatch({ id: "b", role: 1, name: "두리", bat: "standard", skin: "melon", power });
+    b.hear(wire(a));
+    a.hear(wire(b));
+    b.hear(wire(a));
+    return [a, b] as const;
+  };
+  const far = [true, false].map((power) => {
+    const [a, b] = make(power);
+    expect([a.skins(), b.skins()]).toEqual([["wave", "melon"], ["wave", "melon"]]);
+    for (let i = 0; i < 6; i++) turn(a, b);
+    const [x, y] = [a.play([...a.log]), b.play([...b.log])];
+    expect(y).toEqual(x);
+    return x.turns.map((t) => t.swing.distance);
+  });
+  // 1번(수박)은 세 번째 공, 0번(파도)은 아직 첫 공이다
+  expect(far[0].map((d, i) => d !== far[1][i])).toEqual([false, false, true, false, false, false]);
+  const [on] = make(true);
+  const off = createMatch({ id: "c", role: 1, name: "세찌", bat: "standard" });
+  off.hear({ ...wire(on), to: null });
+  expect(off.trouble).toBe("version");
+  // 쥔 배트와 종류가 다른 겉모습은 믿지 않는다
+  const liar = createMatch({ id: "d", role: 0, name: "네찌", bat: "standard", power: true });
+  liar.hear({ ...wire(make(true)[1]), to: null, skin: "flame" });
+  expect(liar.peer!.skin).toBe("standard");
+});

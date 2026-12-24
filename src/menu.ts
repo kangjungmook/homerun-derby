@@ -106,7 +106,7 @@ interface Actions {
   save(level: Level): void;
   ranked(run: string, seed: number): void;
   /** 대결 방을 만든다. key는 비밀번호이고, 없으면 누구나 들어온다 */
-  host(mode: Mode, key: string): void;
+  host(mode: Mode, key: string, power: boolean): void;
   join(room: Listed, key: string): void;
   /** 설정이 바뀔 때마다 */
   changed(): void;
@@ -242,6 +242,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
           ${([["derby", derbyArt], ["real", realArt]] as const).map(([k, a], i) => `<label><input type="radio" name="duel" value="${k}"${i ? "" : " checked"} /><span><img src="${a}" alt="" /><b>${MODE[k][0]}</b></span></label>`).join("")}
         </div>
         <p class="note" data-id="duelRule"></p>
+        <label class="row" data-id="powerRow"><span>배트 능력 쓰기<small></small></span><input type="checkbox" data-id="powers" checked /></label>
         <label class="row">비밀번호 걸기<input type="checkbox" data-id="locked" /></label>
         <input class="key" data-id="newKey" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="숫자 4자리" aria-label="비밀번호 숫자 4자리" hidden />
         <p class="note bad" data-id="makeMsg" role="alert"></p>
@@ -428,10 +429,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       const b = Object.assign(document.createElement("button"), { type: "button", disabled: r.busy });
       const text = document.createElement("span");
       text.append(line("b", `${r.name}님의 방`), line("small", MODE[r.mode][0]));
+      if (r.power) text.lastElementChild!.append(Object.assign(line("i", "능력전"), { className: "able" }));
       const state = line("em", r.busy ? "경기 중" : "들어가기");
       state.append(line("small", r.busy ? "2/2" : "1/2"));
       b.append(Object.assign(document.createElement("img"), { src: r.mode === "real" ? realArt : derbyArt, alt: "" }), text, ...(r.lock ? [art(ICON.lock, "lock")] : []), state);
-      if (r.lock) b.setAttribute("aria-label", `${r.name}님의 방, ${MODE[r.mode][0]}, 비밀번호 있음`);
+      if (r.lock) b.setAttribute("aria-label", `${r.name}님의 방, ${r.power ? "능력전" : MODE[r.mode][0]}, 비밀번호 있음`);
       b.addEventListener("click", () => {
         if (!r.lock) return play(() => on.join(r, ""));
         wanted = r;
@@ -527,7 +529,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("batName").textContent = batName(id);
     $("batNote").textContent = inShop(id) ? `${BAT[k][0]}${k === "standard" ? "과" : "와"} 성능이 같다` : BAT[k][1];
     $("batPower").style.setProperty("--tint", tintOf(id));
-    $("batPower").innerHTML = `${emblem(id)}<div><b>${POWERS[id].name}</b><p>${POWERS[id].about}</p><small>홈런 더비, 30초 더비 전용</small></div>`;
+    $("batPower").innerHTML = `${emblem(id)}<div><b>${POWERS[id].name}</b><p>${POWERS[id].about}</p><small>더비와 능력 대결방에서 발동</small></div>`;
     on.peek(id);
     $("using").hidden = !mine;
     $("buy").hidden = mine;
@@ -836,7 +838,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
   };
   $("start").addEventListener("click", () => (mode === "save" ? start() : choosing(start)));
   const picked = () => box.querySelector<HTMLInputElement>("[name=duel]:checked")!.value as Mode;
-  const rule = () => void ($("duelRule").textContent = picked() === "real" ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다");
+  const powers = $<HTMLInputElement>("powers");
+  const able = () => {
+    $("powerRow").hidden = picked() === "real";
+    $("powerRow").querySelector("small")!.textContent = powers.checked ? "배트마다 다른 능력이 걸립니다" : "능력 없이 실력만 겨룹니다";
+  };
+  powers.addEventListener("change", able);
+  const rule = () => void (able(), $("duelRule").textContent = picked() === "real" ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다");
   for (const i of box.querySelectorAll("[name=duel]")) i.addEventListener("change", rule);
   rule();
   const [locked, newKey, roomKey] = [$<HTMLInputElement>("locked"), $<HTMLInputElement>("newKey"), $<HTMLInputElement>("roomKey")];
@@ -849,7 +857,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     e.preventDefault();
     if (locked.checked && !isKey(newKey.value)) return void ($("makeMsg").textContent = wrong);
     newKey.blur();
-    play(() => on.host(picked(), locked.checked ? newKey.value : ""));
+    play(() => on.host(picked(), locked.checked ? newKey.value : "", picked() === "derby" && powers.checked));
   });
   $("keyForm").addEventListener("submit", (e) => {
     e.preventDefault();

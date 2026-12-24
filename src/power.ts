@@ -8,8 +8,8 @@ interface Seen { n: number; streak: number; dry: number; homers: number; inside:
 interface Power { name: string; steps?: number; about: string; when(s: Seen): [power: number, ease: number, step?: number] | null }
 
 /**
- * 배트마다 하나씩 가진 능력. 혼자 하는 홈런 더비와 30초 더비에서만 걸린다.
- * 랭킹전과 대결은 모두 같은 조건이어야 하고, 서버와 상대가 같은 공식으로 다시 계산하므로 여기서 손대지 않는다
+ * 배트마다 하나씩 가진 능력. 혼자 하는 홈런 더비와 30초 더비, 능력을 켠 대결방에서 걸린다.
+ * 랭킹전은 모두 같은 조건이어야 하고 서버가 같은 공식으로 다시 계산하므로 여기서 손대지 않는다
  */
 export const POWERS: Record<BatId, Power> = {
   standard: { name: "집중력", about: "홈런을 두 번 놓치면 다음 공이 치기 쉬워진다", when: (s) => (s.dry >= 2 ? [1.02, 1.3] : null) },
@@ -23,7 +23,7 @@ export const POWERS: Record<BatId, Power> = {
   bolt: { name: "낙뢰", about: "홈런을 두 개 칠 때마다 벼락이 실린다. 홈런을 칠 때까지 간다", when: (s) => (s.homers % 3 === 2 ? [1.08, 1.15] : null) },
   flame: { name: "달아오름", steps: 3, about: "홈런을 이어 칠수록 뜨거워진다. 세 단계까지 오른다", when: (s) => (s.streak ? [1 + 0.025 * Math.min(3, s.streak), 1, Math.min(3, s.streak)] : null) },
   galaxy: { name: "느린 별", about: "홈런을 놓치면 다음 공이 천천히 보인다", when: (s) => (s.dry ? [1.015, 1.25] : null) },
-  gold: { name: "황금 손", about: "홈런으로 받는 코인이 절반 더 많다", when: () => null },
+  gold: { name: "황금 손", about: "홈런과 능력 대결 승리로 받는 코인이 절반 더 많다", when: () => null },
 };
 
 /** 지금까지의 결과와 다음 공의 좌우 위치(m, 음수가 몸쪽)로 정하는 능력. 걸리지 않으면 null */
@@ -40,6 +40,18 @@ export function boostFor(id: BatId, done: Outcome[], plateX: number): Boost | nu
 
 export const boosted = (s: Config["swing"], b: Boost): Config["swing"] =>
   ({ ...s, batKmh: s.batKmh * b.power, whiffMs: s.whiffMs * b.ease, lossTiming: s.lossTiming / b.ease });
+
+/** 능력의 규칙이 같은지 견주는 값. 두 폰의 규칙이 다르면 서로 다른 점수가 나온다 */
+export function powerRules(): number {
+  let h = 0x811c9dc5;
+  for (const id of Object.keys(POWERS) as BatId[])
+    for (let n = 0; n <= 5; n++)
+      for (let bits = 0; bits < 1 << n; bits++) {
+        const done = Array.from({ length: n }, (_, i): Outcome => (bits & (1 << i) ? "homerun" : "take"));
+        for (const x of [-0.1, 0.1]) for (const ch of JSON.stringify(boostFor(id, done, x))) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+      }
+  return h;
+}
 
 /** 무엇이 얼마나 좋아졌는지 한 줄로 */
 export const gainOf = (b: Boost) => [b.power > 1 && `힘 +${Math.round((b.power - 1) * 100)}%`, b.ease > 1 && `타이밍 여유 +${Math.round((b.ease - 1) * 100)}%`].filter(Boolean).join("  ");

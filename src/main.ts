@@ -13,6 +13,7 @@ import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/c
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
 import { tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
+import { duelBoost } from "./sim/duel";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record } from "./menu";
 import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
@@ -20,7 +21,7 @@ import { load, save, settings } from "./store";
 import { createTuner } from "./tune";
 import { gains, goesOn, playRanked, points } from "./sim/ranked";
 import { climb, gap, pt, standing, TIERS, tierOf, tierPay } from "./rank";
-import { PAY, bat, earn, levelPay, skin } from "./coins";
+import { type BatId, PAY, bat, earn, levelPay, skin } from "./coins";
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
 import { createScene } from "./view/scene";
@@ -230,7 +231,7 @@ const menu = createMenu(root, {
     wield();
     newGame(id, s);
   },
-  host: (m, key) => void host(m, key),
+  host: (m, key, power) => void host(m, key, power),
   join: (r, key) => void join(r, key),
   changed: applySettings,
   peek: (id) => scene.peekBat(id),
@@ -275,7 +276,8 @@ function setLevel(l: Level, b = held) {
 const levelRules = () => ({ pitch: { ...CONFIG.pitch, ...LEVELS[level].pitch }, swing: { ...CONFIG.swing, ...LEVELS[level].swing } });
 
 /** 쥔 배트를 화면에 보인다. 내 배트면 고른 겉모습으로 */
-const wield = () => scene.useBat(held === bat() ? skin() : held);
+let look: BatId = "standard"; // 화면의 타자가 쥔 배트. 타격 효과도 이것을 따른다
+const wield = (id: BatId = held === bat() ? skin() : held) => scene.useBat((look = id));
 
 function applySettings() {
   if (bat() !== held) setLevel(level, bat());
@@ -473,13 +475,13 @@ setInterval(tell, 3000);
 /** 목록에 올린 내 방. key는 비밀번호 */
 interface Mine { id: string; key: string }
 /** 방을 만들어 목록에 올린다 */
-async function host(mode: Mode, key: string) {
+async function host(mode: Mode, key: string, power: boolean) {
   const id = newRoom();
-  enter(key ? await lockRoom(id, key) : id, 0, mode, false, { id, key });
+  enter(key ? await lockRoom(id, key) : id, 0, mode, power, false, { id, key });
 }
 /** 목록에서 고른 방에 들어간다. 방장이 답하지 않으면 기다리지 않고 알린다 */
 async function join(r: Listed, key: string) {
-  enter(r.lock ? await lockRoom(r.id, key) : r.id, 1, r.mode);
+  enter(r.lock ? await lockRoom(r.id, key) : r.id, 1, r.mode, r.power);
   const mine = match;
   setTimeout(() => {
     if (match === mine && mine && !mine.peer && !mine.trouble) stop(r.lock ? "비밀번호가 다르거나 없어진 방입니다" : "방장이 답하지 않습니다");
@@ -487,7 +489,7 @@ async function join(r: Listed, key: string) {
 }
 
 /** 대결 방에 들어간다. role 0이 방을 연 사람. ask는 링크로 들어왔거나 새로고침해서 먼저 물어볼 때 */
-function enter(code: string, role: Player, mode: Mode, ask = false, listed: Mine | null = null) {
+function enter(code: string, role: Player, mode: Mode, power: boolean, ask = false, listed: Mine | null = null) {
   menu.hide();
   real = mode === "real";
   scene.wear(-1, -1); // 대결에서는 두 팀의 옷을 헷갈리지 않게 원래대로 입는다
@@ -501,19 +503,19 @@ function enter(code: string, role: Player, mode: Mode, ask = false, listed: Mine
   current = null;
   playing = -1;
   duel = real ? realStart() : playDuel([], cfg);
-  const url = `${location.origin}${location.pathname}?room=${code}${real ? "&mode=real" : ""}`;
+  const url = `${location.origin}${location.pathname}?room=${code}${real ? "&mode=real" : power ? "&power=1" : ""}`;
   // 새로고침해도 같은 사람으로 돌아온다
   const id = history.state?.id ?? newRoom();
   history.replaceState({ id, role, listed }, "", url);
   saving = null;
-  match = createMatch({ id, role, name: load("name", "") || "손님", bat: bat(), mode });
+  match = createMatch({ id, role, name: load("name", "") || "손님", bat: bat(), skin: skin(), mode, power });
   phase = "pass";
   ui.mode(real ? "real" : "duel");
   if (role === 0) ui.names("나", "상대");
   else ui.names("상대", "나");
   ready();
   scene.versus(role === 0, role === 1);
-  const rule = real ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다. 홈런 3점, 80m 넘는 뜬 타구와 참아 낸 볼은 1점";
+  const rule = real ? "한 이닝씩 공격해 점수가 많은 쪽이 이깁니다" : "5구씩 번갈아 던지고 칩니다. 홈런 3점, 80m 넘는 뜬 타구와 참아 낸 볼은 1점" + (power ? ". 배트마다 능력이 걸립니다" : "");
   const go = () => {
     audio.unlock();
     void connect(code, role === 0 ? listed : null);
@@ -532,14 +534,14 @@ function enter(code: string, role: Player, mode: Mode, ask = false, listed: Mine
     }
   };
   if (ask) {
-    ui.pass(role === 0 ? "하던 대결이 있습니다" : `${real ? "실전 야구" : "홈런 더비"} 도전장`, rule, role === 0 ? "이어 하기" : "도전 받기", go);
+    ui.pass(role === 0 ? "하던 대결이 있습니다" : `${real ? "실전 야구" : power ? "능력 대결" : "홈런 더비"} 도전장`, rule, role === 0 ? "이어 하기" : "도전 받기", go);
     ui.versus(1 - role);
   } else go();
 }
 
 async function connect(code: string, listed: Mine | null) {
   const mine = match;
-  const row = (): Listed => ({ id: listed!.id, name: load("name", "") || "손님", mode: real ? "real" : "derby", lock: !!listed!.key, busy: !!mine?.peer });
+  const row = (): Listed => ({ id: listed!.id, name: load("name", "") || "손님", mode: real ? "real" : "derby", lock: !!listed!.key, busy: !!mine?.peer, power: !!mine?.power });
   const hear = (m: unknown) => {
     if (match !== mine || !mine) return;
     const known = mine.peer;
@@ -612,8 +614,7 @@ function startDuel() {
   if (m.g || m.log.length || m.thrown) return nextTurn();
   // 처음 만났으면 상대의 얼굴이 드러나는 순간을 잠깐 보여 준다
   phase = "pass";
-  scene.useBat(m.bats()[1]);
-  if (m.side() === 1) wield();
+  wield(m.skins()[1]);
   scene.versus(true, true);
   setCheer(0.6);
   audio.mitt();
@@ -632,8 +633,7 @@ function nextTurn() {
   if (real && swap) notice = { text: `공수 교대. ${watched ? "이제 던질 차례입니다" : "이제 칠 차례입니다"}`, until: performance.now() + 3500 };
   const b = m.bats()[1 - p];
   if (b !== held) setLevel("normal", b);
-  if (watched) scene.useBat(b);
-  else wield();
+  wield(m.skins()[1 - p]);
   ui.pass("");
   scene.setPlayers(p, watched ? "pitcher" : "batter");
   ready();
@@ -759,7 +759,7 @@ function netLine(now: number) {
     away ? "연결이 끊겼습니다. 다시 잇는 중입니다" :
     now < notice.until ? notice.text :
     phase === "stand" ? `${match!.peer!.name} 님이 ${match!.theyHold ? "곧 던집니다" : "던질 공을 고르는 중"}` :
-    phase === "windup" && !watched ? "공이 옵니다. 준비하세요" :
+    phase === "windup" && !watched ? (boost ? "" : "공이 옵니다. 준비하세요") :
     phase === "sent" ? "상대가 타석을 준비하는 중" : "",
     !watched,
   );
@@ -859,9 +859,9 @@ function windup(now: number) {
   ready();
   if (!isDuel && stepIn(now)) return;
   if (!isDuel) current = real ? comPitch(seed, inning(), cfg, foe()) : rush ? rushPitch(seed, results.length, cfg) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
-  charge(powered() ? boostFor(skin(), results.map((r) => r.outcome), current!.plateX) : null);
+  charge(isDuel ? (match!.power ? duelBoost(duel as Duel, look, current!) : null) : powered() ? boostFor(skin(), results.map((r) => r.outcome), current!.plateX) : null);
   if (boost) {
-    ui.charge(skin(), boost);
+    ui.charge(look, boost);
     audio.charge();
   }
   if (!isDuel && drill) {
@@ -882,7 +882,7 @@ function next(now: number) {
     playEnd({ won: duel.winner === (saving ? 0 : match!.side()) });
     if (saving) return endSave();
     endDuel();
-    return pay([duel.winner === match!.side() ? ["승리", PAY.duel] : ["끝까지 치기", PAY.play]]);
+    return pay([duel.winner === match!.side() ? ["승리", Math.round(PAY.duel * (match!.power ? coinRate(skin()) : 1))] : ["끝까지 치기", PAY.play]]);
   }
   if (real ? duel.pitcher !== null : rush ? clock > 0 : run ? goesOn(results, cfg.pitch.count) : results.length < cfg.pitch.count) return windup(now);
   phase = "done";
@@ -1291,7 +1291,7 @@ function update(now: number, gap: number) {
           const best = perfect(result);
           if (result.solid) {
             audio.crack(best, held === "metal");
-            if (!watched && (best || boost)) audio.impact(skin());
+            if (best || boost) audio.impact(look);
           }
           else audio.thud();
           from = at(pitch.path, contact);
@@ -1317,7 +1317,7 @@ function update(now: number, gap: number) {
           if (!calm()) {
             scene.shake(best ? 0.04 : result.solid ? 0.025 : 0.003);
             scene.punch(best ? 0.16 : result.solid ? 0.1 : 0);
-            scene.fx.hit(new Vector3(...from), best ? 1 : result.solid ? 0.6 : 0.12, watched || held !== bat() ? null : skin(), !!boost);
+            scene.fx.hit(new Vector3(...from), best ? 1 : result.solid ? 0.6 : 0.12, look, !!boost);
           }
           return;
         }
@@ -1379,7 +1379,7 @@ function update(now: number, gap: number) {
     if (ms < 10) scene.squash(1 - Math.max(0, ms) / 10);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260 && !watched);
     if (ms > wide) scene.follow(true);
-    if (ms > 0 && !landed && r.solid && !watched && !calm() && (boost || perfect(r))) scene.fx.wake(scene.ballAt(), skin());
+    if (ms > 0 && !landed && r.solid && !calm() && (boost || perfect(r))) scene.fx.wake(scene.ballAt(), look);
     if (!opened && (!landed || r.outcome === "grounder")) ui.trace(ms);
     if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1500 && ms < landMs - 700) {
       said = true;
@@ -1400,7 +1400,7 @@ function update(now: number, gap: number) {
         audio.fanfare();
         buzz(40, 60, 40, 60, 120);
         if (!calm()) scene.lookUp(26);
-        if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom, watched ? null : skin());
+        if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom, look);
       } else if (!calm() && landMs >= 900 && landMs < caught) {
         const b = scene.ballAt();
         scene.fx.dust(b.clone().setY(0.05), 1.6, Math.hypot(b.x, b.z) > 30);
@@ -1509,7 +1509,7 @@ toMenu();
 void menu.refresh();
 // 초대 링크로 들어왔다. 소리를 켜려면 한 번 눌러야 하므로 바로 시작하지 않는다
 const invited = params.get("room");
-if (isRoom(invited)) enter(invited, history.state?.role === 0 ? 0 : 1, params.get("mode") === "real" ? "real" : "derby", true, history.state?.listed ?? null);
+if (isRoom(invited)) enter(invited, history.state?.role === 0 ? 0 : 1, params.get("mode") === "real" ? "real" : "derby", params.get("power") === "1", true, history.state?.listed ?? null);
 
 // 선수 모델과 글꼴이 오고 첫 장면을 두 번 그린 뒤에 로딩 화면을 걷는다. 처음 그릴 때의 끊김이 그 뒤에 숨는다
 void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 3000))])]).then(() => {

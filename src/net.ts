@@ -10,7 +10,7 @@ async function dial() {
 }
 
 /** 방 목록의 한 줄. 비밀번호를 건 방의 id로는 들어갈 수 없다. 비밀번호를 섞어야 진짜 방 번호가 나온다 */
-export interface Listed { id: string; name: string; mode: Mode; lock: boolean; busy: boolean }
+export interface Listed { id: string; name: string; mode: Mode; lock: boolean; busy: boolean; power: boolean }
 const LOBBY = `derby-lobby${import.meta.env?.DEV ? "-dev" : ""}`; // 개발하며 만든 방이 진짜 목록에 뜨지 않게 한다
 
 /** 지금 열린 방. 아무나 적어 넣을 수 있는 값이라 모양이 맞는 것만 받는다. 들어갈 수 있는 방이 먼저다 */
@@ -20,7 +20,7 @@ export function roomsIn(state: Record<string, unknown[]>): Listed[] {
     const r = raw as Partial<Listed> | null;
     if (all.size >= 60) break;
     if (!r || typeof r.id !== "string" || !isRoom(r.id) || (r.mode !== "derby" && r.mode !== "real")) continue;
-    all.set(r.id, { id: r.id, name: typeof r.name === "string" && !nameProblem(r.name) ? r.name : "손님", mode: r.mode, lock: r.lock === true, busy: r.busy === true });
+    all.set(r.id, { id: r.id, name: typeof r.name === "string" && !nameProblem(r.name) ? r.name : "손님", mode: r.mode, lock: r.lock === true, busy: r.busy === true, power: r.power === true && r.mode === "derby" });
   }
   return [...all.values()].sort((a, b) => Number(a.busy) - Number(b.busy));
 }

@@ -377,6 +377,10 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .news .new::after { width: auto; height: auto; margin: 0; padding: 0 8px; border: 0; border-radius: 10px; background: oklch(0.6 0.22 27); content: "NEW"; font: 700 0.875rem / 20px var(--num); rotate: none; }
 [data-s="rooms"] h2 small { margin-left: 4px; color: var(--clay); font: 700 1.25rem / 1 var(--num); letter-spacing: 0; }
 [data-s="make"] .row { border: 0; }
+[data-s="make"] .row:has(small) { grid-template-columns: 1fr auto; }
+[data-s="make"] .row[hidden] { display: none; }
+.row small { display: block; color: var(--muted); font-size: var(--fs-s); }
+.rooms .able { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 6px; background: color-mix(in oklch, var(--clay) 24%, transparent); color: var(--clay); font-style: normal; font-weight: 800; }
 @media (orientation: landscape) and (max-height: 500px) { .menu [data-s="make"] h2 { font-size: 1.5rem; } [data-id="duelRule"] { display: none; } .menu [data-s="make"] .row { min-height: 44px; } .key { min-height: 48px; margin-top: 0; } .sheet > .rooms { height: 40vh; } .sheet > .news { height: 72vh; } }
 #nick, .key {
   width: 100%; min-height: 56px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: 16px;

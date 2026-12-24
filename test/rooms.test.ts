@@ -2,11 +2,12 @@ import { expect, test } from "vitest";
 import { isKey, isRoom, lockRoom, newRoom, roomsIn } from "../src/net";
 
 const id = "abcdefghjk";
-const room = { id, name: "번개타자", mode: "derby", lock: false, busy: false };
+const room = { id, name: "번개타자", mode: "derby", lock: false, busy: false, power: false };
 
 test("방 목록은 모양이 맞는 방만 받는다", () => {
   expect(roomsIn({ a: [{ ...room, presence_ref: "x" }] })).toEqual([room]);
   for (const bad of [null, "x", {}, { ...room, id: "../x" }, { ...room, id: 3 }, { ...room, mode: "<b>" }]) expect(roomsIn({ a: [bad] })).toEqual([]);
+  expect([["derby", true], ["real", true], ["derby", 1]].map(([mode, power]) => roomsIn({ a: [{ ...room, mode, power }] })[0].power)).toEqual([true, false, false]);
   // 욕설이나 태그가 든 이름은 보이지 않는다
   for (const name of ["<img src=x>", "씨발", "", 7]) expect(roomsIn({ a: [{ ...room, name }] })[0].name).toBe("손님");
 });

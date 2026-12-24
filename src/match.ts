@@ -1,3 +1,5 @@
+import { BAT_IDS, kindOf, type BatId } from "./coins";
+import { powerRules } from "./power";
 import { CONFIG, isBat, type BatKind, type Config, type Level } from "./config";
 import { nameProblem } from "./name";
 import type { SwingInput } from "./sim/contact";
@@ -15,6 +17,7 @@ export interface Say {
   role: Player; // 0 방을 연 사람, 1 초대받은 사람
   name: string;
   bat: BatKind;
+  skin?: BatId; // 겉모습과 능력. 예전 버전은 보내지 않는다
   g: number; // 몇 번째 판
   want: number; // 하고 싶은 판. 둘 다 g보다 크면 새 판을 연다
   log: Turn[]; // 끝난 공
@@ -33,11 +36,15 @@ export type Mode = "derby" | "real";
 /** 대결에서는 금속 배트를 쓰지 않는다 */
 export const duelBat = (b: BatKind): BatKind => (b === "metal" ? "standard" : b);
 
-export function createMatch(me: { id: string; role: Player; name: string; bat: BatKind; mode?: Mode }, c: Config = CONFIG) {
+export const duelSkin = (id: BatId): BatId => (kindOf(id) === "metal" ? "standard" : id);
+
+/** power: 배트의 능력을 쓰는 방. 홈런 더비에서만 켤 수 있다 */
+export function createMatch(me: { id: string; role: Player; name: string; bat: BatKind; skin?: BatId; mode?: Mode; power?: boolean }, c: Config = CONFIG) {
   const real = me.mode === "real";
-  const v = version + (real ? "/real" : "");
-  const my: Say = { v, id: me.id, to: null, role: me.role, name: me.name, bat: duelBat(me.bat), g: 0, want: 0, log: [], thrown: null, go: -1, hold: false, cut: 0, next: 0 };
-  let peer: { name: string; bat: BatKind } | null = null;
+  const power = !real && !!me.power;
+  const v = version + (real ? "/real" : "") + (power ? `/power${powerRules()}` : "");
+  const my: Say = { v, id: me.id, to: null, role: me.role, name: me.name, bat: duelBat(me.bat), skin: duelSkin(me.skin ?? me.bat), g: 0, want: 0, log: [], thrown: null, go: -1, hold: false, cut: 0, next: 0 };
+  let peer: { name: string; bat: BatKind; skin: BatId } | null = null;
   let trouble: Trouble = null;
   let asked = false;
   let their = { next: 0, hold: false };
@@ -48,10 +55,14 @@ export function createMatch(me: { id: string; role: Player; name: string; bat: B
     const both: [BatKind, BatKind] = [my.bat, peer?.bat ?? "standard"];
     return side() === 0 ? both : [both[1], both[0]];
   };
+  const skins = (): [BatId, BatId] => {
+    const both: [BatId, BatId] = [my.skin!, peer?.skin ?? "standard"];
+    return side() === 0 ? both : [both[1], both[0]];
+  };
   // 실전은 공이 많으므로 이미 계산한 데까지는 다시 하지 않는다
   let done: { turn: Turn; s: Real }[] = [];
   const play = (turns: Turn[]): Duel | Real => {
-    if (!real) return playDuel(turns, c, bats());
+    if (!real) return playDuel(turns, c, bats(), power ? skins() : undefined);
     let n = 0;
     while (n < turns.length && done[n]?.turn === turns[n]) n++;
     done.length = n;
@@ -63,6 +74,9 @@ export function createMatch(me: { id: string; role: Player; name: string; bat: B
     their = { next: 0, hold: false };
     done = [];
   };
+
+  /** 상대가 보낸 겉모습. 쥔 배트와 종류가 다르면 믿지 않는다 */
+  const skinOf = (m: Say): BatId => (BAT_IDS.includes(m.skin!) && duelBat(kindOf(m.skin!)) === duelBat(m.bat) ? duelSkin(m.skin!) : duelBat(m.bat));
 
   /** 상대의 말을 듣는다. 규칙에 맞지 않는 말은 버린다 */
   function hear(raw: unknown): void {
@@ -81,7 +95,7 @@ export function createMatch(me: { id: string; role: Player; name: string; bat: B
     if (![m.g, m.want, m.go, m.cut, m.next].every(Number.isInteger) || !Array.isArray(m.log) || !isBat(m.bat)) return;
     trouble = null;
     my.to = m.id;
-    peer ??= { name: typeof m.name === "string" && m.name && !nameProblem(m.name) ? m.name : "손님", bat: duelBat(m.bat) };
+    peer ??= { name: typeof m.name === "string" && m.name && !nameProblem(m.name) ? m.name : "손님", bat: duelBat(m.bat), skin: skinOf(m) };
     if (m.g > my.g) begin(m.g); // 상대가 이미 새 판을 열었거나, 내가 새로고침했다
     else if (m.want > my.g && my.want > my.g) begin(my.g + 1);
     asked = m.want > my.g;
@@ -109,7 +123,7 @@ export function createMatch(me: { id: string; role: Player; name: string; bat: B
 
   return {
     say: (bye = false): Say => (bye ? { ...my, bye } : my),
-    hear, side, bats, play,
+    hear, side, bats, skins, play, power,
     get peer() { return peer; },
     get trouble() { return trouble; },
     /** 상대가 한 판 더 하자고 했는가 */
@@ -147,7 +161,7 @@ export function createBot(seed: number, level: Level): Match {
   let mine = 0;
   return {
     ...createMatch({ id: "me", role: 0, name: "나", bat: "standard", mode: "real" }),
-    peer: { name: "상대", bat: "standard" },
+    peer: { name: "상대", bat: "standard", skin: "standard" },
     side: () => 0,
     get log(): readonly Turn[] { return log; },
     play: (turns) => (s = turns.length ? stepSave(s, turns.at(-1)!, CONFIG) : s),
