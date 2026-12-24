@@ -22,6 +22,7 @@ import { nameProblem } from "./name";
 import { gains, points, RANKED } from "./sim/ranked";
 import { nextSeason, place, PLACING, pt, TIERS, tierOf, timeLeft } from "./rank";
 import { BAT_IDS, FRESH, PAY, SHOP, arm, arms, bat, buy, coins, inShop, kindOf, lent, owns, skin, woodSkin, type BatId } from "./coins";
+import { average, keepProfile, levelOf, profile, XP, xpOf } from "./profile";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
 
@@ -124,7 +125,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
+type Screen = "login" | "home" | "profile" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -163,8 +164,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
       <div class="hud">
-        <img src="/icon-192.png" alt="" width="40" height="40" />
-        <p><b data-id="whoami"></b><span data-id="mine"></span></p>
+        <button type="button" class="me" data-go="profile" aria-label="내 프로필"><img src="/icon-192.png" alt="" width="40" height="40" /><em data-id="lv" hidden></em><span><b data-id="whoami"></b><small data-id="mine"></small></span></button>
         <button type="button" class="purse" data-go="bat" aria-label="내 코인과 배트"><i class="coin"></i><b class="mycoins"></b><em class="event" hidden></em></button>
         <button type="button" class="bell" data-go="news" aria-label="공지">${ICON.bell}<em data-id="unread" hidden></em></button>
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
@@ -318,6 +318,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="google" hidden></div>
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
     </div></section>
+    <section data-s="profile" hidden><div class="sheet">
+      ${head("프로필", `data-go="home"`)}
+      <div class="idcard"><p class="lv"><small>LEVEL</small><b data-id="pLv"></b></p><h3 data-id="pName"></h3><i class="meter" data-id="pBar"></i><p class="note" data-id="pXp"></p></div>
+      <dl class="stats" data-id="stats"></dl>
+      <button type="button" class="card" data-id="pTier" data-go="tiers"></button>
+      <p class="note" data-id="pNote" role="status"></p>
+      <div class="google" hidden></div>
+    </div></section>
     <section data-s="news" hidden><div class="sheet">
       ${head("공지", `data-go="home"`)}
       <ul class="rooms news" data-id="news" tabindex="0" aria-label="공지 목록">
@@ -394,7 +402,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     el.hidden = !GOOGLE_CLIENT || (s === "name" && (!!pending || load("google", false)));
     if (el.hidden) return;
     const on = load("google", false);
-    if (s === "rank" && on) return void (el.hidden = true); // 로그인했으면 도전 버튼이 대신 보인다
+    if ((s === "rank" || s === "profile") && on) return void (el.hidden = true); // 로그인했으면 도전 버튼이나 기록이 대신 보인다
     const note = (text: string) => Object.assign(document.createElement("p"), { className: "note", textContent: text });
     const link = (text: string, act: (b: HTMLButtonElement) => void) => {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: text });
@@ -434,6 +442,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     try {
       const r = await api.google(credential);
       void refresh();
+      void study();
       if (!r) {
         pending = credential;
         if (s !== "name") back = s === "login" ? "home" : s;
@@ -603,6 +612,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.querySelector<HTMLElement>(".tabs")!.hidden = !["home", "rank", "club", "bat", "rooms"].includes(tab);
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
+    if (s === "profile") {
+      drawProfile();
+      void study();
+    }
     if (s === "news") {
       // 목록을 열면 종의 숫자는 지우고, 무엇이 새것인지는 누를 때까지 줄마다 보인다
       drawNews();
@@ -820,6 +833,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const won = mode === "save" ? "연속 세이브" : "연승";
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
+    const p = profile();
+    $("lv").hidden = !p;
+    if (p) $("lv").textContent = String(levelOf(xpOf(p)).level);
     $("mine").textContent = site().closed.on ? "점검 중, 개발자만 입장" : latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
     const fast = rushes()[level];
     const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
@@ -828,6 +844,50 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("top").hidden = !big || !$("wear").hidden;
     $("top").firstElementChild!.textContent = big;
     $("top").lastElementChild!.textContent = small;
+  }
+
+  /** 프로필을 서버에서 새로 받는다 */
+  let puzzled = ""; // 받지 못한 까닭
+  async function study() {
+    if (!load("google", false)) return;
+    const token = load("token", "");
+    try {
+      const p = await api.profile();
+      if (token !== load("token", "")) return; // 그사이 다른 계정으로 바꿨다
+      if (p) keepProfile(p);
+      puzzled = "";
+    } catch (e) { puzzled = (e as Error).message; }
+    home();
+    drawProfile();
+  }
+  function drawProfile() {
+    const on = load("google", false), p = profile(), num = (n: number) => n.toLocaleString("ko");
+    const { level, have, need } = levelOf(p ? xpOf(p) : 0);
+    $("pLv").textContent = on && !p ? "-" : String(level);
+    $("pName").textContent = load("name", "") || "게스트";
+    $("pBar").style.setProperty("--x", (have / need).toFixed(3));
+    $("pXp").textContent = !on ? "로그인하면 레벨이 오르고 기록이 쌓입니다" : p ? `경험치 ${have}/${need}` : puzzled ? "" : "기록을 불러오는 중입니다";
+    $("stats").hidden = !p;
+    const cell = (name: string, value: string, unit = "", note = "") => {
+      const div = document.createElement("div"), put = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
+      const dd = put("dd", value);
+      if (unit && value !== "-") dd.append(put("small", unit));
+      div.append(put("dt", name), dd, ...(note ? [put("dd", note)] : []));
+      return div;
+    };
+    if (p) $("stats").replaceChildren(
+      cell("타율", average(p), "", p.ab ? `${num(p.ab)}타수 ${num(p.hits)}안타` : "실전 야구에서 셉니다"),
+      cell("홈런", num(p.homers), "개", `한 판 최다 ${num(p.most)}개`),
+      cell("최장 비거리", p.best ? p.best.toFixed(1) : "-", "m"), cell("경기", num(p.games), "판"),
+      cell("승률", p.won + p.lost ? `${Math.round((100 * p.won) / (p.won + p.lost))}` : "-", "%", ""), cell("승리", num(p.won), "번"));
+    const seat = on ? latest : null, rp = seat?.rp ?? 0, card = $("pTier");
+    card.hidden = !seat?.seat;
+    if (seat?.seat) {
+      const line = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+      card.className = `card t${tierOf(rp)}`;
+      card.replaceChildren(art(badge(tierOf(rp))), line("who", place(rp).name), line("big", `${seat.seat}위`), line("sub", `랭킹전 ${num(rp)}포인트`));
+    }
+    $("pNote").textContent = puzzled && on ? puzzled : `한 판에 ${XP.play}, 홈런 하나에 ${XP.homer}, 이기면 ${XP.win} 경험치를 받습니다. 레벨이 오르면 ${XP.coins}코인을 받습니다`;
   }
 
   const cells = (el: HTMLElement, texts: string[]) => {
@@ -941,7 +1001,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       return draw();
     }
     latest = b;
-    if (b.name) save("name", b.name);
+    if (b.name) {
+      const p = profile(); // 닉네임이 바뀌어도 기록은 그대로 내 것이다
+      save("name", b.name);
+      if (p) keepProfile(p);
+    }
     draw();
     home();
     tell();
@@ -1134,6 +1198,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
   }
 
+  void study();
   return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, sync, latest: (able = false) => (able ? abled : latest), pick: (l: Level) => {
     level = l;
     save("level", l);

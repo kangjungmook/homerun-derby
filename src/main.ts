@@ -34,6 +34,7 @@ import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type Real
 import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
 import { hotCells, slugger } from "./sim/save";
 import { playEnd, playStart } from "./play-log";
+import { atBats, XP, type Grown } from "./profile";
 import { coinTimes } from "./site";
 import { closed, site } from "./site-live";
 import { countStay } from "./stay";
@@ -925,7 +926,8 @@ function windup(now: number) {
 function next(now: number) {
   if (isDuel) {
     if (duel.pitcher !== null) return nextTurn();
-    playEnd({ won: duel.winner === (saving ? 0 : match!.side()) });
+    const me = saving ? 0 : match!.side(), hr = duel.turns.filter((t) => t.pitcher !== me && t.swing.outcome === "homerun");
+    grown = playEnd({ won: duel.winner === me, ...(!saving && { homers: hr.length, best: Math.min(300, Math.max(0, ...hr.map((t) => t.swing.distance))), ...(real && atBats(inning().turns, me)) }) });
     if (saving) return endSave();
     endDuel();
     return pay([duel.winner === match!.side() ? ["승리", Math.round(PAY.duel * (match!.power ? coinRate(skin()) : 1))] : ["끝까지 치기", PAY.play]]);
@@ -934,7 +936,7 @@ function next(now: number) {
   phase = "done";
   charge(null);
   const sum = tally(results);
-  playEnd({ homers: sum.homeRuns, best: Math.min(300, sum.best), won: real ? duel.winner === 1 : null });
+  grown = playEnd({ homers: sum.homeRuns, best: Math.min(300, sum.best), won: real ? duel.winner === 1 : null, ...(real && atBats(inning().turns, 1)) });
   scene.follow(false);
   scene.hideBall();
   setCheer(0);
@@ -973,10 +975,14 @@ function homerPay(homers: number): [string, number] {
   return [why, Math.round(n * (run ? 1 : coinRate(skin())))];
 }
 
-/** 한 판의 코인을 주고 끝 화면에 적는다 */
+/** 방금 끝난 판의 경험치 */
+let grown: Grown | null = null;
+/** 한 판의 코인과 경험치를 끝 화면에 적는다 */
 const pay = (parts: [string, number][]) => {
-  const times = coinTimes(site());
-  ui.coins(earn(times > 1 ? [...parts, [`이벤트 ${times}배`, parts.reduce((s, [, n]) => s + n, 0) * (times - 1)]] : parts));
+  const times = coinTimes(site()), ups = grown ? grown.to.level - grown.from.level : 0;
+  ui.coins(earn([...parts, [`이벤트 ${times}배`, parts.reduce((s, [, n]) => s + n, 0) * (times - 1)], [`레벨 ${grown?.to.level} 달성`, ups * XP.coins]]));
+  if (grown) ui.xp(grown);
+  grown = null;
 };
 
 /** 30초 더비의 시간이 다 됐다 */

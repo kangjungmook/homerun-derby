@@ -1,3 +1,4 @@
+import type { Grown } from "./profile";
 import { tintOf } from "./emblem";
 import type { Boost } from "./power";
 import type { BatId } from "./coins";
@@ -154,6 +155,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <p class="note" data-id="endBest"></p>
       <ol data-id="list"></ol>
       <p class="coins" data-id="coins" hidden><i class="coin"></i><b></b><span></span></p>
+      <p class="xp" data-id="xp" hidden><b></b><i class="meter"></i><span></span></p>
       <p class="note" data-id="endMsg" role="status"></p>
       <button type="button" class="step" data-id="step" hidden><b></b><span></span></button>
       <button type="button" class="go" data-id="again"></button>
@@ -350,7 +352,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("bso").hidden = m !== "real";
       $("exit").hidden = m === null;
       $("hint").hidden = m !== "alone" && m !== "rush";
-      $("end").hidden = $("pass").hidden = $("picker").hidden = $("coins").hidden = true;
+      $("end").hidden = $("pass").hidden = $("picker").hidden = $("coins").hidden = $("xp").hidden = true;
       $("net").textContent = "";
       this.cancel("");
       calmExit();
@@ -403,6 +405,20 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("coins").hidden = false;
       $("coins").querySelector("b")!.textContent = `+${p.total}`;
       $("coins").querySelector("span")!.textContent = p.why;
+    },
+    /** 이번 판에 오른 경험치. 막대가 차오르고, 레벨이 오르면 끝까지 찼다가 새 레벨에서 다시 찬다 */
+    xp({ gain, from, to }: Grown) {
+      const el = $("xp"), bar = el.querySelector<HTMLElement>("i")!, up = to.level > from.level;
+      const set = (level: number, k: number) => {
+        el.querySelector("b")!.textContent = `Lv.${level}`;
+        bar.style.setProperty("--x", k.toFixed(3));
+      };
+      el.hidden = false;
+      el.classList.toggle("up", up);
+      el.querySelector("span")!.textContent = up ? "레벨 업" : `경험치 +${gain}`;
+      set(to.level, to.have / to.need);
+      const frames = up ? [{ "--x": from.have / from.need }, { "--x": 1, offset: 0.6 }, { "--x": 0, offset: 0.601 }, { "--x": to.have / to.need }] : [{ "--x": from.have / from.need }, { "--x": to.have / to.need }];
+      if (!settings.calm) bar.animate(frames, { duration: up ? 1300 : 800, delay: 250, fill: "backwards", easing: "ease-out" });
     },
     /** 랭킹전을 마친 뒤 오른 순위와 티어. start는 막대가 움직이기 시작하는 자리. null이면 치운다 */
     climb(c: { rank: number; was: number | null; tier: number; name: string; up: boolean; start: number; k: number; gain: number; note: string; pay: number; from: number; show: { hit(): void; land(): void } | null } | null) {

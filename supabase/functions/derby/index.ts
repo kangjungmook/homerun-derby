@@ -73,6 +73,7 @@ async function handle(q: Record<string, unknown>) {
     await db("rpc/derby_stay", "POST", { p_token: hash, p_visitor: visitor, p_secs: q.secs, p_left: q.left === true });
     return { recorded: true };
   }
+  if (q.do === "profile") return token ? db("rpc/derby_profile", "POST", { p_token: hash }) : null;
   if (q.do === "site") {
     const s = await db("rpc/derby_site", "POST", {});
     return s.doc?.closed?.on ? { ...s, staff: await staff(hash) } : s;

@@ -3,6 +3,7 @@ import type { BatId } from "./bats";
 import type { BatKind } from "./config";
 import { powerRules } from "./power";
 import type { SwingInput } from "./sim/contact";
+import type { Profile } from "./profile";
 import { rulesOf } from "./sim/game";
 import { load, save } from "./store";
 
@@ -47,6 +48,8 @@ export const board = (power: boolean) => call<Board>({ do: "board", ...able(powe
 export const start = (power: boolean) => call<{ run: string; seed: number }>({ do: "start", ...able(power) });
 /** skin: 능력 랭킹전이면 쓴 배트 */
 export const finish = (run: string, inputs: (SwingInput | null)[], bat: BatKind, skin?: BatId) => call<Board>({ do: "finish", run, inputs, bat, ...able(!!skin), ...(skin && { skin }) });
+/** 내 지금까지 기록. 서버에 없는 계정이면 null */
+export const profile = () => call<Profile | null>({ do: "profile" });
 /** 구글 계정으로 로그인한다. 이 계정에 닉네임이 아직 없으면 null */
 export async function google(credential: string) {
   const r = await call<{ token: string; name: string; merged: boolean } | { name: null }>({ do: "google", credential });

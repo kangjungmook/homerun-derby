@@ -1,6 +1,7 @@
 import { KEY, PROJECT } from "./api";
 import type { Level } from "./config";
 import { isId, newId, type PlayEvent, type PlayMode } from "./play-event";
+import { grow, type Grown } from "./profile";
 import { load, save } from "./store";
 
 /** 로그인하지 않아도 한 명으로 세기 위한 무작위 번호. 탈퇴하면 새로 만든다 */
@@ -27,8 +28,10 @@ export function playStart(mode: PlayMode, level: Level) {
   now = { id: newId(), mode, level };
   send({});
 }
-/** 경기를 끝까지 했다. 도중에 나가면 부르지 않으므로 끝나지 않은 판으로 남는다 */
-export function playEnd(e: Partial<Pick<PlayEvent, "homers" | "best" | "won">> = {}) {
+/** 경기를 끝까지 했다. 오른 경험치를 준다. 도중에 나가면 부르지 않으므로 끝나지 않은 판으로 남는다 */
+export function playEnd(e: Partial<Pick<PlayEvent, "homers" | "best" | "won" | "ab" | "hits">> = {}): Grown | null {
+  if (!now) return null;
   send({ ...e, done: true });
   now = null;
+  return grow(e);
 }

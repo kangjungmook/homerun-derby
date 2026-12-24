@@ -34,7 +34,7 @@ const INJECT = `(() => {
   window.fetch = async (url, o) => {
     if (!String(url).includes("supabase")) return fetched(url, o);
     const b = JSON.parse(o?.body || "{}");
-    const j = b.do === "start" ? { run: "r1", seed: 74 } : b.do === "finish" ? board({ ...me, rank: 2, hr: 8, pts: 1105 }, { rp: 880, gain: 100, seat: 4 }) : board();
+    const j = b.do === "start" ? { run: "r1", seed: 74 } : b.do === "profile" ? { games: 129, homers: 297, paid: 297, best: 140.2, most: 15, won: 12, lost: 9, ab: 41, hits: 13 } : b.do === "finish" ? board({ ...me, rank: 2, hr: 8, pts: 1105 }, { rp: 880, gain: 100, seat: 4 }) : board();
     if (b.power) Object.assign(j, { top: top.map((r, i) => ({ ...r, skin: ["bolt", "flame", "wave", "standard", "heavy"][i % 5] })), kings: [["bolt", 0], ["flame", 1], ["wave", 2], ["standard", 3], ["heavy", 4]].map(([skin, i]) => ({ skin, name: top[i].name, pts: top[i].pts })) });
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
   };
@@ -168,6 +168,9 @@ async function check([w, h], first) {
   await press("[data-s=home] [data-go=news]");
   await keep("공지");
   await press("[data-s=news] [data-go=home]");
+  await press("[data-s=home] [data-go=profile]");
+  await keep("프로필");
+  await press("[data-s=profile] [data-go=home]");
   await press("[data-id=how]");
   await keep("치는 법");
   await press("[data-s=home] [data-go=settings]");

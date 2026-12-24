@@ -93,6 +93,11 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .steps li:first-child { border: 0; }
 .steps li::before { content: counter(step); color: var(--clay); font: 800 1.5rem / 1 var(--num); }
 .hud img { border-radius: 10px; }
+.hud .me { position: relative; flex: 1; grid-template-columns: auto minmax(0, 1fr); place-items: center start; gap: 10px; width: auto; min-width: 0; text-align: left; }
+.hud .me span { width: 100%; font-weight: 400; line-height: 1.3; text-shadow: 0 1px 2px var(--ink), 0 0 8px var(--ink); }
+.hud .me b, .hud .me small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud .me small { font: inherit; font-size: var(--fs-s); }
+.hud .me em { position: absolute; left: 24px; bottom: -3px; min-width: 22px; padding: 0 5px; border-radius: 6px; background: var(--clay); color: var(--ink); font: 800 0.9375rem / 19px var(--num); text-align: center; }
 .hud p { flex: 1; min-width: 0; font-size: var(--fs-s); line-height: 1.3; text-shadow: 0 1px 2px var(--ink), 0 0 8px var(--ink); }
 .hud b { display: block; font-size: var(--fs-m); }
 .hud button { display: grid; place-items: center; width: 44px; min-height: 44px; filter: drop-shadow(0 1px 3px var(--ink)); }
@@ -244,6 +249,27 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .coins { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--fs-s); color: var(--muted); }
 .coins .coin { font-size: 1.375rem; }
 .coins b { color: var(--text); font: 800 1.75rem / 1 var(--num); }
+@property --x { syntax: "<number>"; inherits: true; initial-value: 0; }
+/* 끝 화면의 경험치 한 줄 */
+.xp { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin-top: 8px; font-size: var(--fs-s); color: var(--muted); }
+.xp .meter, .idcard .meter { --v: var(--x); }
+.xp b { color: var(--text); font: 800 1.25rem / 1 var(--num); }
+.xp.up span { color: var(--clay); font-weight: 800; }
+/* 프로필 */
+.idcard { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 16px; margin-top: 8px; }
+.idcard .lv { grid-row: span 3; display: grid; justify-items: center; align-content: center; min-width: 76px; height: 76px; padding: 0 10px; border-radius: 14px; background: var(--clay); color: var(--ink); }
+.idcard .lv small { font: 800 0.8125rem / 1 var(--num); letter-spacing: 0.06em; }
+.idcard .lv b { font: 800 2.75rem / 0.95 var(--num); }
+.idcard h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--body); font-weight: 800; }
+.idcard .meter { height: 8px; margin: 8px 0 2px; border-radius: 4px; transition: --x 0.5s ease-out; }
+.stats { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; margin-top: 16px; border-top: 1px solid var(--line); }
+.stats div { min-width: 0; padding: 10px 0; }
+.stats div:nth-child(-n + 2) { grid-column: span 2; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.stats dt { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+.stats dd { font: 800 1.625rem / 1.1 var(--num); white-space: nowrap; }
+.stats dd small { margin-left: 2px; font: 600 0.8125rem / 1 var(--body); }
+.stats div:nth-child(-n + 2) dd:nth-of-type(1) { font-size: 3rem; line-height: 1; }
+.stats dd + dd { color: var(--muted); font: 500 0.8125rem / 1.4 var(--body); }
 .emblem, .thumb { display: block; background-repeat: no-repeat; }
 .power { display: flex; align-items: center; height: 88px; margin: 6px 0 8px; border-radius: 14px; background: linear-gradient(100deg, #0a1017 60px, color-mix(in oklch, var(--tint) 26%, #0b1018) 110px, var(--tile) 62%); overflow: hidden; }
 .power .emblem { flex: none; width: 88px; height: 88px; align-self: center; -webkit-mask: linear-gradient(90deg, #000 72%, transparent); mask: linear-gradient(90deg, #000 72%, transparent); }
@@ -624,7 +650,8 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
   display: inline-block; font: 400 clamp(3rem, 14vw, 5rem) / 1 var(--head); letter-spacing: -0.05em;
   animation: slam 1.7s both;
 }
-.word b { position: relative; isolation: isolate; display: inline-block; padding: 0 0.08em; font-weight: 400; transform: rotate(-4deg) skewX(-6deg); }
+/* 기울인 글자와 꼬리획은 줄 아래로 내려오므로, 설명이 가려지지 않게 글자 크기만큼 자리를 비운다 */
+.word b { position: relative; isolation: isolate; display: inline-block; margin-bottom: 0.12em; padding: 0 0.08em; font-weight: 400; transform: rotate(-4deg) skewX(-6deg); }
 .word b::before, .word b::after { content: attr(data-t); content: attr(data-t) / ""; position: absolute; z-index: -1; inset: 0; padding: inherit; white-space: nowrap; color: var(--ink); -webkit-text-stroke: 0.13em var(--ink); }
 .word b::after { z-index: -2; -webkit-text-stroke-width: 0.13em; translate: 0 0.055em; }
 .word svg { position: absolute; z-index: -1; left: 2%; top: 86%; width: 104%; height: 0.36em; overflow: visible; fill: var(--clay); stroke: var(--ink); stroke-width: 5px; paint-order: stroke; vector-effect: non-scaling-stroke; animation: swash 0.28s 0.14s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
@@ -633,8 +660,9 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .word.gold { color: var(--clay); }
 .word.gold b::before { color: var(--text); -webkit-text-stroke: 0.1em var(--text); }
 .word.gold b::after { -webkit-text-stroke-width: 0.22em; }
-.word.gold small { margin-top: 0.46em; }
-.word.huge small { margin-top: 0.7em; }
+.word.gold b { margin-bottom: 0.46em; }
+.word.gold.long b { margin-bottom: 0.54em; }
+.word.gold small { margin-top: 0; }
 .word.gold small { color: var(--text); }
 .word.dim { font-size: clamp(2.25rem, 10vw, 3.5rem); }
 .word.huge { font-size: clamp(4rem, 21vw, 7rem); animation-duration: 3s; }
@@ -650,8 +678,8 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
   13%, 82% { opacity: 1; scale: 1; translate: 0 0; }
   100% { opacity: 0; scale: 1; translate: 0 -12px; }
 }
-/* 해설 자막: 중계 화면처럼 한 줄로 흐르듯 나왔다 사라진다 */
-.caster { position: absolute; left: 16px; right: 16px; top: calc(var(--top) + 55%); margin: 0; text-align: center; font-size: 1.0625rem; font-weight: 700; word-break: keep-all; text-shadow: 0 1px 2px var(--ink), 0 0 8px var(--ink), 0 0 16px var(--ink); pointer-events: none; }
+/* 해설 자막: 중계 화면처럼 한 줄로 흐르듯 나왔다 사라진다. 낮은 화면에서도 40%에 뜬 판정 글자와 그 설명 아래에 온다 */
+.caster { position: absolute; left: 16px; right: 16px; top: calc(var(--top) + max(55%, 40% + clamp(3rem, 14vw, 5rem) * 1.6 + 2.75rem)); margin: 0; text-align: center; font-size: 1.0625rem; font-weight: 700; word-break: keep-all; text-shadow: 0 1px 2px var(--ink), 0 0 8px var(--ink), 0 0 16px var(--ink); pointer-events: none; }
 .caster span { display: inline-block; animation: caster 2.8s ease-out both; }
 @keyframes caster { 0% { opacity: 0; translate: 0 8px; } 8%, 88% { opacity: 1; translate: 0 0; } 100% { opacity: 0; } }
 .calm .word { animation-name: show; }
@@ -889,6 +917,25 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .ver { display: none; }
   .hud { position: static; padding: 8px 16px 0; }
   .hud img { width: 32px; height: 32px; }
+  .hud { gap: 4px; }
+  .hud .me { gap: 6px; }
+  .hud .me em { left: 16px; }
+  .hud .me b { font-size: 0.9375rem; }
+  .hud .me small { font-size: 0.75rem; }
+  .menu [data-s="profile"] h2 { font-size: 1.5rem; }
+  .menu [data-s="profile"] header { margin-bottom: 0; }
+  .idcard { margin-top: 0; }
+  .idcard .lv { height: 60px; min-width: 64px; }
+  .idcard .lv b { font-size: 2.125rem; }
+  .stats { margin-top: 8px; }
+  .stats div, .stats div:nth-child(-n + 2) { padding-block: 6px; }
+  .stats div:nth-child(-n + 2) dd:nth-of-type(1) { font-size: 2.25rem; }
+  .stats dd { font-size: 1.375rem; }
+  /* 코인과 경험치를 한 줄에 놓는다 */
+  .end .coins { float: left; margin: 6px 14px 0 0; }
+  .end .coins span { display: none; }
+  .end .xp { min-height: 28px; margin-top: 6px; }
+  .end [data-id="endMsg"] { clear: both; }
   .lead { margin-bottom: 6px; }
   .menu [data-s="home"] .go small { line-height: 1.1; }
   .hello h2 { font-size: 2.5rem; }
@@ -991,7 +1038,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .bar { width: calc(100% - min(46%, 400px)); padding: calc(var(--top) + 4px) 16px 20px max(64px, calc(env(safe-area-inset-left, 0px) + 56px)); }
   .pip { top: calc(var(--top) + 8px); width: 112px; }
   .pip + .pip { top: calc(var(--top) + 100px); }
-  .caster { right: 46%; top: calc(var(--top) + 60%); font-size: 0.9375rem; }
+  .caster { right: 46%; top: calc(var(--top) + max(60%, 40% + clamp(2rem, 7vw, 3.5rem) * 1.6 + 2.75rem)); font-size: 0.9375rem; }
   .pop, .pop:has(.huge) { right: 46%; top: calc(var(--top) + 72px); }
   .net, .net.low { margin: 0 0 0 64px; max-width: 40%; }
   .net:not(.low) { margin-top: 44vh; }
