@@ -121,7 +121,8 @@ export const VERSION = NOTES[0].v;
 /** 업데이트 소식을 올리고 의견을 받는 곳 */
 export const INSTA = "https://www.instagram.com/jungmook.dev/";
 /** 개발자 페이지에서 공지를 한 번도 고치지 않았을 때 보이는 공지. 새것을 맨 위에 적는다. id는 한 번 정하면 바꾸지 않고(읽었는지를 이것으로 안다), go는 눌렀을 때 갈 화면이다. insta면 밖의 INSTA로 간다 */
-export const NEWS: { id: string; art: "icon" | "derby" | "rush" | "real" | "boss"; title: string; text: string; go: "rooms" | "install" | "insta" }[] = [
+export const NEWS: { id: string; art: "icon" | "derby" | "rush" | "real" | "boss"; title: string; text: string; go: "rooms" | "rank" | "install" | "insta" }[] = [
+  { id: "rank-tier", art: "derby", title: "랭킹전 순위는 티어 순서입니다", text: "티어 포인트가 높은 사람이 위에 섭니다", go: "rank" },
   { id: "insta", art: "icon", title: "업데이트 소식은 인스타에서", text: "댓글로 의견을 남겨 주세요", go: "insta" },
   { id: "rooms", art: "real", title: "대결방이 열렸습니다", text: "모르는 사람과도 1대1로 겨뤄 보세요", go: "rooms" },
   { id: "install", art: "icon", title: "앱으로 설치하기", text: "주소창 없이 전체 화면으로 합니다", go: "install" },
