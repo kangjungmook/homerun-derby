@@ -127,6 +127,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <div class="pop" data-id="pop" aria-live="polite"></div>
+    <p class="caster" data-id="caster" aria-live="polite"></p>
     <section class="call" data-id="call" hidden>
       <header><h3 data-id="what"></h3><p data-id="note"></p></header>
       <p class="far" data-id="far"><b data-id="dist"></b>m<span data-id="distK"></span><em data-id="gain" hidden></em></p>
@@ -238,10 +239,16 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
   let names = ["", ""];
   $("passGo").addEventListener("click", () => onPass());
   /** 판정 문구를 크게 한 번 띄운다. 같은 자리를 다시 쓰므로 앞 문구는 바로 바뀐다 */
+  const hush = () => { for (const k of ["pop", "caster"]) $(k).replaceChildren(); };
+  const SWASH = `<svg viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path d="M3 25C52 9 118 3 197 5C160 10 158 12 168 16C112 14 58 19 14 33C20 27 14 25 3 25Z"/></svg>`;
   const pop = (word: string, sub = "", tone = "") => {
     const el = document.createElement("p");
-    el.className = `word ${tone}`;
-    el.append(word);
+    el.className = `word ${tone}${word.length > 4 ? " long" : ""}`;
+    // 유니폼에 덧댄 글자처럼 테두리를 두르고, 좋은 판정에는 구단 로고 같은 꼬리획을 긋는다
+    const b = document.createElement("b");
+    b.dataset.t = b.textContent = word;
+    el.append(b);
+    if (tone.includes("gold")) b.insertAdjacentHTML("beforeend", SWASH);
     if (sub) {
       const s = document.createElement("small");
       s.textContent = sub;
@@ -506,7 +513,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     endReal(s: Real, me: Player, solo = false) {
       this.climb(null);
       $("call").hidden = true;
-      $("pop").replaceChildren();
+      hush();
       const w = s.winner;
       const walkOff = w !== null && w !== "draw" && s.turns.at(-1)!.pitcher !== w && s.turns.at(-1)!.points > 0;
       $("endHr").textContent = w === "draw" ? "무승부" : w === me ? (walkOff ? "끝내기 승리" : "승리") : solo ? "끝내기 실패" : walkOff ? "끝내기 패배" : "패배";
@@ -604,7 +611,15 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       else pop("빗맞음", "공의 중심을 벗어났습니다", "dim");
     },
     /** 큰 타구가 떨어지기 전의 중계 멘트. 결과는 말하지 않는다 */
-    say: (text: string, flying = false) => pop(text, "", flying ? "cast low" : "cast"),
+    say: (text: string) => pop(text, "", "cast"),
+    /** 해설 자막. wait: 판정 글자를 읽을 틈 (ms) */
+    cast(text: string | null, wait = 0) {
+      if (!text) return;
+      const el = document.createElement("span");
+      el.textContent = text;
+      el.style.animationDelay = `${wait}ms`;
+      $("caster").replaceChildren(el);
+    },
     /** 배트의 능력이 걸렸다. 공을 봐야 하므로 이름만 작게 알리고, 진짜 표시는 타구에 맡긴다 */
     charge(id: BatId, b: Boost) {
       pop(b.name, "", "cast able");
@@ -655,7 +670,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     /** 결과판을 편다 */
     open() {
-      if ($("call").classList.contains("live")) $("pop").replaceChildren(); // 같은 말을 두 번 하지 않는다
+      if ($("call").classList.contains("live")) hush(); // 같은 말을 두 번 하지 않는다
       $("call").classList.remove("live");
     },
     /** 타구 시각 ms까지 나아간 거리를 띠에 올린다 */
@@ -704,14 +719,14 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("hitter").hidden = true;
       $("next").hidden = true;
       $("call").hidden = true;
-      $("pop").replaceChildren();
+      hush();
     },
     /** me: 이 판에서 내 자리 */
     endDuel(d: Duel, me: Player) {
       this.climb(null);
       const w = d.winner;
       $("call").hidden = true;
-      $("pop").replaceChildren();
+      hush();
       $("endHr").textContent = w === "draw" || w === null ? "무승부" : w === me ? "승리" : "패배";
       const own = (p: Player) => d.turns.filter((t) => t.pitcher !== p).map((t) => t.swing);
       compare(d.score, w === me, [
@@ -725,7 +740,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     endRush(s: { points: number; homeRuns: number; longest: number; best: number; balls: number }) {
       this.climb(null);
       $("rush").hidden = $("exit").hidden = $("hint").hidden = $("call").hidden = true;
-      $("pop").replaceChildren();
+      hush();
       faces("endVs", "");
       $("end").classList.toggle("won", s.points > 0);
       $("endHr").textContent = "시간 끝";
@@ -752,7 +767,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("list").className = "";
       faces("endVs", "");
       $("call").hidden = true;
-      $("pop").replaceChildren();
+      hush();
       $("endHr").textContent = `홈런 ${g.homeRuns}개`;
       $("end").classList.toggle("won", g.homeRuns > 0);
       $("endBig").hidden = !g.best;

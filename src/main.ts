@@ -14,6 +14,7 @@ import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type 
 import { tally } from "./sim/game";
 import { makePitches, type Pitch } from "./sim/pitch";
 import { duelBoost } from "./sim/duel";
+import { after, before, flying, type Scene as Situation } from "./cast";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record } from "./menu";
 import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
@@ -791,10 +792,21 @@ const turnNote = (): TurnNote | undefined => {
 };
 
 /** 판정을 띄운다. 친 공은 눈으로 다 따라간 뒤에 결과판을 편다 */
+/** 해설이 보는 지금 상황 */
+function situation(): Situation {
+  const last = results.map((r) => r.outcome).lastIndexOf("homerun");
+  let row = 0;
+  while (results[results.length - 1 - row]?.outcome === "homerun") row++;
+  return { n: results.length, homers: results.filter((r) => r.outcome === "homerun").length, streak: row, dry: results.length - 1 - last, left: rush || real || isDuel ? 0 : cfg.pitch.count - results.length };
+}
+const tellFans = (text: string | null, wait = 0) => { if (settings.cast) ui.cast(text, wait); };
+
 function judge(r: SwingResult, p: Pitch) {
   const first = r.outcome === "homerun" && !isDuel && !load("homered", false) && !Object.values(load<Record<string, { hr: number }>>("best", {})).some((b) => b.hr);
   if (first) save("homered", true);
   ui.verdict(r, streak, p, turnNote(), first);
+  if (r.outcome === "homerun") audio.stamp(true);
+  if (!real && !rush && !drill) tellFans(after(r, situation(), watched), 1000);
   const t = lastPlay();
   if (t) ui.umpire(t, inning(), isDuel ? (watched ? "them" : "me") : "me");
   if (t && !t.play) scene.setMeter(p.plateX, p.plateY, 0.45); // 공이 지나간 자리
@@ -871,6 +883,7 @@ function windup(now: number) {
     warmed = false;
     ui.say(`이제 진짜 ${cfg.pitch.count}구`);
   }
+  if (!isDuel && !real && !rush && !drill) tellFans(before(situation()), boost ? 900 : 0);
   if (watched) scene.setMeter(current!.plateX, current!.plateY, null); // 포수가 공이 올 곳에 미트를 댄다
   phase = "windup";
   t0 = now;
@@ -1371,6 +1384,7 @@ function update(now: number, gap: number) {
     if (!told && ms > 180) { // 맞는 순간과 튀어 나가는 공을 글자로 가리지 않는다
       told = true;
       ui.contact(r, boost?.name);
+      if (r.solid) audio.stamp(perfect(r));
     }
     const p = at(f.path, Math.min(Math.max(ms, 0), r.outcome === "homerun" ? landMs : caught));
     // 실제로 맞은 위치에서 계산상의 출발점으로 짧게 이어 붙인다
@@ -1382,9 +1396,9 @@ function update(now: number, gap: number) {
     if (ms > wide) scene.follow(true);
     if (ms > 0 && !landed && r.solid && !calm() && (boost || perfect(r))) scene.fx.wake(scene.ballAt(), look, !!boost);
     if (!opened && (!landed || r.outcome === "grounder")) ui.trace(ms);
-    if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1500 && ms < landMs - 700) {
+    if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1900 && ms < landMs - 700) {
       said = true;
-      ui.say(["큰 타구, 담장 쪽으로", "뻗어 갑니다", "외야 깊숙이 날아갑니다"][results.length % 3], true);
+      tellFans(flying(results.length));
     }
     const settled = ms > landMs + 3500; // 결과를 읽는 동안에는 관중이 가라앉는다
     if (r.outcome === "homerun" && ms > 700) setCheer(settled ? 0.2 : 1);

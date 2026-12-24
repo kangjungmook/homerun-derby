@@ -272,6 +272,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       ${head("설정", `data-go="home"`)}
       <label class="row">소리 크기<input type="range" min="0" max="1" step="0.05" data-k="volume" /></label>
       <label class="row">조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
+      <label class="row">해설 자막<input type="checkbox" data-k="cast" /></label>
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>

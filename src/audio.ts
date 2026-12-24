@@ -159,11 +159,22 @@ export function crack(perfect = false, metal = false) {
   ring(540, 0.5, 0.07);
   ring(1010, 0.32, 0.05, 0, true);
   thump(320, 78, 0.95 * p, perfect ? 0.26 : 0.17);
+  if (perfect) {
+    thump(130, 44, 0.9, 0.4); // 가슴을 치는 낮은 울림
+    burst("lowpass", 900, 180, 0.7, 0.5, 0.002, 0.3, 0.03, true); // 관중석에 부딪혀 돌아온다
+  }
   if (!metal) return;
   const long = perfect ? 0.95 : 0.7;
   ring(2480, 0.34, long, 0, true);
   ring(2490, 0.15, long); // 살짝 어긋난 두 음이 맥놀이를 만들어 쇠가 우는 느낌을 준다
   ring(4040, 0.13, long * 0.6, 0, true);
+}
+
+/** 판정 글자가 화면에 꽂히는 소리. big이면 더 묵직하다 */
+export function stamp(big: boolean) {
+  thump(big ? 210 : 260, big ? 48 : 90, big ? 0.85 : 0.5, big ? 0.34 : 0.16);
+  burst("lowpass", big ? 1500 : 1900, 260, 0.8, big ? 0.6 : 0.35, 0.001, big ? 0.13 : 0.07, 0, big);
+  burst("bandpass", 900, 4200, 1.2, big ? 0.16 : 0.09, 0.09, 0.09, 0.07); // 꼬리획이 휙 그어진다
 }
 
 /** 배트의 능력이 걸리는 소리 */
