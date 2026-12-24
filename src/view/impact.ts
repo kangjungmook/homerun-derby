@@ -264,7 +264,7 @@ export function createImpact(scene: THREE.Scene) {
         const p = path[Math.min(i, path.length - 1)];
         const [a, b] = [path[Math.max(0, Math.min(i, path.length - 1) - 1)], path[Math.min(i + 1, path.length - 1)]];
         eye.subVectors(camera.position, p);
-        side.crossVectors(tan.subVectors(a, b), eye).normalize().multiplyScalar(Math.max(0.05, eye.length() * 0.0135) * (1 - 0.6 * (i / N)));
+        side.crossVectors(tan.subVectors(a, b), eye).normalize().multiplyScalar(Math.max(0.05, eye.length() * 0.007) * (1 - 0.6 * (i / N)));
         pos.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z);
         pos.setXYZ(i * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z);
       }

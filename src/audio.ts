@@ -184,6 +184,11 @@ export function impact(id: BatId) {
   else if (id === "heavy") { thump(150, 42, 1, 0.42); burst("lowpass", 300, 60, 0.7, 0.6, 0.002, 0.35, 0, true); }
 }
 
+/** 능력이 걸린 공이 튀어 나가며 조각이 흩어지는 소리 */
+export function rattle() {
+  for (let i = 0; i < 5; i++) burst("bandpass", 2600 - i * 200, 700, 1.1, 0.24 * 0.8 ** i, 0.001, 0.05, 0.1 + i * 0.085, true);
+}
+
 /** 공이 포수 미트에 꽂히는 소리 */
 export function mitt() {
   burst("lowpass", 1300, 300, 0.8, 0.9, 0.001, 0.06, 0, true);

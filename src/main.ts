@@ -1292,6 +1292,7 @@ function update(now: number, gap: number) {
           if (result.solid) {
             audio.crack(best, held === "metal");
             if (best || boost) audio.impact(look);
+            if (boost) audio.rattle();
           }
           else audio.thud();
           from = at(pitch.path, contact);
@@ -1379,11 +1380,11 @@ function update(now: number, gap: number) {
     if (ms < 10) scene.squash(1 - Math.max(0, ms) / 10);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260 && !watched);
     if (ms > wide) scene.follow(true);
-    if (ms > 0 && !landed && r.solid && !calm() && (boost || perfect(r))) scene.fx.wake(scene.ballAt(), look);
+    if (ms > 0 && !landed && r.solid && !calm() && (boost || perfect(r))) scene.fx.wake(scene.ballAt(), look, !!boost);
     if (!opened && (!landed || r.outcome === "grounder")) ui.trace(ms);
     if (!said && !landed && r.distance > 95 && r.outcome !== "foul" && ms > 1500 && ms < landMs - 700) {
       said = true;
-      ui.say(["큰 타구, 담장 쪽으로", "뻗어 갑니다", "외야 깊숙이 날아갑니다"][results.length % 3]);
+      ui.say(["큰 타구, 담장 쪽으로", "뻗어 갑니다", "외야 깊숙이 날아갑니다"][results.length % 3], true);
     }
     const settled = ms > landMs + 3500; // 결과를 읽는 동안에는 관중이 가라앉는다
     if (r.outcome === "homerun" && ms > 700) setCheer(settled ? 0.2 : 1);

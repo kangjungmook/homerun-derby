@@ -53,8 +53,5 @@ export function powerRules(): number {
   return h;
 }
 
-/** 무엇이 얼마나 좋아졌는지 한 줄로 */
-export const gainOf = (b: Boost) => [b.power > 1 && `힘 +${Math.round((b.power - 1) * 100)}%`, b.ease > 1 && `타이밍 여유 +${Math.round((b.ease - 1) * 100)}%`].filter(Boolean).join("  ");
-
 /** 홈런으로 받는 코인의 배수 */
 export const coinRate = (id: BatId) => (id === "gold" ? 1.5 : 1);

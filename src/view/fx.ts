@@ -3,8 +3,8 @@ import type { BatId } from "../coins";
 import { oklch } from "./color";
 import { createImpact } from "./impact";
 
-/** 알갱이 모양. 가루는 둥글고, 불티는 날아가는 쪽으로 길게 빛나고, 꽃잎은 돌면서 떨어지고, 불길은 뭉게뭉게 빛난다 */
-const [DUST, SPARK, PETAL, GLOW] = [0, 1, 2, 3];
+/** 알갱이 모양. 가루는 둥글고, 불티는 날아가는 쪽으로 길게 빛나고, 꽃잎은 돌면서 떨어지고, 불길은 뭉게뭉게 빛나고, 별은 네 갈래로 반짝인다 */
+const [DUST, SPARK, PETAL, GLOW, STAR] = [0, 1, 2, 3, 4];
 /** 배트마다 다른 타격 효과. fall이 음수면 떠오른다. ring은 물결처럼 둥글게 퍼진다 */
 interface Burst { colors: THREE.Color[]; size: [number, number]; speed: [number, number]; life: [number, number]; fall: number; shape?: "ring"; grain?: number }
 const BURSTS: Record<BatId, Burst> = {
@@ -22,7 +22,24 @@ const BURSTS: Record<BatId, Burst> = {
   gold: { colors: [oklch(0.87, 0.17, 88), oklch(0.96, 0.09, 95), oklch(0.75, 0.15, 75)], size: [0.05, 0.13], speed: [2.5, 7], life: [0.5, 1.1], fall: 7, grain: SPARK },
 };
 
-const MAX = 900;
+/** 날아가는 공과 함께 쏟아지는 조각. size는 화면 높이에 대한 크기, wide는 옆으로 퍼지는 정도 */
+interface Rain { grain: number; size: [number, number]; wide: number }
+const RAIN: Record<BatId, Rain> = {
+  standard: { grain: SPARK, size: [0.03, 0.075], wide: 1 },
+  light: { grain: SPARK, size: [0.04, 0.1], wide: 0.7 },
+  heavy: { grain: DUST, size: [0.008, 0.028], wide: 1.1 },
+  torpedo: { grain: SPARK, size: [0.04, 0.1], wide: 0.6 },
+  metal: { grain: SPARK, size: [0.03, 0.09], wide: 1.2 },
+  blossom: { grain: PETAL, size: [0.018, 0.042], wide: 1 },
+  melon: { grain: PETAL, size: [0.012, 0.036], wide: 1.1 },
+  wave: { grain: DUST, size: [0.007, 0.024], wide: 1 },
+  bolt: { grain: SPARK, size: [0.03, 0.08], wide: 1.3 },
+  flame: { grain: GLOW, size: [0.022, 0.065], wide: 0.7 },
+  galaxy: { grain: STAR, size: [0.018, 0.055], wide: 0.9 },
+  gold: { grain: STAR, size: [0.018, 0.055], wide: 1.1 },
+};
+
+const MAX = 1100;
 
 /** 순간 효과: 타격 섬광, 흙먼지, 불꽃놀이. 입자는 버퍼 하나로 GPU가 움직인다. */
 export function createFx(scene: THREE.Scene) {
@@ -72,6 +89,10 @@ export function createFx(scene: THREE.Scene) {
         } else if (vK.z < 2.5) {
           a = 1.0 - smoothstep(0.8, 1.0, length(p * vec2(1.05, 1.9 + 0.7 * p.x)));
           c *= 0.82 + 0.25 * p.x;
+        } else if (vK.z > 3.5) {
+          vec2 z = abs(q);
+          a = smoothstep(0.75, 0.0, z.x + z.y + 9.0 * z.x * z.y) * (0.6 + 0.4 * vK.x); glow = 1.0;
+          c = mix(c, vec3(1.0), 0.8 * smoothstep(0.35, 0.0, z.x + z.y));
         } else {
           float d = length(p);
           a = exp(-d * d * 5.0) * (1.0 - smoothstep(0.7, 1.0, d)); glow = 1.0;
@@ -107,7 +128,11 @@ export function createFx(scene: THREE.Scene) {
 
   let at = 0;
   let born = -9;
-  let shed = -9;
+  let last = -9; // 공이 마지막으로 지나간 시각
+  let owed = 0; // 아직 못 뿌린 조각
+  const prev = new THREE.Vector3();
+  const [go, spot, side] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const eye = { at: new THREE.Vector3(), tan: 0.5 }; // 화면에서 늘 같은 크기로 보이게 재는 데 쓴다
   const later: { t: number; run: () => void }[] = [];
   const rnd = (a: number, b: number) => a + Math.random() * (b - a);
   const emit = (p: THREE.Vector3, v: THREE.Vector3, c: THREE.Color, life: number, size: number, fall: number, grain = DUST) => {
@@ -145,8 +170,8 @@ export function createFx(scene: THREE.Scene) {
       f.uTint.value.copy(WARM);
       if (b) f.uTint.value.lerp(b.colors[0], charged ? 0.8 : 0.45);
       if (b) {
-        burst(p, b, power * (charged ? 1 : 0.55));
-        impact.hit(p, id!, (charged ? 0.86 : 0.62) * (id === "flame" ? 0.72 : 1) * (0.6 + 0.4 * power));
+        burst(p, b, power * (charged ? 0.8 : 0.45));
+        impact.hit(p, id!, (charged ? 0.4 : 0.3) * (id === "flame" ? 0.72 : 1) * (0.6 + 0.4 * power));
       }
       f.uPower.value = 0.35 + 0.65 * power;
       flash.position.copy(p);
@@ -158,14 +183,31 @@ export function createFx(scene: THREE.Scene) {
       }
       sent();
     },
-    /** 잘 맞은 공이 날아가며 흘리는 빛. 멀어져도 보이게 크기를 키운다 */
-    wake(p: THREE.Vector3, id: BatId) {
+    /** 잘 맞은 공이 날아간다. 배트마다 다른 조각이 공 뒤로 짧게 따라붙는다. 주인공은 공이므로 가리지 않는다. charged: 능력이 걸린 공 */
+    wake(p: THREE.Vector3, id: BatId, charged: boolean) {
       impact.wake(p, id);
-      if (u.uTime.value - shed < 0.03) return;
-      shed = u.uTime.value;
-      const b = BURSTS[id];
-      const far = Math.max(1, Math.hypot(p.x, p.z) / 7);
-      emit(p, ball(0.25 * far), b.colors[Math.floor(Math.random() * b.colors.length)], rnd(0.4, 0.8), rnd(0.03, 0.06) * far, b.fall * 0.3, b.grain === SPARK ? GLOW : b.grain);
+      const now = u.uTime.value;
+      const dt = now - last;
+      if (dt > 0.3 || dt < 0) {
+        prev.copy(p);
+        [last, owed] = [now, 0];
+        return;
+      }
+      if (dt < 0.008) return;
+      last = now;
+      const [b, r] = [BURSTS[id], RAIN[id]];
+      const tall = 2 * eye.at.distanceTo(p) * eye.tan; // 공이 있는 곳에서 화면에 담기는 높이 (m)
+      go.subVectors(p, prev).divideScalar(dt);
+      owed = Math.min(20, owed + dt * (charged ? 170 : 55));
+      for (; owed >= 1; owed--) {
+        spot.lerpVectors(prev, p, Math.random());
+        const out = Math.random();
+        side.randomDirection().multiplyScalar(tall * r.wide * (0.05 + 0.42 * out * out) * (charged ? 1 : 0.7));
+        spot.addScaledVector(side, 0.03);
+        side.addScaledVector(go, rnd(0.35, 0.85)); // 공을 따라 함께 날아가다 뒤처진다
+        emit(spot, side, b.colors[Math.floor(Math.random() * b.colors.length)], rnd(0.25, 0.65), rnd(...r.size) * tall * 0.85, (b.fall * tall) / 14, r.grain);
+      }
+      prev.copy(p);
       sent();
     },
     /** 공이나 발이 땅을 친 자리의 먼지 */
@@ -193,9 +235,12 @@ export function createFx(scene: THREE.Scene) {
     },
     clear() {
       later.length = 0;
+      last = -9;
       impact.clear();
     },
-    tick(time: number, camera: THREE.Camera, heightPx: number) {
+    tick(time: number, camera: THREE.PerspectiveCamera, heightPx: number) {
+      eye.at.copy(camera.position);
+      eye.tan = 1 / camera.projectionMatrix.elements[5];
       u.uTime.value = time;
       u.uPx.value = heightPx / 2;
       impact.tick(time, camera);

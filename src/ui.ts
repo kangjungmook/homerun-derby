@@ -1,5 +1,5 @@
-import { emblem, tintOf } from "./emblem";
-import { gainOf, type Boost } from "./power";
+import { tintOf } from "./emblem";
+import type { Boost } from "./power";
 import type { BatId } from "./coins";
 import { barrel, type Outcome, type SwingResult } from "./sim/contact";
 import { isStrike, type Duel, type Player } from "./sim/duel";
@@ -596,22 +596,19 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     /** 맞는 순간: 결과는 아직 숨기고 얼마나 잘 맞았는지만 알린다 */
     contact(r: SwingResult, power = "") {
       const t = r.timingMs ?? 0;
-      if (perfect(r)) pop("퍼펙트", power || "배트 중심에 맞았습니다", "gold");
-      else if (r.solid) pop("정타", power || advice(r));
+      if (perfect(r)) pop("퍼펙트", power || "배트 중심에 맞았습니다", "gold low");
+      else if (r.solid) pop("정타", power || advice(r), "low");
       else if (Math.abs(t) > 12) pop(`${Math.abs(t) > 40 ? "많이" : "조금"} ${t < 0 ? "빨랐다" : "늦었다"}`, "", "dim");
       else if (r.missX !== null && r.missX < -0.12) pop("먹힌 타구", "손잡이 쪽에 맞았습니다", "dim");
       else if (r.missX !== null && r.missX > 0.12) pop("끝에 맞음", "배트 끝에 걸렸습니다", "dim");
       else pop("빗맞음", "공의 중심을 벗어났습니다", "dim");
     },
     /** 큰 타구가 떨어지기 전의 중계 멘트. 결과는 말하지 않는다 */
-    say: (text: string) => pop(text, "", "cast"),
-    /** 배트의 능력이 걸렸다 */
+    say: (text: string, flying = false) => pop(text, "", flying ? "cast low" : "cast"),
+    /** 배트의 능력이 걸렸다. 공을 봐야 하므로 이름만 작게 알리고, 진짜 표시는 타구에 맡긴다 */
     charge(id: BatId, b: Boost) {
-      const el = document.createElement("div");
-      el.className = "charge";
-      el.style.setProperty("--tint", tintOf(id));
-      el.innerHTML = `${emblem(id)}<p><b>${b.name}</b><span>${gainOf(b)}</span></p>${b.steps ? `<i>${Array.from({ length: b.steps }, (_, i) => `<u${i < b.step ? ' class="on"' : ""}></u>`).join("")}</i>` : ""}`;
-      $("pop").replaceChildren(el);
+      pop(b.name, "", "cast able");
+      $("pop").firstElementChild!.setAttribute("style", `--tint: ${tintOf(id)}`);
     },
     /** 타구 분석 창. 공을 보는 동안은 얇은 띠로만 두고 open에서 편다. 땅볼은 멈출 때까지, 나머지는 떨어질 때까지가 궤적이다 */
     flight(r: SwingResult, landSec: number, pitch: Pitch) {
