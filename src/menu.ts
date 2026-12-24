@@ -3,7 +3,7 @@ import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
-import { badge, CROWN, CUTS, ICON } from "./icons";
+import { badge, CROWN, CUTS, ICON, TAB } from "./icons";
 import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
@@ -305,11 +305,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button class="go" data-id="leave">탈퇴하고 모두 지우기</button>
     </div></section>
     <nav class="tabs" aria-label="메뉴">
-      <button type="button" data-go="home">${ICON.home}홈</button>
-      <button type="button" data-go="rank">${ICON.rank}랭킹전</button>
-      <button type="button" data-go="club">${ICON.club}구단</button>
-      <button type="button" data-go="bat">${ICON.bat}배트</button>
-      <button type="button" data-go="rooms">${ICON.duel}대결</button>
+      <button type="button" data-go="home">${TAB.home}<span>홈</span></button>
+      <button type="button" data-go="rank">${TAB.rank}<span>랭킹전</span></button>
+      <button type="button" data-go="club">${TAB.club}<span>구단</span></button>
+      <button type="button" data-go="bat">${TAB.bat}<span>배트</span></button>
+      <button type="button" data-go="rooms">${TAB.duel}<span>대결</span></button>
     </nav>`;
   root.append(box);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
