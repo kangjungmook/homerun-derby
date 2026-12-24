@@ -11,6 +11,8 @@ export interface Account {
   /** 받은 뒤에 more.who에서 옮겨 단다 */
   time: Spent;
 }
+/** 지금 게임을 켜 둔 사람. guests는 계정이 없는 사람의 수 */
+export interface Live { guests: number; ids: number[] }
 export interface Stats {
   now: string; days: number;
   since: { entries: string | null; people: string | null; plays: string | null; log: string | null };
@@ -20,5 +22,5 @@ export interface Stats {
   funnel: { entered: number; played: number; finished: number; account: number };
   back: { after: number; of: number; came: number }[];
   mix: Record<string, Record<string, number>> | null;
-  accounts: Account[]; more: More;
+  accounts: Account[]; more: More; live: Live;
 }

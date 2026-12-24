@@ -22,26 +22,31 @@ export function stopwatch(idle = 120_000) {
   };
 }
 
-const EVERY = 180_000;
+const EVERY = 120_000, SOON = 5000;
 export function countStay() {
   if (import.meta.env.DEV) return; // 만드는 중에 켜 둔 시간은 세지 않는다
   const w = stopwatch(), now = () => performance.now();
-  let sent = now();
-  const send = () => {
+  let next = now() + SOON, on = false; // on: 서버가 지금 켜 둔 사람으로 알고 있는가
+  const send = (left = false) => {
     const secs = w.take();
-    sent = now();
-    if (secs < 1) return;
+    next = now() + EVERY;
+    if (secs < 1 && !(left && on)) return;
+    on = !left;
     void fetch(`https://${PROJECT}.supabase.co/functions/v1/derby`, {
       method: "POST", headers: { apikey: KEY, "Content-Type": "application/json" }, keepalive: true,
-      body: JSON.stringify({ do: "stay", token: load("token", ""), visitor: visitor(), secs }),
+      body: JSON.stringify({ do: "stay", token: load("token", ""), visitor: visitor(), secs, ...(left && { left }) }),
     }).catch(() => {});
   };
   for (const e of ["pointerdown", "pointermove", "keydown"]) addEventListener(e, () => w.touch(now()), { passive: true, capture: true });
   w.touch(now());
   setInterval(() => {
     w.tick(now(), !document.hidden);
-    if (now() - sent > EVERY) send();
+    if (now() > next) send();
   }, 1000);
   // 폰에서는 끄는 때를 알려 주지 않으므로 가려질 때마다 보낸다
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { w.tick(now(), true); send(); } });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return void (next = Math.min(next, now() + SOON));
+    w.tick(now(), true);
+    send(true);
+  });
 }

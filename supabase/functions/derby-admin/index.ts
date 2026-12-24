@@ -24,8 +24,10 @@ async function rpc(name: string, body: object) {
 async function stats(email: string, google: string, days: unknown) {
   const p_days = [1, 7, 30, 90].includes(days as number) ? days : 30;
   const data = await rpc("derby_admin", { p_email: email, p_google: google, p_days });
-  return data && { ...data, more: await rpc("derby_admin_more", { p_days }) };
+  return data && { ...data, more: await rpc("derby_admin_more", { p_days }), live: await rpc("derby_online", {}) };
 }
+/** 지금 접속한 사람만. 페이지가 열려 있는 동안 자주 부르므로 통계는 다시 세지 않는다 */
+const live = async (email: string, google: string) => (await rpc("derby_is_admin", { p_email: email, p_google: google })) ? rpc("derby_online", {}) : null;
 /** 화면에 그대로 보여 줄 수 있는 거절. 들어온 사람에게만 준다 */
 class Refuse extends Error {}
 /** 바꾸는 요청. 관리자인지는 바꾸는 함수가 표를 보고 다시 확인하므로, 아니면 아무것도 바뀌지 않고 null이 온다 */
@@ -53,6 +55,7 @@ async function byGoogle(q: Record<string, unknown>) {
   // 게임에서 로그인할 때 받은 증표로는 들어올 수 없다
   if (!c || c.nonce !== ADMIN_NONCE || c.email_verified !== true || typeof c.email !== "string") return null;
   const [email, google] = [await sha(c.email.toLowerCase()), await sha(`google:${c.sub}`)];
+  if (q.act === "live") return live(email, google);
   if (q.act !== undefined) return (q.act === "set" || q.act === "hide") && typeof q.text === "string" ? change(email, google, q.act, q.text) : null;
   const data = await stats(email, google, q.days), key = halfOf(q.key);
   return data && key ? { ...data, device: await rpc("derby_device_add", { p_email: email, p_google: google, p_x: key.x, p_y: key.y }) } : data;
@@ -63,6 +66,7 @@ async function byDevice(q: Record<string, unknown>) {
   const who = ask && await rpc("derby_device", { p_id: ask.device });
   if (!ask || !who || !(await signed(ask, who, q.sig))) return null;
   if (ask.act === "out") { await rpc("derby_device_drop", { p_id: ask.device }); return { out: true }; }
+  if (ask.act === "live") return live(who.email, who.google);
   if (ask.text !== undefined) return change(who.email, who.google, ask.act, ask.text);
   const data = await stats(who.email, who.google, ask.days);
   if (data) await rpc("derby_device_seen", { p_id: ask.device });

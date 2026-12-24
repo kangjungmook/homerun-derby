@@ -14,7 +14,7 @@ import { h } from "./dom";
 import stadium from "./stadium.webp";
 import { manage } from "./manage";
 import { clock, spent } from "./time";
-import type { Account, Stats } from "./types";
+import type { Account, Live, Stats } from "./types";
 import { button, card, hms, icon, ICON, picture, table, type Kids, toGame } from "./ui";
 
 const ENDPOINT = "https://taglvsjsbbxydyguidbs.supabase.co/functions/v1/derby-admin";
@@ -135,6 +135,7 @@ async function open() {
       if (mine !== asked || !inside()) return;
     }
     for (const a of (got as Stats).accounts) a.time = got.more.who[a.id];
+    heard(got.live);
     draw(got);
     awake();
   } catch {
@@ -146,13 +147,34 @@ async function open() {
   }
 }
 
+/** 지금 접속한 사람. 페이지를 보는 동안 30초마다 이것만 다시 받는다 */
+let live: Live = { guests: 0, ids: [] }, online = new Set<number>(), relist = () => {};
+const inNow = () => `지금 ${n(live.ids.length + live.guests)}명 온라인`;
+const inWho = () => `계정 ${n(live.ids.length)}명, 로그인 없이 ${n(live.guests)}명. 누르면 누구인지 봅니다`;
+function heard(v: Live) {
+  live = v;
+  online = new Set(v.ids);
+  const pill = document.querySelector<HTMLElement>("#live");
+  if (pill) [pill.querySelector("span")!.textContent, pill.title] = [inNow(), inWho()];
+  for (const el of document.querySelectorAll<HTMLElement>("[data-who]")) el.classList.toggle("live", online.has(+el.dataset.who!));
+  relist();
+}
+setInterval(async () => {
+  if (!inside() || !last || document.hidden) return;
+  try {
+    const d = device, r = await send(d ? await asDevice(d, "live") : { credential, act: "live" });
+    if (r.ok && inside() && last) heard(await r.json());
+  } catch { /* 다음 번에 다시 받는다 */ }
+}, 30_000);
+
 const ART: Record<string, string> = { derby: derbyArt, rush: rushArt, real: realArt, save: saveArt, boss: bossArt, ranked: derbyArt, duel: rushArt, "duel-real": realArt };
 const art = (mode: string) => picture(Object.hasOwn(ART, mode) ? ART[mode] : derbyArt, "art");
 const ago = (t: string) => {
   const m = Math.max(0, Math.floor((Date.now() - Date.parse(t)) / 60_000));
   return m < 1 ? "방금" : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
 };
-const face = (a: Account) => h("span", { class: `face f${a.id % 5}`, "aria-hidden": "true" }, [...a.name][0]?.toUpperCase());
+const seenAt = (a: Account) => (online.has(a.id) ? "온라인" : ago(a.last));
+const face = (a: Account) => h("span", { class: `face f${a.id % 5}${online.has(a.id) ? " live" : ""}`, "data-who": a.id, "aria-hidden": "true" }, [...a.name][0]?.toUpperCase());
 /** 진한 카드 뒤에 까는 야구공 실밥 무늬 */
 const arcs = () => h("svg", { viewBox: "0 0 200 200", class: "arcs", "aria-hidden": "true" }, ...[60, 95, 130].map((r) => h("circle", { cx: 170, cy: 200, r })));
 const span = (s: Stats) => (s.days === 1 ? "오늘" : `최근 ${s.days}일`);
@@ -178,6 +200,7 @@ function draw(s: Stats) {
       h("dl", { class: "sofar" }, arcs(), h("dt", {}, "지금까지"), ...([["계정", t.accounts, "명"], ["입장", t.entries, "번"], ["게임", t.plays, "판"], ["랭킹전", t.ranked, "판"]] as const).map(([k, v, u]) => h("dd", {}, h("span", {}, k), h("b", {}, `${n(v)}${u}`))))),
     h("div", { class: "main" },
       h("header", { class: "bar" }, h("div", {}, h("h1", {}, title), h("p", { class: "note", id: "say", role: "status" }, `${when(s.now)} 기준`)),
+        h("button", { type: "button", class: "livepill", id: "live", title: inWho(), onclick: () => { [view.find, view.only, view.at, chosen] = ["", 1, 0, -1]; if (page === "people") draw(s); else location.hash = "people"; } }, h("i"), h("span", {}, inNow())),
         ...(page === "people" ? [] : page === "manage" ? [seek] : [seek, range]),
         h("div", { class: "tools" }, toGame("round play", icon("open")), h("button", { type: "button", class: "round", "aria-label": "새로고침", title: "새로고침", onclick: () => void open() }, icon("refresh")),
           h("button", { type: "button", class: "round", "aria-label": "로그아웃", title: "로그아웃", onclick: () => void leave() }, icon("out")))),
@@ -186,6 +209,7 @@ function draw(s: Stats) {
   const nav = parts[0].querySelectorAll("nav button")[Object.keys(PAGES).indexOf(page)];
   nav.setAttribute("aria-current", "page");
   last = s;
+  if (page !== "people") relist = () => {};
   tipBox().hidden = true;
   app.className = "";
   app.replaceChildren(...parts);
@@ -235,7 +259,7 @@ function home(s: Stats) {
   const best = s.accounts.filter((a) => a.rank).sort((a, b) => a.rank! - b.rank!).slice(0, 3);
   return [h("div", { class: "stats", role: "group", "aria-label": "오늘. 누르면 그래프가 바뀝니다" }, ...tabs), plot,
     card("funnel", "들어온 다음", `${short ? `${when(s.since.log!)}부터` : span(s)} 들어온 사람`, rings([["게임을 시작", f.played, icon("play")], ["끝까지 함", f.finished, icon("flag")], ["계정이 있음", f.account, icon("people")]], f.entered, "명", "들어온 사람")),
-    card("recent", "방금 온 계정", "누르면 자세히 봅니다", h("ul", {}, ...s.accounts.slice(0, 6).map((a) => h("li", {}, button("", see(a), face(a), h("span", {}, h("b", {}, a.name), h("span", { class: "note" }, a.plays ? `게임 ${n(a.plays)}판` : "아직 게임 전")), h("small", { class: `pill ${ago(a.last) === "방금" ? "up" : ""}` }, ago(a.last))))))),
+    card("recent", "방금 온 계정", "누르면 자세히 봅니다", h("ul", {}, ...s.accounts.slice(0, 6).map((a) => h("li", {}, button("", see(a), face(a), h("span", {}, h("b", {}, a.name), h("span", { class: "note" }, a.plays ? `게임 ${n(a.plays)}판` : "아직 게임 전")), h("small", { class: `pill ${online.has(a.id) ? "up" : ""}` }, seenAt(a))))))),
     card("top", "인기 모드", `${span(s)} 한 게임`, five.length ? h("div", { class: "split" }, bubbles(five.map((m) => ({ name: modeName(m.mode), value: m.plays })), "판"),
       h("ul", {}, ...five.map((m, k) => { const i = h("i", { class: `b${k}` }); i.style.width = `${(100 * m.plays) / most}%`; return h("li", {}, art(m.mode), h("b", {}, modeName(m.mode)), h("span", {}, `${n(m.plays)}판`), h("em", {}, i)); }))) : h("p", { class: "note" }, "아직 기록이 없습니다")),
     h("section", { class: "card podium" }, picture(stadium, "sky"), h("header", {}, h("h2", {}, "이번 주 최고 기록"), h("p", { class: "note" }, "랭킹전 한 판 점수 1위부터 3위")),
@@ -245,9 +269,9 @@ function home(s: Stats) {
 const PER = 10;
 const COLS: [string, (a: Account) => string, (a: Account) => number | string][] = [
   ["닉네임", (a) => a.name, (a) => a.name], ["입장", (a) => said(a.entries), (a) => a.entries], ["온 날", (a) => said(a.days), (a) => a.days], ["쓴 시간", (a) => (a.time.secs ? hms(a.time.secs) : "-"), (a) => a.time.secs], ["게임", (a) => said(a.plays), (a) => a.plays], ["홈런", (a) => said(a.homers), (a) => a.homers],
-  ["최고 비거리", (a) => (a.best ? `${Math.round(a.best)}m` : "-"), (a) => a.best ?? 0], ["주간 점수", (a) => (a.rank ? `${n(a.rank)}위` : "-"), (a) => -(a.rank ?? 1e9)], ["마지막", (a) => ago(a.last), (a) => a.last]];
+  ["최고 비거리", (a) => (a.best ? `${Math.round(a.best)}m` : "-"), (a) => a.best ?? 0], ["주간 점수", (a) => (a.rank ? `${n(a.rank)}위` : "-"), (a) => -(a.rank ?? 1e9)], ["마지막", seenAt, (a) => (online.has(a.id) ? "9" : "") + a.last]];
 const SORT = COLS.length - 1;
-const FILTERS: [string, (a: Account) => boolean][] = [["전체", () => true], ["오늘 온 사람", (a) => kday.format(new Date(a.last)) === kday.format(new Date())], ["오늘 가입", (a) => kday.format(new Date(a.created)) === kday.format(new Date())], ["랭킹전 한 사람", (a) => a.ranked > 0], ["로그인 안 함", (a) => !a.google], ["숨긴 사람", (a) => a.time.hidden]];
+const FILTERS: [string, (a: Account) => boolean][] = [["전체", () => true], ["온라인", (a) => online.has(a.id)], ["오늘 온 사람", (a) => kday.format(new Date(a.last)) === kday.format(new Date())], ["오늘 가입", (a) => kday.format(new Date(a.created)) === kday.format(new Date())], ["랭킹전 한 사람", (a) => a.ranked > 0], ["로그인 안 함", (a) => !a.google], ["숨긴 사람", (a) => a.time.hidden]];
 const view = { by: SORT, down: true, find: "", at: 0, only: 0 }; // 새로고침해도 보던 자리를 지킨다
 let chosen = -1;
 
@@ -298,15 +322,24 @@ function people(s: Stats) {
     const seen = list.slice(view.at * PER, (view.at + 1) * PER);
     const now = seen.find((a) => a.id === chosen) ?? seen[0];
     body.replaceChildren(...seen.map((a) => h("tr", { class: a === now ? "on" : undefined, onclick: () => { chosen = a.id; fill(); if (getComputedStyle(side).position === "fixed") side.focus(); else body.querySelector<HTMLElement>(`[data-id="${a.id}"]`)?.focus(); } },
-      h("th", { scope: "row" }, h("button", { type: "button", class: "who", "data-id": a.id, "aria-pressed": String(a === now) }, face(a), h("span", {}, a.name))), ...COLS.slice(1).map((c) => h("td", {}, c[1](a))))));
+      h("th", { scope: "row" }, h("button", { type: "button", class: "who", "data-id": a.id, "aria-pressed": String(a === now) }, face(a), h("span", {}, a.name))), ...COLS.slice(1).map((c) => h("td", {}, c[1] === seenAt && online.has(a.id) ? h("small", { class: "pill up" }, "온라인") : c[1](a))))));
     const go = (to: number, label: string, ...kids: Kids) => h("button", { type: "button", "aria-label": label, disabled: to < 0 || to >= pages, "aria-current": to === view.at ? "page" : undefined, onclick: () => { view.at = to; chosen = -1; fill(); } }, ...kids);
     const near = [...new Set([0, view.at - 1, view.at, view.at + 1, pages - 1])].filter((i) => i >= 0 && i < pages);
-    foot.replaceChildren(h("p", { class: "note", role: "status" }, list.length ? `${n(list.length)}명 중 ${n(view.at * PER + 1)}~${n(view.at * PER + seen.length)}` : "맞는 계정이 없습니다"),
+    foot.replaceChildren(h("p", { class: "note", role: "status" }, list.length ? `${n(list.length)}명 중 ${n(view.at * PER + 1)}~${n(view.at * PER + seen.length)}` : "맞는 계정이 없습니다", view.only === 1 && live.guests ? `. 계정 없이 온라인인 ${n(live.guests)}명은 목록에 없습니다` : ""),
       h("div", {}, go(view.at - 1, "앞쪽", icon("left")), ...near.flatMap((i, k) => [k && i - near[k - 1] > 1 ? h("span", {}, "…") : null, go(i, `${i + 1}쪽`, i + 1)]), go(view.at + 1, "뒤쪽", icon("right"))));
     detail(now);
   }
   let arrive = true;
   fill();
+  // 누르거나 적는 중이면 다시 그리지 않는다
+  let had = live.ids.join();
+  relist = () => { if (had === live.ids.join() || side.contains(document.activeElement) || side.classList.contains("open") || side.querySelector(".hider .solid")) return;
+    had = live.ids.join();
+    const at = document.activeElement, id = (at as HTMLElement | null)?.dataset?.id, chip = [...chips.children].indexOf(at as Element);
+    fill();
+    if (id) body.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus({ preventScroll: true });
+    if (chip >= 0) (chips.children[chip] as HTMLElement).focus({ preventScroll: true });
+  };
   side.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   const played = all.filter((a) => a.plays).length, google = all.filter((a) => a.google).length;
   const fact4 = (i: keyof typeof ICON, k: string, v: string, unit: string, more: string) => h("div", {}, h("span", { class: "chip" }, icon(i)), h("p", {}, h("span", {}, k), h("strong", {}, v, h("small", {}, unit))), more ? h("small", { class: "pill" }, more) : null);

@@ -69,8 +69,8 @@ async function handle(q: Record<string, unknown>) {
     return { recorded: true };
   }
   if (q.do === "stay") {
-    if (!visitor || !Number.isInteger(q.secs) || (q.secs as number) < 1 || (q.secs as number) > 300) throw new Refuse("잘못된 시간 통계입니다");
-    await db("rpc/derby_stay", "POST", { p_token: hash, p_visitor: visitor, p_secs: q.secs });
+    if (!visitor || !Number.isInteger(q.secs) || (q.secs as number) < 0 || (q.secs as number) > 300) throw new Refuse("잘못된 시간 통계입니다");
+    await db("rpc/derby_stay", "POST", { p_token: hash, p_visitor: visitor, p_secs: q.secs, p_left: q.left === true });
     return { recorded: true };
   }
   if (q.do === "site") {

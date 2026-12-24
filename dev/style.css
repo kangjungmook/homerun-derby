@@ -75,6 +75,8 @@ nav small { margin-left: auto; padding: 1px 9px; border-radius: 99px; background
 .main { display: flex; flex-direction: column; min-width: 0; padding: var(--gap); }
 .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 14px; }
 .bar > div:first-child { margin-right: auto; padding-left: 6px; }
+.livepill { display: flex; gap: 8px; align-items: center; min-height: 46px; padding: 0 18px; border-radius: 99px; background: var(--card); font-weight: 600; white-space: nowrap; }
+.livepill i { width: 10px; height: 10px; border-radius: 50%; background: #1fae4b; box-shadow: 0 0 0 4px rgb(31 174 75 / 0.18); }
 .tools { display: flex; gap: 8px; }
 .round { display: grid; place-content: center; width: 46px; height: 46px; border-radius: 50%; background: var(--card); }
 .round:hover { background: var(--soft); }
@@ -147,6 +149,8 @@ rect.ghost { fill: var(--pale); }
 .recent li button { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; width: 100%; height: 100%; min-height: 46px; padding: 0 12px; border-radius: 15px; text-align: left; }
 .recent li button:hover { background: var(--soft); }
 .recent li span > * { display: block; line-height: 1.3; }
+.face.live { position: relative; }
+.face.live::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; background: #1fae4b; }
 .face { display: grid; place-content: center; width: 38px; height: 38px; flex: none; border-radius: 50%; color: #fff; font-size: 15px; font-weight: 700; }
 .f0 { background: #3d4bf0; } .f1 { background: #d9392f; } .f2 { background: #17181d; } .f3 { background: #a83aa6; } .f4 { background: #0c7f75; }
 
@@ -315,6 +319,7 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
   .main { padding: 14px 10px 100px; }
   .bar .find { display: none; }
   .bar .seg { order: 3; width: 100%; }
+  .livepill { order: 2; width: 100%; justify-content: center; }
   .seg button { flex: 1; padding: 0; }
   .card { padding: 18px; border-radius: 22px; }
   .home { display: flex; flex-direction: column; }

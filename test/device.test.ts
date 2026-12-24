@@ -28,6 +28,7 @@ test("오래됐거나 모양이 다른 요청은 보지도 않는다", () => {
   expect(askOf({ ...ask, sig: "x" }, now)).toEqual(ask);
   for (const at of [now - 130_000, now + 130_000, NaN, "1", null]) expect(askOf({ ...ask, at }, now)).toBeNull();
   for (const device of ["", "x", `${ask.device}'`, 1, null]) expect(askOf({ ...ask, device }, now)).toBeNull();
+  expect(askOf({ ...ask, act: "live", text: "x" }, now)).toEqual({ ...ask, act: "live" });
   expect(askOf({ ...ask, act: "drop" }, now)).toBeNull();
   for (const text of [undefined, 1, {}, null]) expect(askOf({ ...ask, act: "set", text }, now)).toBeNull();
   expect(askOf({ ...ask, text: "x" }, now)).toEqual(ask); // 보기만 하는 요청에 붙은 내용은 버린다
