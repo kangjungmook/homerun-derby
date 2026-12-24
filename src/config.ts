@@ -181,7 +181,7 @@ export type Level = "easy" | "normal" | "hard";
 export const LEVELS: Record<Level, { pitch: Partial<Config["pitch"]>; swing: Partial<Config["swing"]> }> = {
   easy: {
     pitch: { warmupKmh: [72, 76, 80], startKmh: 84, endKmh: 100, targetHalfWidth: 0.14 },
-    swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.6, batKmh: 129, lossTiming: 0.35 },
+    swing: { whiffMs: 105, whiffHeight: 0.145, whiffWidth: 0.34, sprayDegPerMs: 0.6, batKmh: 136, lossTiming: 0.25 },
   },
   normal: { pitch: {}, swing: {} },
   hard: {
@@ -189,3 +189,7 @@ export const LEVELS: Record<Level, { pitch: Partial<Config["pitch"]>; swing: Par
     swing: { whiffMs: 58, whiffHeight: 0.092, whiffWidth: 0.24, sprayDegPerMs: 0.92, batKmh: 122 },
   },
 };
+
+/** 10구 더비를 이만큼 치면 권할 난이도. 알맞으면 null */
+export const nextLevel = (level: Level, hr: number): Level | null =>
+  level === "easy" ? (hr >= 5 ? "normal" : null) : hr >= 5 && level === "normal" ? "hard" : hr <= 1 ? (level === "hard" ? "normal" : "easy") : null;

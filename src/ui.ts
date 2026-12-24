@@ -150,6 +150,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <ol data-id="list"></ol>
       <p class="coins" data-id="coins" hidden><i class="coin"></i><b></b><span></span></p>
       <p class="note" data-id="endMsg" role="status"></p>
+      <button type="button" class="step" data-id="step" hidden><b></b><span></span></button>
       <button type="button" class="go" data-id="again"></button>
       <button type="button" class="link other" data-id="other"></button>
     </section>
@@ -173,6 +174,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     </section>`;
   const $ = (id: string) => root.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
   let acts: [Act, Act] | null = null;
+  let step = () => {};
+  $("step").addEventListener("click", () => step());
   $("again").addEventListener("click", () => acts?.[0][1]());
   $("other").addEventListener("click", () => acts?.[1][1]());
   // 잘못 스쳐 판을 잃지 않게 두 번 눌러야 나간다
@@ -372,7 +375,10 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("bName").textContent = b;
     },
     /** 끝난 화면의 안내와 버튼. busy면 첫 버튼을 잠근다 */
-    after(msg: string, again: Act, other: Act, busy = false) {
+    /** offer: 다른 난이도를 권하는 단추. [이름, 설명, 할 일] */
+    after(msg: string, again: Act, other: Act, busy = false, offer: [string, string, () => void] | null = null) {
+      $("step").hidden = !offer;
+      if (offer) [$("step").firstElementChild!.textContent, $("step").lastElementChild!.textContent, step] = offer;
       acts = [again, other];
       $("endMsg").textContent = msg;
       $("again").textContent = again[0];
@@ -647,7 +653,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     /** 타구 시각 ms까지 나아간 거리를 띠에 올린다 */
     trace: (ms: number) => void ($("dist").textContent = ran(ms).toFixed(0)),
     /** 판정. streak: 이번까지 이어진 홈런 수 */
-    verdict(r: SwingResult, streak: number, pitch: Pitch, turn?: TurnNote) {
+    verdict(r: SwingResult, streak: number, pitch: Pitch, turn?: TurnNote, first = false) {
       const d = `${r.distance.toFixed(0)}m`;
       $("what").textContent = turn && r.outcome === "take" ? (turn.strike ? "스트라이크" : "볼") : snagged(r) ? "직선타" : NAME[r.outcome];
       $("note").textContent = named(pitch);
@@ -675,7 +681,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
         $("call").classList.toggle("hr", r.outcome === "homerun");
       }
       if (r.outcome === "homerun")
-        return pop(r.distance >= 130 ? "초대형 홈런" : "홈런", line(barrel(r) ? "배럴" : "", streak > 1 ? `${streak}연속` : "", gain), "gold huge");
+        return pop(first ? "생애 첫 홈런" : r.distance >= 130 ? "초대형 홈런" : "홈런", line(barrel(r) ? "배럴" : "", streak > 1 ? `${streak}연속` : "", gain), "gold huge");
       if (r.flight) return pop(snagged(r) ? "직선타" : NAME[r.outcome], line(r.outcome === "foul" || r.outcome === "grounder" ? "" : d, barrel(r) ? "배럴 타구" : "", gain), r.outcome === "foul" ? "dim" : "");
       $("arc").setAttribute("hidden", "");
       $("stats").hidden = $("far").hidden = true;

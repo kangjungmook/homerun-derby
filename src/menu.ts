@@ -124,7 +124,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
   box.hidden = true;
   // 하던 사람에게만 못 본 패치노트를 센다. 처음 온 사람에게는 모든 버전이 새것이다
   const old = load("seen", "") !== "" || load("noticed", false) || load("drilled", false) || load("google", false);
-  if (!old) save("seen", VERSION);
+  if (!old) {
+    save("seen", VERSION);
+    save("level", "easy"); // 처음 온 사람은 홈런 맛부터 본다. 바꾸면 그 뒤로는 고른 대로 간다
+  }
   const patches = unseen(load("seen", "")).length;
   const news = NEWS.filter((n) => n.go !== "install" || !installed);
   const read = new Set(load<string[]>("read", load("noticed", false) ? ["install"] : []));
@@ -877,7 +880,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
   }
 
-  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, latest: () => latest, hide: () => {
+  return { entered: () => box.querySelector<HTMLElement>('[data-s="login"]')!.hidden, show, take, refresh, challenge, latest: () => latest, pick: (l: Level) => {
+    level = l;
+    save("level", l);
+    home();
+  }, hide: () => {
     watch(false);
     box.hidden = true;
   } };

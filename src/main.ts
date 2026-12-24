@@ -5,7 +5,7 @@ import "./style.css";
 import { Vector3 } from "three";
 import * as audio from "./audio";
 import * as api from "./api";
-import { CONFIG, LEVELS, swingWith, type BatKind, type Level } from "./config";
+import { CONFIG, LEVELS, nextLevel, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
 import { again, aimSwing, steady, guess, makeSwing, readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
@@ -62,6 +62,9 @@ let inputs: (SwingInput | null)[] = [];
 /** 처음 하는 사람이 먼저 쳐 보는, 기록에 넣지 않는 느린 공 */
 const PRACTICE = makePitches(7, { ...CONFIG, pitch: { ...CONFIG.pitch, ...LEVELS.easy.pitch } }).slice(0, 3);
 let drill = 0; // 남은 연습 공
+let touched = false; // 연습 공을 하나라도 맞혔는가
+let spare = 0; // 못 맞힌 사람에게 더 줄 수 있는 연습 공
+let warmed = false; // 연습을 막 끝냈다
 let results: SwingResult[] = [];
 let swing: SwingInput | null = null;
 let result: SwingResult | null = null;
@@ -412,6 +415,8 @@ function newGame(id: string | null = null, given?: number) {
   results = [];
   streak = 0;
   drill = id || real || rush || load(drillKey(), false) ? 0 : PRACTICE.length;
+  touched = warmed = false;
+  spare = 3;
   ui.mode(real ? "real" : rush ? "rush" : "alone");
   if (rush) ui.clock(clock);
   ui.hint(true);
@@ -767,7 +772,9 @@ const turnNote = (): TurnNote | undefined => {
 
 /** 판정을 띄운다. 친 공은 눈으로 다 따라간 뒤에 결과판을 편다 */
 function judge(r: SwingResult, p: Pitch) {
-  ui.verdict(r, streak, p, turnNote());
+  const first = r.outcome === "homerun" && !isDuel && !load("homered", false) && !Object.values(load<Record<string, { hr: number }>>("best", {})).some((b) => b.hr);
+  if (first) save("homered", true);
+  ui.verdict(r, streak, p, turnNote(), first);
   const t = lastPlay();
   if (t) ui.umpire(t, inning(), isDuel ? (watched ? "them" : "me") : "me");
   if (t && !t.play) scene.setMeter(p.plateX, p.plateY, 0.45); // 공이 지나간 자리
@@ -834,7 +841,10 @@ function windup(now: number) {
   if (!isDuel) current = real ? comPitch(seed, inning(), cfg, foe()) : rush ? rushPitch(seed, results.length, cfg) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
   if (!isDuel && drill) {
     ui.hint(true);
-    ui.say(`연습 공 ${PRACTICE.length + 1 - drill}/${PRACTICE.length}`);
+    ui.say(spare < 3 ? "맞을 때까지 한 번 더" : `연습 공 ${PRACTICE.length + 1 - drill}/${PRACTICE.length}`);
+  } else if (warmed) {
+    warmed = false;
+    ui.say(`이제 진짜 ${cfg.pitch.count}구`);
   }
   if (watched) scene.setMeter(current!.plateX, current!.plateY, null); // 포수가 공이 올 곳에 미트를 댄다
   phase = "windup";
@@ -869,7 +879,20 @@ function next(now: number) {
   if (!tuned) pay([["끝까지 치기", PAY.play], levelPay(level, g.homeRuns), ["랭킹전", run ? PAY.ranked : 0]]);
   if (run) return void report(run, inputs);
   const best = !tuned && keepBest(level, g.homeRuns, g.best);
-  ui.after(best ? "이 난이도의 내 최고 기록입니다" : "", ["10구 다시 치기", () => newGame()], ["메뉴로", () => toMenu()]);
+  ui.after(best ? "이 난이도의 내 최고 기록입니다" : "", ["10구 다시 치기", () => newGame()], ["메뉴로", () => toMenu()], false, tuned ? null : suggest(g.homeRuns));
+}
+
+/** 너무 쉽거나 어려웠으면 알맞은 난이도를 권한다 */
+function suggest(hr: number): [string, string, () => void] | null {
+  const to = nextLevel(level, hr);
+  if (!to) return null;
+  const name = { easy: "쉬움", normal: "보통", hard: "어려움" }[to];
+  const go = () => {
+    menu.pick(to);
+    setLevel(to);
+    newGame();
+  };
+  return hr > 1 ? [`${name}에 도전하기`, `홈런 하나에 코인 ${PAY.homer[to]}개`, go] : [`${name}으로 쳐 보기`, "공이 느리고 잘 맞습니다", go];
 }
 
 /** 한 판의 코인을 주고 끝 화면에 적는다 */
@@ -901,7 +924,14 @@ function endNinth() {
 function finish(r: SwingResult, to: "flight" | "miss", now: number) {
   debug?.swing(r);
   if (!isDuel && drill) {
-    if (!--drill) save(drillKey(), true);
+    touched ||= !!r.flight;
+    // 한 번은 맞혀 보고 시작한다. 끝내 못 맞혀도 붙잡아 두지는 않는다
+    if (drill > 1 || touched || !spare) drill--;
+    else spare--;
+    if (!drill) {
+      save(drillKey(), true);
+      warmed = true;
+    }
     phase = to;
     t0 = now;
     return;
