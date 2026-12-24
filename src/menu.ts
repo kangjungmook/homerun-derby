@@ -1,4 +1,5 @@
-import { INSTA, NEWS, NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
+import { instaLink, orWeb } from "./insta";
+import { NEWS, NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { trackEntry } from "./entry-analytics";
 import { emblem, tintOf, thumb } from "./emblem";
@@ -136,7 +137,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const read = new Set(load<string[]>("read", load("noticed", false) ? ["install"] : []));
   const unread = new Set(news.map((n) => n.id).filter((id) => !read.has(id)));
   const head = (title: string, back = "") => `<header>${back && `<button type="button" class="back" ${back} aria-label="뒤로">${ICON.back}</button>`}<h2>${title}</h2></header>`;
-  const insta = (inside: string, more = "") => `<a class="insta" href="${INSTA}" target="_blank" rel="noopener"${more}><i>${ICON.insta}</i><span>${inside}</span></a>`;
+  const ig = instaLink(navigator.userAgent, navigator.maxTouchPoints, installed);
+  const insta = (inside: string, more = "") => `<a class="insta" href="${ig.href}"${ig.blank ? ` target="_blank"` : ""} rel="noopener"${more}><i>${ICON.insta}</i><span>${inside}</span></a>`;
   const tile = (k: Pick, art: string) =>
     `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span></label>`;
   box.innerHTML = `
@@ -837,6 +839,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       if (b.dataset.news) unread.delete(b.dataset.news);
       show(b.dataset.go as Screen);
     });
+  if (ig.later) for (const a of box.querySelectorAll(".insta")) a.addEventListener("click", () => orWeb(ig.later!));
   for (const a of box.querySelectorAll<HTMLElement>("a[data-news]"))
     a.addEventListener("click", () => {
       unread.delete(a.dataset.news!);
