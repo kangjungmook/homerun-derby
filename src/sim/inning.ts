@@ -4,7 +4,7 @@ import { isStrike, throwDuel, type Player, type Turn, type TurnResult } from "./
 import { defend, type Bases, type Play } from "./field";
 import { checkSwing } from "./game";
 import { rng } from "./math";
-import { throwPitch, type Pitch, type PitchType } from "./pitch";
+import { ARMS, throwPitch, type Arm, type Pitch, type PitchType } from "./pitch";
 
 export type Call = "strike" | "ball" | "foul" | "strikeout" | "walk" | "out" | "hit";
 export interface RealTurn extends TurnResult {
@@ -129,14 +129,21 @@ export function stepNinth(was: Real, seed: number, input: SwingInput | null, swi
   return s.outs === c.real.outs ? { ...s, pitcher: null, winner: 0 } : s;
 }
 
+/** 이번 경기에 나온 컴퓨터 투수의 폼. 한 경기 동안 바뀌지 않는다 */
+export function armOf(seed: number): Arm {
+  const r = rng(seed ^ 0x51de4a2b)();
+  return r < 0.4 ? "over" : r < 0.7 ? "side" : "under";
+}
+
 /** 컴퓨터 투수의 다음 공. 볼카운트를 보고 존에 넣거나 빼며, 빠르기는 난이도의 직구 범위를 쓴다 */
-export function comPitch(seed: number, s: Real, c: Config, own?: { bag: PitchType[]; corner?: boolean }): Pitch {
+export function comPitch(seed: number, s: Real, c: Config, own?: { bag: PitchType[]; corner?: boolean; arm?: Arm }): Pitch {
   const r = rng(seed + Math.imul(s.turns.length + 1, 0x9e3779b1));
   const P = c.pitch;
   const Z = c.zone;
+  const arm = own ? own.arm : armOf(seed);
   const bag = own?.bag ?? (["fastball", "fastball", "fastball", "sinker", "slider", "sweeper", "curve", "changeup"] as PitchType[]);
   const type = s.balls === c.real.balls - 1 ? bag[0] : bag[Math.floor(r() * bag.length)];
-  const kmh = (P.startKmh + (P.endKmh - P.startKmh) * r()) * P.types[type].speed;
+  const kmh = (P.startKmh + (P.endKmh - P.startKmh) * r()) * P.types[type].speed * (own ? 1 : ARMS[arm!].speed); // 도장깨기 투수의 빠르기는 폼까지 따져 정한 값이다
   const F = c.real;
   const share = s.balls === F.balls - 1 ? F.behindShare : s.strikes === F.strikes - 1 ? F.aheadShare : F.zoneShare;
   const midY = (Z.low + Z.high) / 2;
@@ -144,12 +151,12 @@ export function comPitch(seed: number, s: Real, c: Config, own?: { bag: PitchTyp
     const x = r() * 2 - 1;
     return own?.corner ? (x < 0 ? -1 : 1) : x;
   };
-  if (r() < share) return throwPitch(type, kmh, side() * P.targetHalfWidth, midY + (r() - 0.5) * (Z.high - Z.low) * 0.9, c);
+  if (r() < share) return throwPitch(type, kmh, side() * P.targetHalfWidth, midY + (r() - 0.5) * (Z.high - Z.low) * 0.9, c, arm);
   // 존 바깥으로 공 한두 개쯤. 낮은 쪽과 바깥쪽이 많다
   const off = 0.07 + r() * 0.14;
   const where = r();
   const along = r() * 2 - 1;
-  if (where < 0.4) return throwPitch(type, kmh, along * Z.halfWidth, Z.low - off, c);
-  if (where < 0.55) return throwPitch(type, kmh, along * Z.halfWidth, Z.high + off, c);
-  return throwPitch(type, kmh, (where < 0.85 ? 1 : -1) * (Z.halfWidth + off), midY + along * 0.2, c);
+  if (where < 0.4) return throwPitch(type, kmh, along * Z.halfWidth, Z.low - off, c, arm);
+  if (where < 0.55) return throwPitch(type, kmh, along * Z.halfWidth, Z.high + off, c, arm);
+  return throwPitch(type, kmh, (where < 0.85 ? 1 : -1) * (Z.halfWidth + off), midY + along * 0.2, c, arm);
 }

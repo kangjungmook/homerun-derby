@@ -3,7 +3,7 @@ import { swingWith, type BatKind, type Config } from "../config";
 import { boosted, boostFor, type Boost } from "../power";
 import { resolveSwing, type SwingInput, type SwingResult } from "./contact";
 import { checkSwing, inMm } from "./game";
-import { throwPitch, type Pitch, type PitchType } from "./pitch";
+import { ARMS, isArm, throwPitch, type Pitch, type Arm, type PitchType } from "./pitch";
 
 /** 투수의 입력. 스윙 입력처럼 전부 정수로 주고받는다. */
 export interface PitchInput {
@@ -12,6 +12,7 @@ export interface PitchInput {
   y: number;
   e: number; // 손을 뗀 타이밍 오차, 0.1ms 단위. 음수면 빠름
   p?: 1; // 전력투구. 투수 모드에만 있다
+  a?: Exclude<Arm, "over">; // 투구 폼. 없으면 오버핸드
 }
 
 export interface Turn {
@@ -45,7 +46,7 @@ export const POWER = 1.06;
 export function throwDuel(i: PitchInput, c: Config): Pitch {
   const D = c.duel;
   const ok = Object.hasOwn(c.pitch.types, i.type) && Number.isInteger(i.e) &&
-    inMm(i.x, D.aimX) && inMm(i.y, D.aimY);
+    (i.a === undefined || (isArm(i.a) && (i.a as Arm) !== "over")) && inMm(i.x, D.aimX) && inMm(i.y, D.aimY);
   if (!ok) throw new Error("잘못된 투구 입력");
   const off = Math.abs(i.e / 10);
   const miss = Math.min(1, Math.max(0, (off - D.perfectMs) / (D.worstMs - D.perfectMs)));
@@ -65,8 +66,8 @@ export function throwDuel(i: PitchInput, c: Config): Pitch {
     }
     y += D.earlyRise * miss;
   }
-  const kmh = D.fastballKmh * c.pitch.types[i.type].speed * (1 - D.speedLoss * miss) * (i.p ? POWER : 1);
-  return throwPitch(i.type, kmh, x, y, c);
+  const kmh = D.fastballKmh * c.pitch.types[i.type].speed * (1 - D.speedLoss * miss) * (i.p ? POWER : 1) * ARMS[i.a ?? "over"].speed;
+  return throwPitch(i.type, kmh, x, y, c, i.a);
 }
 
 /** 공의 일부라도 존에 걸치면 스트라이크 */

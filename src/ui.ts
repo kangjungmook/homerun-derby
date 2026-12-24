@@ -8,13 +8,15 @@ import type { GameResult } from "./sim/game";
 import type { Real, RealTurn } from "./sim/inning";
 import { RUSH } from "./sim/rush";
 import { POWER } from "./sim/duel";
-import type { Pitch, PitchType } from "./sim/pitch";
+import { ARMS, isArm, type Arm, type Pitch, type PitchType } from "./sim/pitch";
 import { bend } from "./throwing";
 import { fenceAt } from "./sim/flight";
 import { CONFIG } from "./config";
+import { myFace, seal } from "./face";
 import { badge, ICON } from "./icons";
 import { promote } from "./promo";
 import { pt } from "./rank";
+import { XP } from "./profile";
 import { load, save, settings } from "./store";
 
 /** 지나간 공이 존의 어디였는지 */
@@ -107,7 +109,7 @@ const duelOver = (t: RealTurn, s: Real) => s.pitcher !== t.pitcher;
 /** 낮게 날아가다 땅에 닿기 전에 잡혔는가. 땅볼이라고 부르면 틀린다 */
 const snagged = (r: SwingResult) => r.outcome === "grounder" && r.flight!.landStep === r.flight!.path.length / 3 - 1;
 
-export function createUi(root: HTMLElement, onExit: () => void, onNext: () => void, onCancel: () => void, onFold: () => void) {
+export function createUi(root: HTMLElement, onExit: () => void, onNext: () => void, onCancel: () => void, onFold: () => void, onRetry: () => void) {
   root.innerHTML = `
     <p class="sr" data-id="solo" hidden></p>
     <header class="bar" data-id="duel" hidden>
@@ -120,7 +122,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <p class="clock" role="timer" aria-label="남은 시간"><b data-id="clock"></b><i><i></i></i></p>
       <p><span data-id="rushRow"></span></p>
     </header>
-    <button type="button" class="exit" data-id="exit" aria-label="나가기" hidden>${ICON.close}<span data-id="ask"></span></button>
+    <button type="button" class="exit" data-id="exit" aria-label="나가기" hidden>${ICON.close}<span></span></button>
+    <button type="button" class="exit retry" data-id="retry" aria-label="처음부터 다시 하기" hidden>${ICON.again}<span></span></button>
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
     <p class="net" data-id="net" role="status"></p>
     <i class="pull" data-id="pull" hidden><b></b></i>
@@ -155,7 +158,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <p class="note" data-id="endBest"></p>
       <ol data-id="list"></ol>
       <p class="coins" data-id="coins" hidden><i class="coin"></i><b></b><span></span></p>
-      <p class="xp" data-id="xp" hidden><b></b><i class="meter"></i><span></span></p>
+      <div class="xp" data-id="xp" hidden><i class="seal">${seal(0)}</i><p><b></b><span></span></p></div>
       <p class="note" data-id="endMsg" role="status"></p>
       <button type="button" class="step" data-id="step" hidden><b></b><span></span></button>
       <button type="button" class="go" data-id="again"></button>
@@ -177,6 +180,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       </div>
       <div class="flick" data-id="flick" hidden><i></i><span></span></div>
       <p class="note redo">톡 누르면 다시 고릅니다</p>
+      <div class="forms" role="radiogroup" aria-label="투구 폼">${Object.entries(ARMS).map(([k, a]) => `<label><input type="radio" name="arm" value="${k}" /><span>${a.name}</span></label>`).join("")}</div>
       <div class="types" role="radiogroup" aria-label="구종"></div>
     </section>`;
   const $ = (id: string) => root.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
@@ -187,20 +191,21 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
   $("again").addEventListener("click", () => acts?.[0][1]());
   $("other").addEventListener("click", () => acts?.[1][1]());
   // 잘못 스쳐 판을 잃지 않게 두 번 눌러야 나간다
-  let asked = 0;
+  let asked = 0, asking = "";
   const calmExit = () => {
     clearTimeout(asked);
-    asked = 0;
-    $("ask").textContent = "";
+    asking = "";
+    for (const id of ["exit", "retry"]) $(id).querySelector("span")!.textContent = "";
   };
-  $("exit").addEventListener("click", () => {
-    if (asked) {
+  for (const [id, text, act] of [["exit", "한 번 더 누르면 나갑니다", onExit], ["retry", "한 번 더 누르면 처음부터 칩니다", onRetry]] as const)
+    $(id).addEventListener("click", () => {
+      const sure = asking === id;
       calmExit();
-      return onExit();
-    }
-    $("ask").textContent = "한 번 더 누르면 나갑니다";
-    asked = window.setTimeout(calmExit, 2500);
-  });
+      if (sure) return act();
+      asking = id;
+      $(id).querySelector("span")!.textContent = text;
+      asked = window.setTimeout(calmExit, 2500);
+    });
   $("next").addEventListener("click", () => onNext());
   $("cancel").addEventListener("click", () => onCancel());
   /** 친 공의 그림과 세부 수치는 펼친 사람에게만 보인다. 한 번 펼치면 다음 공에도 펼친 채다 */
@@ -216,10 +221,12 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     onFold();
   });
   let type: PitchType = "fastball";
+  let arm: Arm = load("arm", "over");
+  if (!isArm(arm)) arm = "over";
   const power = () => $("power").getAttribute("aria-pressed") === "true";
   const pick = (t: PitchType) => {
     type = t;
-    $("kindName").textContent = `${PITCH_NAME[t]} ${Math.round(CONFIG.duel.fastballKmh * CONFIG.pitch.types[t].speed * (power() ? POWER : 1))}km/h`;
+    $("kindName").textContent = `${PITCH_NAME[t]} ${Math.round(CONFIG.duel.fastballKmh * CONFIG.pitch.types[t].speed * (power() ? POWER : 1) * ARMS[arm].speed)}km/h`;
     $("kind").textContent = PITCH_WAY[t];
   };
   const force = (on: boolean) => {
@@ -227,6 +234,13 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     pick(type);
   };
   $("power").addEventListener("click", () => force(!power()));
+  for (const i of root.querySelectorAll<HTMLInputElement>("[name=arm]")) {
+    i.checked = i.value === arm;
+    i.addEventListener("change", () => {
+      save("arm", (arm = i.value as Arm));
+      pick(type);
+    });
+  }
   pick(type);
   const types = root.querySelector(".types")!;
   for (const [key, name] of Object.entries(PITCH_NAME) as [PitchType, string][]) {
@@ -351,12 +365,15 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("pips2").hidden = m === "real";
       $("bso").hidden = m !== "real";
       $("exit").hidden = m === null;
+      $("retry").hidden = true;
       $("hint").hidden = m !== "alone" && m !== "rush";
       $("end").hidden = $("pass").hidden = $("picker").hidden = $("coins").hidden = $("xp").hidden = true;
       $("net").textContent = "";
       this.cancel("");
       calmExit();
     },
+    /** 치던 판을 처음부터 다시 하는 단추. 나가기 단추가 있는 동안만 보인다 */
+    retry: () => void ($("retry").hidden = false),
     /** 대결 중 한 줄 안내. low면 전광판을 가리지 않게 그 아래에 둔다 */
     net(text: string, low = false) {
       $("net").classList.toggle("low", low);
@@ -406,19 +423,27 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("coins").querySelector("b")!.textContent = `+${p.total}`;
       $("coins").querySelector("span")!.textContent = p.why;
     },
-    /** 이번 판에 오른 경험치. 막대가 차오르고, 레벨이 오르면 끝까지 찼다가 새 레벨에서 다시 찬다 */
+    /** 이번 판에 오른 경험치. 실밥이 꿰매지고, 레벨이 오르면 한 바퀴를 다 꿰맨 순간 숫자가 바뀐다 */
     xp({ gain, from, to }: Grown) {
-      const el = $("xp"), bar = el.querySelector<HTMLElement>("i")!, up = to.level > from.level;
-      const set = (level: number, k: number) => {
-        el.querySelector("b")!.textContent = `Lv.${level}`;
-        bar.style.setProperty("--x", k.toFixed(3));
-      };
+      const el = $("xp"), ring = el.querySelector<HTMLElement>(".seal")!, num = el.querySelector("em")!, up = to.level > from.level;
+      ring.querySelector<HTMLElement>(".face")!.style.setProperty("--f", String(myFace()));
+      ring.style.setProperty("--x", (to.have / to.need).toFixed(3));
+      num.textContent = String(to.level);
       el.hidden = false;
       el.classList.toggle("up", up);
-      el.querySelector("span")!.textContent = up ? "레벨 업" : `경험치 +${gain}`;
-      set(to.level, to.have / to.need);
+      el.querySelector("b")!.textContent = up ? `레벨 ${to.level} 달성` : `경험치 +${gain}`;
+      el.querySelector("p span")!.textContent = up ? `${(to.level - from.level) * XP.coins}코인을 받았습니다` : `레벨 ${to.level + 1}까지 ${to.need - to.have}`;
+      if (settings.calm) return;
       const frames = up ? [{ "--x": from.have / from.need }, { "--x": 1, offset: 0.6 }, { "--x": 0, offset: 0.601 }, { "--x": to.have / to.need }] : [{ "--x": from.have / from.need }, { "--x": to.have / to.need }];
-      if (!settings.calm) bar.animate(frames, { duration: up ? 1300 : 800, delay: 250, fill: "backwards", easing: "ease-out" });
+      ring.animate(frames, { duration: up ? 1500 : 800, delay: 250, fill: "backwards", easing: "ease-out" });
+      if (!up) return;
+      num.textContent = String(from.level);
+      const turn = num.animate([{ scale: 1 }, { scale: 0 }], { duration: 120, delay: 830 });
+      turn.onfinish = () => {
+        num.textContent = String(to.level);
+        num.animate([{ scale: 0 }, { scale: 1.7, offset: 0.45 }, { scale: 1 }], { duration: 380, easing: "ease-out" });
+        ring.querySelector(".face")!.animate([{ filter: "brightness(2.2)" }, { filter: "none" }], { duration: 500 });
+      };
     },
     /** 랭킹전을 마친 뒤 오른 순위와 티어. start는 막대가 움직이기 시작하는 자리. null이면 치운다 */
     climb(c: { rank: number; was: number | null; tier: number; name: string; up: boolean; start: number; k: number; gain: number; note: string; pay: number; from: number; show: { hit(): void; land(): void } | null } | null) {
@@ -626,6 +651,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       if (on) ($("flick").firstElementChild as HTMLElement).style.scale = String(0.62 + 0.38 * k);
     },
     pitchType: () => type,
+    pitchArm: () => arm,
     shot: $("shot") as HTMLCanvasElement,
     /** 맞는 순간: 결과는 아직 숨기고 얼마나 잘 맞았는지만 알린다 */
     contact(r: SwingResult, power = "") {

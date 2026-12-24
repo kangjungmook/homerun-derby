@@ -8,6 +8,7 @@ import { emblem, tintOf, thumb } from "./emblem";
 import { POWERS } from "./power";
 import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
+import { face, FACES, isFace, myFace, seal } from "./face";
 import { badge, CUTS, ICON, TAB } from "./icons";
 import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
@@ -164,7 +165,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     <section data-s="home">
       <h1 class="sr">홈런 더비</h1>
       <div class="hud">
-        <button type="button" class="me" data-go="profile" aria-label="내 프로필"><img src="/icon-192.png" alt="" width="40" height="40" /><em data-id="lv" hidden></em><span><b data-id="whoami"></b><small data-id="mine"></small></span></button>
+        <button type="button" class="me" data-go="profile" aria-label="내 프로필"><i class="seal" data-id="lv">${seal(0)}</i><span><b data-id="whoami"></b><small data-id="mine"></small></span></button>
         <button type="button" class="purse" data-go="bat" aria-label="내 코인과 배트"><i class="coin"></i><b class="mycoins"></b><em class="event" hidden></em></button>
         <button type="button" class="bell" data-go="news" aria-label="공지">${ICON.bell}<em data-id="unread" hidden></em></button>
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
@@ -321,7 +322,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="profile" hidden><div class="sheet">
       ${head("프로필", `data-go="home" data-id="profileBack"`)}
-      <div class="idcard"><p class="lv"><small>LEVEL</small><b data-id="pLv"></b></p><h3 data-id="pName"></h3><i class="meter" data-id="pBar"></i><p class="note" data-id="pXp"></p></div>
+      <div class="idcard"><i class="seal big" data-id="pSeal">${seal(0)}</i><h3 data-id="pName"></h3><p class="note" data-id="pXp"></p><button type="button" class="link" data-id="reface" aria-expanded="false">그림 바꾸기</button></div>
+      <div class="faces" role="radiogroup" aria-label="프로필 그림" data-id="faces" hidden>${FACES.map((name, i) => `<label><input type="radio" name="face" value="${i}" aria-label="${name}" />${face(i)}</label>`).join("")}</div>
+      <p class="note" data-id="faceMsg" role="status"></p>
       <dl class="stats" data-id="stats"></dl>
       <button type="button" class="card" data-id="pTier" data-go="tiers"></button>
       <p class="note" data-id="pNote" role="status"></p>
@@ -838,8 +841,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
     $("whoami").textContent = load("name", "") || "게스트";
     const p = profile();
-    $("lv").hidden = !p;
-    if (p) $("lv").textContent = String(levelOf(xpOf(p)).level);
+    const lv = p && levelOf(xpOf(p));
+    stamp($("lv"), myFace(), lv ? lv.level : null, lv ? lv.have / lv.need : 0);
     $("mine").textContent = site().closed.on ? "점검 중, 개발자만 입장" : latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
     const fast = rushes()[level];
     const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
@@ -859,6 +862,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
       const p = await api.profile();
       if (token !== load("token", "")) return; // 그사이 다른 계정으로 바꿨다
       if (p) keepProfile(p);
+      if (isFace(p?.face)) save("face", p.face);
+      else if (p?.face === null && myFace()) void api.pickFace(myFace()).catch(() => {}); // 로그인하기 전에 고른 그림
       puzzled = "";
     } catch (e) { puzzled = (e as Error).message; }
     home();
@@ -898,15 +903,41 @@ export function createMenu(root: HTMLElement, on: Actions) {
     box.disabled = false;
     drawOpen();
   });
+  /** 레벨 표시에 그림과 레벨, 모은 경험치를 적는다. 레벨이 없으면 그림만 보인다 */
+  function stamp(el: HTMLElement, pic: number, level: number | null, k: number) {
+    el.querySelector<HTMLElement>(".face")!.style.setProperty("--f", String(isFace(pic) ? pic : 0));
+    el.querySelector("em")!.textContent = level === null ? "" : String(level);
+    el.style.setProperty("--x", k.toFixed(3));
+  }
+  function openFaces(on: boolean) {
+    $("faces").hidden = !on;
+    $("faceMsg").textContent = "";
+    $("reface").setAttribute("aria-expanded", String(on));
+    $("reface").textContent = on ? "닫기" : "그림 바꾸기";
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=face]")) i.checked = Number(i.value) === myFace();
+  }
+  $("reface").addEventListener("click", () => openFaces(!!$("faces").hidden));
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=face]"))
+    i.addEventListener("change", async () => {
+      const n = Number(i.value);
+      save("face", n);
+      home();
+      drawProfile();
+      $("faceMsg").textContent = "";
+      if (!load("google", false)) return;
+      // 이 폰에는 이미 적었다. 서버에 적지 못하면 남에게만 예전 그림이 보인다
+      try { await api.pickFace(n); } catch { $("faceMsg").textContent = "다른 사람에게는 아직 예전 그림이 보입니다. 잠시 뒤 다시 골라 주세요"; }
+    });
   function drawProfile() {
     const v = peeked, secret = !!v?.p?.private;
     const on = !!v || load("google", false), p = v ? (v.p && "games" in v.p ? v.p : null) : profile(), num = (n: number) => n.toLocaleString("ko");
     const { level, have, need } = levelOf(p ? xpOf(p) : 0);
-    $("pLv").textContent = on && !p ? "-" : String(level);
+    stamp($("pSeal"), v ? p?.face ?? 0 : myFace(), on && !p ? null : level, have / need);
+    $("reface").hidden = !!v;
+    if (v) openFaces(false);
     $("pName").textContent = v?.name ?? (load("name", "") || "게스트");
-    $("pBar").style.setProperty("--x", (have / need).toFixed(3));
     $("pXp").textContent = secret ? "비공개 프로필입니다" : v?.why ?? (v?.p === null ? "프로필을 찾지 못했습니다" : "");
-    if (!$("pXp").textContent) $("pXp").textContent = !on ? "로그인하면 레벨이 오르고 기록이 쌓입니다" : p ? `경험치 ${have}/${need}` : puzzled && !v ? "" : "기록을 불러오는 중입니다";
+    if (!$("pXp").textContent) $("pXp").textContent = !on ? "로그인하면 레벨이 오르고 기록이 쌓입니다" : p ? `경험치 ${have}/${need}, 레벨 ${level + 1}까지 ${need - have}` : puzzled && !v ? "" : "기록을 불러오는 중입니다";
     $("stats").hidden = !p;
     const cell = (name: string, value: string, unit = "", note = "") => {
       const div = document.createElement("div"), put = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
@@ -1080,11 +1111,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
     }
   }
 
-  /** 랭킹전 한 판을 시작한다. 실패하면 순위 화면에 이유를 보인다 */
+  /** 랭킹전 한 판을 시작한다. 실패하면 순위 화면에 이유를 보인다. quit: 치던 판을 접고 순위 화면으로 가는 법 */
   let starting = false;
-  async function challenge() {
-    if (!load("google", false)) return show("rank");
-    if (off(power ? "ability" : "ranked")) return show("rank");
+  async function challenge(quit = () => show("rank")) {
+    if (!load("google", false)) return quit();
+    if (off(power ? "ability" : "ranked")) return quit();
     starting = true;
     draw();
     $("msg").textContent = "";
@@ -1094,7 +1125,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       box.hidden = true;
       on.ranked(run, seed, able);
     } catch (e) {
-      if (box.hidden) show("rank");
+      if (box.hidden) quit();
       $("msg").textContent = (e as Error).message;
       void sync(true); // 그사이 점검이 시작됐거나 쉬는 경기가 됐을 수 있다
     } finally {

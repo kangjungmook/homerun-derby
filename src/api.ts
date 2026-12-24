@@ -54,6 +54,8 @@ export const profile = () => call<Profile | null>({ do: "profile" });
 export const peek = (name: string) => call<Profile | { private: true } | null>({ do: "peek", name });
 /** 내 프로필을 남에게 보일지 정한다 */
 export const hideProfile = (on: boolean) => call<{ private: boolean | null }>({ do: "private", on });
+/** 내 프로필 그림을 정한다 */
+export const pickFace = (face: number) => call<{ face: number | null }>({ do: "face", face });
 /** 구글 계정으로 로그인한다. 이 계정에 닉네임이 아직 없으면 null */
 export async function google(credential: string) {
   const r = await call<{ token: string; name: string; merged: boolean } | { name: null }>({ do: "google", credential });

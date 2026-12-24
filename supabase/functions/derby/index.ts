@@ -82,6 +82,10 @@ async function handle(q: Record<string, unknown>) {
     if (!token || typeof q.on !== "boolean") throw new Refuse("로그인한 뒤에 바꿀 수 있습니다");
     return { private: await db("rpc/derby_private", "POST", { p_token: hash, p_on: q.on }) };
   }
+  if (q.do === "face") {
+    if (!token || !isFace(q.face)) throw new Refuse("로그인한 뒤에 바꿀 수 있습니다");
+    return { face: await db("rpc/derby_face", "POST", { p_token: hash, p_face: q.face }) };
+  }
   if (q.do === "site") {
     const s = await db("rpc/derby_site", "POST", {});
     return s.doc?.closed?.on ? { ...s, staff: await staff(hash) } : s;

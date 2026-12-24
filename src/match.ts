@@ -5,6 +5,7 @@ import { nameProblem } from "./name";
 import type { SwingInput } from "./sim/contact";
 import { playDuel, throwDuel, type Duel, type PitchInput, type Player, type Turn } from "./sim/duel";
 import { SPOTS } from "./sim/field";
+import { ARMS } from "./sim/pitch";
 import { rulesOf } from "./sim/game";
 import { realStart, stepReal, type Real } from "./sim/inning";
 import { botSwing, saveStart, stepSave } from "./sim/save";
@@ -30,7 +31,7 @@ export interface Say {
 }
 export type Trouble = "full" | "version" | "bye" | null;
 
-const version = `${rulesOf(CONFIG)}/${JSON.stringify([CONFIG.duel, CONFIG.zone, CONFIG.flow, CONFIG.real, SPOTS])}`;
+const version = `${rulesOf(CONFIG)}/${JSON.stringify([CONFIG.duel, CONFIG.zone, CONFIG.flow, CONFIG.real, SPOTS, ARMS])}`;
 /** 5구 교대 홈런 대결, 1이닝 실전 야구 */
 export type Mode = "derby" | "real";
 /** 대결에서는 금속 배트를 쓰지 않는다 */

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import bodyUrl from "../assets/body.bin?url";
 import gloveUrl from "../assets/glove.bin?url";
+import type { Arm } from "../sim/pitch";
 import { oklch } from "./color";
 import { BONES, HEAD, L, R, REST, SLOTS, type Bone, type P3, type Slot } from "./rig";
 
@@ -337,7 +338,8 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
   };
 }
 
-// 우투수 투구 동작. +z가 홈, 원점은 투수판. 시각 1에 (-0.45, 1.7, 1.56)에서 공을 놓는다.
+// 우투수 투구 동작. +z가 홈, 원점은 투수판. 시각 1에 공을 놓는 손은 sim/pitch.ts의 ARMS와 맞다 (x에서 0.45를 뺀 자리, z 1.56).
+// 글러브를 올릴 때까지(0.2)와 던지고 고쳐 선 자세(1.65)는 모든 폼이 같아서, 폼을 바꿔도 몸이 튀지 않는다
 const WINDUP: [number, Pose][] = [
   [0, {
     hip: [0, 0.93, 0], neck: [0, 1.465, 0.02], yaw: [0, 0, 0, -14, 14], heel: [0, 0],
@@ -380,10 +382,55 @@ const WINDUP: [number, Pose][] = [
     footR: [-0.28, 0.085, 1.28], footL: [0.12, 0.085, 1.34], kneeR: [-0.3, 0.5, 1.8], kneeL: [0.15, 0.5, 1.8],
   }],
 ];
+/** 사이드암: 몸통은 세운 채 팔을 어깨 높이로 옆으로 휘두른다 */
+const SIDE: [number, Pose][] = [
+  ...WINDUP.slice(0, 3),
+  [0.7, { ...WINDUP[3][1],
+    hip: [-0.02, 0.79, 0.5], neck: [-0.03, 1.29, 0.4], yaw: [-78, -104, -8, -90, -30],
+    handR: [-0.06, 0.98, -0.16], elbowR: [0.15, 1.2, -0.15], handL: [-0.12, 1.2, 0.98],
+  }],
+  [0.87, { ...WINDUP[4][1],
+    hip: [-0.02, 0.77, 0.84], neck: [-0.05, 1.28, 0.9], yaw: [-20, -66, 0, -60, 0],
+    handR: [-0.56, 1.13, 0.45], elbowR: [-0.5, 1.2, 0.2], handL: [0.12, 1.14, 1.3],
+  }],
+  [1, { ...WINDUP[5][1],
+    hip: [0.02, 0.82, 1.0], neck: [-0.05, 1.31, 1.22], yaw: [10, 22, 0, -40, 0],
+    handR: [-0.75, 1.12, 1.56], elbowR: [-0.8, 1.2, 1.2],
+  }],
+  [1.17, { ...WINDUP[6][1],
+    hip: [0.03, 0.84, 1.08], neck: [0.06, 1.23, 1.42], yaw: [38, 62, 8, -25, 4],
+    handR: [0.3, 1.02, 1.74], elbowR: [-0.1, 1.05, 2.0],
+  }],
+  WINDUP[7],
+];
+/** 언더핸드: 허리를 깊이 숙이고 팔을 무릎 아래로 내렸다가 앞으로 떠올린다 */
+const UNDER: [number, Pose][] = [
+  ...WINDUP.slice(0, 2),
+  [0.46, { ...WINDUP[2][1], hip: [0.02, 0.92, 0], neck: [-0.08, 1.44, -0.02] }],
+  [0.7, { ...WINDUP[3][1],
+    hip: [0.05, 0.74, 0.5], neck: [-0.27, 1.13, 0.52], yaw: [-78, -88, -10, -90, -30],
+    handR: [-0.2, 0.66, -0.02], elbowR: [-0.1, 0.9, -0.2], handL: [-0.36, 0.98, 1.0], elbowL: [-0.5, 0.95, 0.8],
+  }],
+  [0.87, { ...WINDUP[4][1],
+    hip: [0.06, 0.69, 0.86], neck: [-0.29, 1.02, 1.0], yaw: [-24, -52, 0, -60, 0],
+    handR: [-0.56, 0.42, 0.72], elbowR: [-0.6, 0.7, 0.6], handL: [0.06, 0.92, 1.34], elbowL: [0.35, 0.8, 1.2],
+  }],
+  [1, { ...WINDUP[5][1],
+    hip: [0.06, 0.72, 1.0], neck: [-0.27, 1.02, 1.26], yaw: [8, 8, 0, -40, 0],
+    handR: [-0.61, 0.44, 1.56], elbowR: [-0.75, 0.6, 1.2], handL: [0.14, 0.86, 1.4], elbowL: [0.4, 0.75, 1.1],
+  }],
+  [1.17, { ...WINDUP[6][1],
+    hip: [0.05, 0.78, 1.08], neck: [-0.1, 1.12, 1.44], yaw: [30, 40, 6, -25, 4],
+    handR: [-0.08, 1.12, 1.92], elbowR: [-0.45, 0.8, 1.8], handL: [0.32, 0.95, 1.3],
+  }],
+  WINDUP[7],
+];
+const FORMS: Record<Arm, [number, Pose][]> = { over: WINDUP, side: SIDE, under: UNDER };
 const KEYS = Object.keys(WINDUP[0][1]) as (keyof Pose)[];
 
 /** 단조 3차 보간: 동작은 부드럽고, 디딘 발은 미끄러지지 않는다 */
-function ease(k: number, v: number): number {
+function ease(arm: Arm, k: number, v: number): number {
+  const flat = FLAT[arm]; // 폼마다 시각은 같고 자세만 다르다
   const n = WINDUP.length;
   let i = 0;
   while (i < n - 2 && k > WINDUP[i + 1][0]) i++;
@@ -402,16 +449,16 @@ function ease(k: number, v: number): number {
   const s3 = s2 * s;
   return (2 * s3 - 3 * s2 + 1) * Y(i) + (s3 - 2 * s2 + s) * h * tan(i) + (3 * s2 - 2 * s3) * Y(i + 1) + (s3 - s2) * h * tan(i + 1);
 }
-const flat = WINDUP.map(([, p]) => KEYS.flatMap((k) => p[k] as number[]));
+const FLAT = Object.fromEntries(Object.entries(FORMS).map(([arm, form]) => [arm, form.map(([, p]) => KEYS.flatMap((k) => p[k] as number[]))])) as Record<Arm, number[][]>;
 
-export function windupPose(t: number, x: number, z: number): Pose {
+export function windupPose(t: number, x: number, z: number, arm: Arm = "over"): Pose {
   const c = Math.min(Math.max(t, 0), WINDUP[WINDUP.length - 1][0]);
   let v = 0;
   const out: Record<string, number[]> = {};
   for (const k of KEYS) {
     const n = WINDUP[0][1][k].length;
     const point = n === 3;
-    out[k] = Array.from({ length: n }, (_, i) => ease(c, v++) + (point ? [x, 0, z][i] : 0));
+    out[k] = Array.from({ length: n }, (_, i) => ease(arm, c, v++) + (point ? [x, 0, z][i] : 0));
   }
   return out as unknown as Pose;
 }
@@ -460,9 +507,9 @@ function breathe(p: Pose, t: number, k: number, side: [number, number], turn: nu
 }
 
 /** 투수: 사인을 보고 고개를 젓고, 글러브 속에서 공을 고쳐 쥔다. 던지기 시작하면(0 < wind) 버릇이 사라진다 */
-export function pitcherPose(wind: number, x: number, z: number, t: number): Pose {
+export function pitcherPose(wind: number, x: number, z: number, t: number, arm: Arm = "over"): Pose {
   const k = 1 - smooth(wind / 0.12) + smooth((wind - 1.5) / 0.15);
-  const p = windupPose(wind, x, z);
+  const p = windupPose(wind, x, z, arm);
   if (k <= 0) return p;
   const shakeOff = tic(t, 7.3, 0.9, 3) * Math.sin(t * 13) * 24;
   const q = breathe(p, t, k, [1, 0.15], (wander(t, 1.9, 3) - 0.5) * 60 + shakeOff);

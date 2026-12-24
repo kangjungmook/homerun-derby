@@ -7,7 +7,9 @@ import type { Player } from "./sim/duel";
  *  paid: 경험치로 치는 홈런 (한 판에 XP.cap개까지), most: 한 판에 가장 많이 친 홈런, ab: 실전의 타수 */
 export interface Profile { games: number; homers: number; paid: number; best: number; most: number; won: number; lost: number; ab: number; hits: number;
   /** 남에게 보이지 않기로 했다 */
-  private?: boolean }
+  private?: boolean;
+  /** 프로필 그림의 번호. 고른 적이 없으면 null */
+  face?: number | null }
 export const XP = { play: 10, homer: 5, win: 20, cap: 40, coins: 50 }; // cap은 서버의 derby_profile과 같아야 한다
 
 export const xpOf = (p: Profile) => p.games * XP.play + p.paid * XP.homer + p.won * XP.win;

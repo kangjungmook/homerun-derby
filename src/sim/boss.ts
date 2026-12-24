@@ -1,7 +1,7 @@
 import type { Config } from "../config";
 import { comPitch, next, type Real, type RealTurn } from "./inning";
 import type { SwingInput } from "./contact";
-import type { PitchType } from "./pitch";
+import type { Arm, PitchType } from "./pitch";
 
 /** 도장깨기의 투수. 3아웃 전에 goal을 need만큼 채우면 이긴다 */
 export interface Boss {
@@ -15,6 +15,8 @@ export interface Boss {
   bag: PitchType[];
   /** 존 안에 던질 때 좌우 끝만 노린다 */
   corner?: boolean;
+  /** 투구 폼. 없으면 오버핸드 */
+  arm?: Arm;
   pitch: Partial<Config["pitch"]>;
   swing: Partial<Config["swing"]>;
   real: Partial<Config["real"]>;
@@ -23,8 +25,8 @@ export interface Boss {
 export const BOSSES: Boss[] = [
   { name: "신인 투수", note: "느린 직구만 던집니다", goal: "hit", need: 1, task: "안타 1개", bag: ["fastball"], pitch: { startKmh: 80, endKmh: 92 }, swing: { whiffMs: 100, whiffHeight: 0.145, whiffWidth: 0.34 }, real: { zoneShare: 0.85, aheadShare: 0.8 } },
   { name: "강속구 투수", note: "공이 무섭게 빠르지만 직구뿐입니다", goal: "long", need: 1, task: "2루타 이상 1개", bag: ["fastball"], pitch: { startKmh: 138, endKmh: 152 }, swing: {}, real: { zoneShare: 0.7, aheadShare: 0.6 } },
-  { name: "마구 투수", note: "느린 공이 크게 휘고 떨어집니다", goal: "run", need: 1, task: "1점", bag: ["curve", "curve", "sweeper", "changeup"], pitch: { startKmh: 104, endKmh: 122 }, swing: {}, real: {} },
-  { name: "칼제구 투수", note: "존 끝만 찌르고 나쁜 공으로 속입니다", goal: "base", need: 3, task: "안타나 볼넷으로 3번 출루", bag: ["sinker", "fastball", "slider"], corner: true, pitch: { startKmh: 118, endKmh: 132, targetHalfWidth: 0.23 }, swing: {}, real: { zoneShare: 0.5, behindShare: 0.7, aheadShare: 0.35 } },
+  { name: "마구 투수", note: "언더핸드로 던지는 느린 공이 크게 휩니다", goal: "run", need: 1, task: "1점", bag: ["curve", "curve", "sweeper", "changeup"], arm: "under", pitch: { startKmh: 104, endKmh: 122 }, swing: {}, real: {} },
+  { name: "칼제구 투수", note: "사이드암으로 존 끝만 찌릅니다", goal: "base", need: 3, task: "안타나 볼넷으로 3번 출루", bag: ["sinker", "fastball", "slider"], corner: true, arm: "side", pitch: { startKmh: 118, endKmh: 132, targetHalfWidth: 0.23 }, swing: {}, real: { zoneShare: 0.5, behindShare: 0.7, aheadShare: 0.35 } },
   { name: "에이스", note: "빠르고, 휘고, 무엇이든 던집니다", goal: "run", need: 3, task: "3점", bag: ["fastball", "fastball", "sinker", "slider", "sweeper", "curve", "changeup"], pitch: { startKmh: 134, endKmh: 152 }, swing: {}, real: {} },
 ];
 

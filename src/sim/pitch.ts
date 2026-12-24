@@ -4,7 +4,18 @@ import { RPM, rng, type Vec } from "./math";
 
 export type PitchType = keyof Config["pitch"]["types"];
 
+/** 투구 폼. from: 공이 손을 떠나는 자리(x, y m), speed: 오버핸드보다 얼마나 느린지. 랭킹과 홈런 더비는 늘 오버핸드다 */
+export const ARMS = {
+  over: { name: "오버핸드", from: null, speed: 1 },
+  side: { name: "사이드암", from: [-0.3, 1.12], speed: 0.97 },
+  under: { name: "언더핸드", from: [-0.16, 0.44], speed: 0.93 },
+} as const;
+export type Arm = keyof typeof ARMS;
+export const isArm = (a: unknown): a is Arm => typeof a === "string" && Object.hasOwn(ARMS, a);
+
 export interface Pitch {
+  /** 없으면 오버핸드 */
+  arm?: Arm;
   type: PitchType;
   kmh: number;
   /** 매 스텝의 위치 (x, y, z 연속) */
@@ -16,11 +27,11 @@ export interface Pitch {
   plateSpeed: number; // m/s
 }
 
-function fly(v: Vec, w: Vec, c: Config, extraSteps: number) {
-  const b: Ball = { p: [0, c.pitch.releaseHeight, -c.pitch.distance], v: [...v], w };
+function fly(from: Vec, v: Vec, w: Vec, c: Config, extraSteps: number) {
+  const b: Ball = { p: [...from], v: [...v], w };
   const path: number[] = [...b.p];
   const dt = c.physics.dt;
-  let plate: Omit<Pitch, "type" | "kmh" | "path"> | null = null;
+  let plate: Omit<Pitch, "type" | "kmh" | "path" | "arm"> | null = null;
   let after = 0;
   for (let i = 0; i < 1200 && after <= extraSteps; i++) {
     const [x0, y0, z0] = b.p;
@@ -41,7 +52,9 @@ function fly(v: Vec, w: Vec, c: Config, extraSteps: number) {
   return { path, ...plate };
 }
 
-export function throwPitch(type: PitchType, kmh: number, tx: number, ty: number, c: Config): Pitch {
+export function throwPitch(type: PitchType, kmh: number, tx: number, ty: number, c: Config, arm: Arm = "over"): Pitch {
+  const [x0, y0] = ARMS[arm].from ?? [0, c.pitch.releaseHeight];
+  const from: Vec = [x0, y0, -c.pitch.distance];
   const t = c.pitch.types[type];
   const w = t.axis.map((a) => a * t.rpm * RPM) as Vec;
   const speed = kmh / 3.6;
@@ -50,14 +63,15 @@ export function throwPitch(type: PitchType, kmh: number, tx: number, ty: number,
   let ay = ty;
   let v: Vec = [0, 0, speed];
   for (let i = 0; i < 8; i++) {
-    const dy = ay - c.pitch.releaseHeight;
-    const d = Math.sqrt(ax * ax + dy * dy + c.pitch.distance * c.pitch.distance);
-    v = [(speed * ax) / d, (speed * dy) / d, (speed * c.pitch.distance) / d];
-    const r = fly(v, w, c, 0);
+    const dx = ax - x0;
+    const dy = ay - y0;
+    const d = Math.sqrt(dx * dx + dy * dy + c.pitch.distance * c.pitch.distance);
+    v = [(speed * dx) / d, (speed * dy) / d, (speed * c.pitch.distance) / d];
+    const r = fly(from, v, w, c, 0);
     ax += tx - r.plateX;
     ay += ty - r.plateY;
   }
-  return { type, kmh, ...fly(v, w, c, 60) };
+  return { type, kmh, ...(arm !== "over" && { arm }), ...fly(from, v, w, c, 60) };
 }
 
 /** n이 정해진 공보다 많으면 앞의 공은 그대로 두고 이어서 던진다. 더 던지는 공은 갈수록 빨라지다 멈춘다 */

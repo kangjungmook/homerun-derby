@@ -9,6 +9,7 @@ import { batterEnter, batterIdle, batterLoop, faceBatter, facePitcher, batterSwi
 import { createFx } from "./fx";
 import { type Arm, forearmGeometry, gripGeometry, placeArm, upperArmGeometry } from "./hands";
 import type { Bases } from "../sim/field";
+import type { Arm as Form } from "../sim/pitch";
 import { createRunners } from "./runners";
 import { buildStadium } from "./stadium";
 import { mixSwing, newSwing, swingAt } from "./swing";
@@ -226,6 +227,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
 
   let wind = 0; // 투구 동작의 진행 (0 준비, 1 공을 놓는 순간)
   let held = false; // 투수가 공을 쥐고 있는가
+  let arm: Form = "over"; // 투구 폼
   let rival: number | null = null; // 상대 타자의 스윙 (-1 준비, 0 맞는 순간). null이면 기다린다
   let rivalY = 0.8;
   let entering = Infinity; // 다음 타자가 걸어 나온 뒤 흐른 시간 (s)
@@ -236,7 +238,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   /** 선수들은 매 프레임 살아 움직인다 */
   const act = (dt: number) => {
     if (following && wind >= 1) wind = Math.min(wind + dt, 3); // 던진 뒤 자세를 고쳐 선다
-    const p = pitcherPose(wind, RUBBER.x, RUBBER.z, time);
+    const p = pitcherPose(wind, RUBBER.x, RUBBER.z, time, arm);
     if (!fielders.busy(7)) pitcher.pose(p);
     if (held) {
       ball.visible = true;
@@ -487,6 +489,10 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     setPitcher(t: number) {
       wind = t;
       held = t < 1;
+    },
+    /** 이번 공을 던질 폼 */
+    setArm(a: Form = "over") {
+      arm = a;
     },
     /** 투수 쪽에서 보는 상대 타자의 스윙 */
     swingRival(u: number | null, h = 0.8) {

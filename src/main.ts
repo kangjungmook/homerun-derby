@@ -12,7 +12,7 @@ import { bindInput, blockZoom } from "./input";
 import { barrel, resolveSwing, type SwingInput, type SwingResult } from "./sim/contact";
 import { isStrike, playDuel, pointsFor, throwDuel, type Duel, type Player, type Turn } from "./sim/duel";
 import { tally } from "./sim/game";
-import { makePitches, type Pitch } from "./sim/pitch";
+import { ARMS, makePitches, type Pitch } from "./sim/pitch";
 import { duelBoost } from "./sim/duel";
 import { after, before, flying, type Scene as Situation } from "./cast";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
@@ -30,7 +30,7 @@ import { standHeight } from "./view/stadium";
 import { fenceAt } from "./sim/flight";
 import { chase, type Play } from "./sim/field";
 import { BOSSES, GOAL, progress, stepBoss } from "./sim/boss";
-import { comPitch, lineup, realStart, realSwing, stepNinth, type Real, type RealTurn } from "./sim/inning";
+import { armOf, comPitch, lineup, realStart, realSwing, stepNinth, type Real, type RealTurn } from "./sim/inning";
 import { RUSH, rushBonus, rushPitch, rushPoints, rushScore } from "./sim/rush";
 import { hotCells, slugger } from "./sim/save";
 import { playEnd, playStart } from "./play-log";
@@ -47,7 +47,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const calm = () => settings.calm || reduced.matches;
 const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
 const root = document.querySelector<HTMLElement>("#ui")!;
-const ui = createUi(root, () => toMenu(), () => goOn(), () => cancel(), () => shoot());
+const ui = createUi(root, () => toMenu(), () => goOn(), () => cancel(), () => shoot(), () => void retry());
 const scene = createScene(canvas, cfg, () => calm()); // 화면(ui)의 작은 창을 찾아 쓰므로 그다음에 만든다
 let base = JSON.stringify(cfg); // 이번 난이도의 원래 수치
 const adjusted = () => JSON.stringify(cfg) !== base;
@@ -452,6 +452,15 @@ function endBoss() {
   );
 }
 
+/** 치던 랭킹전을 접고 새 판을 받는다. 끝내지 않은 판은 서버가 버린다. 새 판이 올 때까지 공을 던지지 않는다 */
+async function retry() {
+  if (!run || phase === "done" || phase === "menu") return;
+  phase = "pass";
+  ready();
+  ui.say("새 판을 준비하는 중");
+  await menu.challenge(() => toMenu("rank"));
+}
+
 function newGame(id: string | null = null, given?: number, power = false) {
   game++;
   isDuel = false;
@@ -474,6 +483,7 @@ function newGame(id: string | null = null, given?: number, power = false) {
   touched = warmed = false;
   spare = 3;
   ui.mode(real ? "real" : rush ? "rush" : "alone");
+  if (id) ui.retry();
   if (rush) ui.clock(clock);
   ui.hint(true);
   if (real) ui.names(foe()?.name ?? "상대", foe() ? GOAL[foe().goal] : "나");
@@ -744,6 +754,12 @@ function offer(now: number) {
   ui.next(mine ? "상대를 기다리는 중" : text, mine ? "상대도 눌러야 넘어갑니다" : theirs ? "상대가 기다리고 있습니다" : "", mine);
 }
 
+/** 고른 투구 폼. 오버핸드는 적지 않는다 */
+const form = () => {
+  const a = ui.pitchArm();
+  return a === "over" ? {} : { a };
+};
+
 /** 코스를 정한 뒤 화살표 쪽으로 그었다. 그은 순간이 공을 놓는 순간이다 */
 function throwIt(stamp: number) {
   const D = cfg.duel;
@@ -757,7 +773,7 @@ function throwIt(stamp: number) {
   audio.tick(good);
   buzz(12);
   notice = { text: good ? "노린 곳으로 던졌습니다" : off > 45 ? "방향이 어긋났습니다" : Math.abs(ms) <= D.perfectMs ? "손이 흔들렸습니다" : ms < 0 ? "빨랐습니다. 공이 빠집니다" : "늦었습니다. 공이 몰립니다", until: performance.now() + 1400 };
-  match!.throw({ type, x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e, ...(power && { p: 1 as const }) });
+  match!.throw({ type, x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e, ...form(), ...(power && { p: 1 as const }) });
   tell();
   waitSeen();
 }
@@ -884,7 +900,8 @@ function stepIn(now: number): boolean {
   t0 = now;
   ui.hint(false);
   const on = [1, 2, 3].filter((b) => s.bases[b - 1]);
-  ui.hitter(`${batter + 1}번 타자`, `${s.outs ? `${s.outs}아웃` : "노아웃"}, ${on.length === 3 ? "만루" : on.length ? `주자 ${on.join(", ")}루` : "주자 없음"}`);
+  const arm = ARMS[foe() ? foe().arm ?? "over" : armOf(seed)].name;
+  ui.hitter(`${batter + 1}번 타자`, !isDuel && !n ? `상대 투수는 ${arm}입니다` : `${s.outs ? `${s.outs}아웃` : "노아웃"}, ${on.length === 3 ? "만루" : on.length ? `주자 ${on.join(", ")}루` : "주자 없음"}`);
   setCheer(0.3);
   return true;
 }
@@ -918,6 +935,7 @@ function windup(now: number) {
     ui.say(`이제 진짜 ${cfg.pitch.count}구`);
   }
   if (!isDuel && !real && !rush && !drill) tellFans(before(situation()), boost ? 900 : 0);
+  scene.setArm(current!.arm);
   if (watched) scene.setMeter(current!.plateX, current!.plateY, null); // 포수가 공이 올 곳에 미트를 댄다
   phase = "windup";
   t0 = now;
@@ -1296,10 +1314,10 @@ function update(now: number, gap: number) {
       const k = lockedAt ? Math.max(0, 3.4 - (2.4 * (Math.max(0, now - lockedAt) % D.meterMs)) / D.meterPerfectMs) : null;
       scene.setMeter(aim.x, aim.y, k);
       ui.flick(k);
-      const key = `${ui.pitchType()} ${aim.x.toFixed(3)} ${aim.y.toFixed(3)}`;
+      const key = `${ui.pitchType()} ${ui.pitchArm()} ${aim.x.toFixed(3)} ${aim.y.toFixed(3)}`;
       if (key !== route) {
         route = key;
-        const p = throwDuel({ type: ui.pitchType(), x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e: 0 }, cfg);
+        const p = throwDuel({ type: ui.pitchType(), x: Math.round(aim.x * 1000), y: Math.round(aim.y * 1000), e: 0, ...form() }, cfg);
         scene.setRoute(p.path, Math.round(p.plateSec * 1000 / DT));
       }
     }
