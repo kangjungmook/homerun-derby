@@ -48,6 +48,14 @@ export function createReticle(scene: THREE.Scene, source: THREE.Mesh, sweet: num
   bat.position.x = -sweet;
   bat.renderOrder = 6;
   let worn: THREE.Material | null = null;
+  const wear = () => {
+    worn = source.material as THREE.Material;
+    if (bat.material instanceof THREE.MeshPhysicalMaterial) bat.material.dispose();
+    bat.material = (worn as THREE.MeshPhysicalMaterial).clone();
+    Object.assign(bat.material, { alphaMap, transparent: true, depthTest: false, depthWrite: false });
+    bat.geometry = source.geometry;
+  };
+  wear();
 
   const s = { uColor: { value: CREAM.clone() }, uPx: { value: 1 }, uOn: { value: 0 }, uHeld: { value: 1 } };
   const ring = sheet(7, s, /* glsl */ `
@@ -90,13 +98,7 @@ export function createReticle(scene: THREE.Scene, source: THREE.Mesh, sweet: num
     spot(at: [number, number] | null, held: boolean, on: boolean, time: number, px: number) {
       spot.visible = ring.visible = at !== null;
       if (!at) return;
-      if (worn !== source.material) {
-        worn = source.material as THREE.Material;
-        bat.material?.dispose?.();
-        bat.material = (worn as THREE.MeshPhysicalMaterial).clone();
-        Object.assign(bat.material, { alphaMap, transparent: true, depthTest: false, depthWrite: false });
-      }
-      bat.geometry = source.geometry;
+      if (worn !== source.material) wear();
       bat.material.envMap = (worn as THREE.MeshPhysicalMaterial).envMap; // 3D 화면이 되살아나면 반사가 바뀐다
       bat.material.opacity = held ? 0.92 : 0.55;
       spot.position.set(at[0], at[1], 0);

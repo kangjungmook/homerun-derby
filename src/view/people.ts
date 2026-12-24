@@ -51,7 +51,8 @@ function bend(a: THREE.Vector3, end: THREE.Vector3, hint: THREE.Vector3, l1: num
   return { mid, end: a.clone().addScaledVector(dir, d), pole };
 }
 
-interface Meshes { body: THREE.BufferGeometry; glove: THREE.BufferGeometry; far: Omit<Meshes, "far"> }
+interface Shape { body: THREE.BufferGeometry; glove: THREE.BufferGeometry }
+interface Meshes extends Shape { mid: Shape; far: Shape; blob: THREE.BufferGeometry }
 let meshes: Promise<Meshes> | null = null;
 /** 선수 모델을 다 받았을 때. 받지 못하면 거절된다 */
 export const peopleReady = () => meshes!;
@@ -146,7 +147,7 @@ function coarse(g: THREE.BufferGeometry, cell: number) {
   return out.setIndex(idx);
 }
 
-/** far: 멀리 서 있는 사람. 면과 그림자를 줄여 그린다 */
+/** far: 언제나 멀리 서 있는 사람. 면과 그림자를 줄여 그린다. 그 밖의 사람은 detail로 가까이 볼 때만 자세히 그린다 */
 export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: boolean; far?: boolean }) {
   const group = new THREE.Group();
   const bones = BONES.map(() => {
@@ -220,6 +221,8 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
   group.add(cap);
   let glove: THREE.Mesh | null = null;
   let ready = false;
+  let near = true;
+  let refine = () => {};
   let pending: Pose | null = null;
   const M = Object.fromEntries(BONES.map((b, i) => [b, bones[i].matrixWorld])) as Record<Bone, THREE.Matrix4>;
 
@@ -264,17 +267,21 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
     }
   }
 
-  meshes ??= Promise.all([load(bodyUrl), load(gloveUrl)]).then(([body, glove]) => ({ body, glove, far: { body: coarse(body, 0.03), glove: coarse(glove, 0.03) } }));
+  meshes ??= Promise.all([load(bodyUrl), load(gloveUrl)]).then(([body, glove]) => ({ body, glove, mid: { body: coarse(body, 0.018), glove: coarse(glove, 0.018) }, far: { body: coarse(body, 0.03), glove: coarse(glove, 0.03) }, blob: coarse(body, 0.06) }));
   void meshes.then((all) => {
     const g = opt.far ? all.far : all;
-    const add = (m: THREE.Material) => {
-      const mesh = new THREE.SkinnedMesh(g.body, m);
+    const add = (m: THREE.Material, body = opt.far ? all.blob : all.far.body) => { // 땅에 눕는 그림자는 윤곽만 맞으면 된다
+      const mesh = new THREE.SkinnedMesh(body, m);
       mesh.bind(skeleton, new THREE.Matrix4());
       mesh.frustumCulled = false;
       group.add(mesh);
       return mesh;
     };
-    add(cloth);
+    const body = add(cloth, g.body);
+    if (!opt.far) {
+      refine = () => void (body.geometry = near ? all.body : all.mid.body);
+      refine();
+    }
     LAMPS.slice(0, opt.far ? 1 : 3).forEach((l, i) => {
       const dark = new THREE.MeshBasicMaterial({
         color: oklch(0.17, 0.015, 140), transparent: true, opacity: 0.26, depthWrite: false,
@@ -303,6 +310,12 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
   return {
     group,
     pose,
+    /** 가까이서 보는 화면인가. 아니면 면을 줄여 그린다 */
+    detail(on: boolean) {
+      if (near === on) return;
+      near = on;
+      refine();
+    },
     dress(k: Kit, bright = 1) {
       lit.value = bright;
       if (glove) glove.visible = bright === 1;

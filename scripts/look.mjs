@@ -1,0 +1,226 @@
+// 게임을 크롬으로 직접 해 보고, 화면과 빠르기를 한 번에 확인한다. 개발 서버(npm run dev)를 켜 둔 채 쓴다.
+//   npm run look            조준하고 떼기로
+//   npm run look -- up      위로 휘두르기로
+// 크롬은 하나만 띄우고 화면 크기마다 창을 연다 (탭으로 열면 가려진 탭이 멈춘다). 시간은 진짜로 기다리지 않고 게임의 시계를 돌린다.
+// 화면은 .vite/look-<치는 법>.png 한 장에 모은다
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const way = process.argv[2] ?? "aim";
+const SITE = process.env.SITE ?? "http://localhost:5174";
+const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const PORT = way === "aim" ? 9333 : 9334; // 두 방식을 함께 돌려도 부딪히지 않는다
+const SIZES = [[390, 844], [320, 568], [667, 375]];
+const LIMIT = { frame: 32, triangles: 250e3 }; // CPU를 4배 느리게 했을 때 한 장(ms)과 그리는 삼각형
+
+const began = Date.now();
+const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+const problems = [];
+// 프로필을 그대로 두면 셰이더를 다시 준비하지 않아 다음부터 빨리 뜬다
+const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${join(tmpdir(), `homerun-look-${way}`)}`, "--no-first-run", "--mute-audio", "--use-angle=d3d11", "--hide-scrollbars", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--force-color-profile=srgb", "about:blank"], { stdio: "ignore" });
+const quit = (code) => { chrome.kill(); process.exit(code); };
+setTimeout(() => { console.log("60초가 넘어 멈춘다"); quit(1); }, 60000).unref();
+
+/** 게임이 뜨기 전에 넣는 것: 서버를 흉내 내고, 시계를 손으로 돌리게 한다 */
+const INJECT = `(() => {
+  const names = ["번개타자", "홈런왕김씨", "야구소년", "덕아웃", "직구만쳐", "삼진왕", "도루도사", "끝내기", "초보타자"];
+  const top = names.map((name, i) => ({ rank: i + 1, name, hr: 9 - i, top: 9 - i, pts: (9 - i) * 132, best: 138.4 - i * 1.7 }));
+  const me = top[7];
+  const board = (m = me) => ({ week: "2026-12-21", name: me.name, top, me: m, champion: top[1] });
+  const fetched = window.fetch.bind(window);
+  window.fetch = async (url, o) => {
+    if (!String(url).includes("supabase")) return fetched(url, o);
+    const b = JSON.parse(o?.body || "{}");
+    const j = b.do === "start" ? { run: "r1", seed: 74 } : b.do === "finish" ? board({ ...me, rank: 2, hr: 8, top: 8, pts: 1105 }) : board();
+    return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
+  };
+  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: false, calm: false, way: "${way}" } };
+  localStorage.clear();
+  for (const [k, v] of Object.entries(kept)) localStorage.setItem("derby." + k, JSON.stringify(v));
+  const real = { now: performance.now.bind(performance), raf: requestAnimationFrame.bind(window), later: setTimeout.bind(window), clear: clearTimeout.bind(window) };
+  let fake = false, now = 0, frames = [], timers = [], id = 1e6;
+  performance.now = () => (fake ? now : real.now());
+  window.requestAnimationFrame = (f) => (fake ? (frames.push(f), ++id) : real.raf((t) => (fake ? frames.push(f) : f(t))));
+  window.setTimeout = (f, ms = 0, ...a) => (!fake || typeof f !== "function" ? real.later(f, ms, ...a) : (timers.push({ id: ++id, at: now + ms, f: () => f(...a) }), id));
+  window.clearTimeout = (i) => { timers = timers.filter((t) => t.id !== i); real.clear(i); };
+  const born = new WeakMap();
+  window.V = {
+    log: [], real: real.now, now: () => now,
+    start() { now = real.now(); fake = true; },
+    touch(type, x, y, at = now) {
+      const e = new PointerEvent(type, { pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true });
+      Object.defineProperty(e, "timeStamp", { value: at });
+      document.querySelector("#stage").dispatchEvent(e);
+    },
+    step(ms = 1000 / 60) {
+      now += ms;
+      const due = timers.filter((t) => t.at <= now);
+      timers = timers.filter((t) => t.at > now);
+      for (const t of due) t.f();
+      const run = frames;
+      frames = [];
+      const info = window.derby().scene.renderer.info;
+      info.autoReset = false;
+      info.reset();
+      const t = real.now();
+      for (const f of run) f(now);
+      V.log.push({ ms: real.now() - t, tri: info.render.triangles, calls: info.render.calls, programs: info.programs.length, phase: window.derby().phase });
+      for (const a of document.getAnimations()) {
+        if (!born.has(a)) { born.set(a, now); a.pause(); }
+        const past = now - born.get(a), end = a.effect.getComputedTiming().endTime;
+        if (past >= end && end !== Infinity) a.finish(); else a.currentTime = past;
+      }
+    },
+    /** 공마다 정확히 맞춰 치면서(마지막 공을 넘기면 끝나지 않으므로 그것만 보낸다), until이 참이 될 때까지 최대 n장 돌린다 */
+    play(until, n) {
+      for (let i = 0; i < n; i++) {
+        const d = window.derby();
+        if (until(d)) return true;
+        if (d.phase === "pitch" && V.ball !== d.n && d.n < 9) {
+          V.ball = d.n;
+          const [X, Y] = [innerWidth / 2, innerHeight * 0.65], p = d.current, k = d.scene.metersPerPx() * d.cfg.input.aimGain;
+          const plate = d.t0 + p.plateSec * 1000 + 20;
+          V.touch("pointerdown", X, Y);
+          V.to = "${way}" === "aim"
+            ? { at: plate - d.cfg.input.aimMs, x: X + p.plateX / k, y: Y - (p.plateY - d.cfg.input.aimStart[1]) / k }
+            : { at: plate - d.cfg.input.swingMs + 10, x: X, y: Y, up: true };
+          if (V.to.up) V.touch("pointermove", X, Y + 150);
+          else V.touch("pointermove", V.to.x, V.to.y);
+        }
+        if (V.to && d.phase === "pitch" && now + 17 >= V.to.at) {
+          const { at, x, y, up } = V.to;
+          V.to = null;
+          if (up) for (let t = 0; t <= 96; t += 8) V.touch("pointermove", x, y + 150 - t * 3.4, at + t);
+          V.touch("pointerup", x, up ? y - 180 : y, up ? at + 100 : at);
+        }
+        const next = document.querySelector("[data-id=next]");
+        if (next && !next.hidden && !next.disabled && next.offsetParent) next.click();
+        V.step();
+      }
+      return false;
+    },
+  };
+})()`;
+
+let browser;
+/** 새 창을 연다 */
+const popup = (width, height) => new Promise((ok) => {
+  const id = Math.random() * 1e9 | 0;
+  browser.addEventListener("message", function got(e) {
+    const m = JSON.parse(e.data);
+    if (m.id !== id) return;
+    browser.removeEventListener("message", got);
+    ok(m.result);
+  });
+  browser.send(JSON.stringify({ id, method: "Target.createTarget", params: { url: "about:blank", newWindow: true, width, height } }));
+});
+
+async function open(w, h, url) {
+  const { targetId } = await popup(w, h);
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/devtools/page/${targetId}`);
+  await new Promise((r) => (ws.onopen = r));
+  const waiting = new Map();
+  let id = 0;
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id) {
+      const [ok, no] = waiting.get(m.id);
+      waiting.delete(m.id);
+      return m.error ? no(new Error(m.error.message)) : ok(m.result);
+    }
+    const said = m.method === "Runtime.exceptionThrown" ? m.params.exceptionDetails.exception?.description
+      : m.method === "Runtime.consoleAPICalled" && m.params.type === "error" ? m.params.args.map((a) => a.value ?? a.description).join(" ") : "";
+    if (said) problems.push(`${w}x${h} 오류: ${said.slice(0, 400)}`);
+  };
+  const send = (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, [ok, no]); ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (expression) => {
+    const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  await Promise.all([send("Page.enable"), send("Runtime.enable"), send("Network.enable")]);
+  await send("Network.setBlockedURLs", { urls: ["*://*.google.com*", "*://*.gstatic.com*"] });
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1.5, mobile: false });
+  if (url) await send("Page.addScriptToEvaluateOnNewDocument", { source: INJECT });
+  await send("Page.navigate", { url: url ?? "about:blank" });
+  return { send, run, shot: async () => (await send("Page.captureScreenshot", { format: "png" })).data };
+}
+
+const shots = [];
+async function check([w, h], first) {
+  const { send, run, shot } = await open(w, h, `${SITE}/?seed=74`);
+  for (let i = 0; ; i++) { // 로딩 화면이 걷힐 때까지
+    if (await run(`!!window.derby && !!document.querySelector(".tabs [data-go=rank]") && !document.querySelector("#boot:not(.done)")`).catch(() => false)) break;
+    if (i > 200) throw new Error(`${w}x${h} 게임이 뜨지 않는다: ` + await run(`[document.visibilityState, !!window.derby, document.querySelector("#boot")?.className].join()`));
+    await rest(50);
+  }
+  await run("V.start()");
+  await rest(60); // 진짜 시계로 부른 마지막 프레임이 넘어오기를 기다린다
+  const settle = async () => { for (let i = 0; i < 4; i++) { await run("for (let i = 0; i < 20; i++) V.step()"); await rest(8); } };
+  const keep = async (name) => shots.push({ w, h, name, data: await shot() });
+  const press = async (css) => { await run(`document.querySelector(${JSON.stringify(css)}).click()`); await rest(20); await settle(); };
+  await settle();
+  await keep("첫 화면");
+  await press("[data-id=how]");
+  await keep("치는 법");
+  await press(".tabs [data-go=rank]");
+  await keep("랭킹전");
+  await press("[data-id=try]");
+  if (first) await send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await run("V.log.length = 0");
+  const go = async (until, what) => {
+    for (let i = 0; i < 90; i++) {
+      if (await run(`V.play((d) => ${until}, 60)`)) return;
+      await rest(2);
+    }
+    problems.push(`${w}x${h} ${what}까지 가지 못했다`);
+  };
+  await go(`d.phase === "pitch" && V.now() - d.t0 > d.current.plateSec * 1000 - 260`, "첫 공");
+  await keep("치기 직전");
+  await go(`d.phase === "flight" && d.landed`, "첫 타구");
+  await keep("타구");
+  if (!first) return;
+  await go(`d.phase === "done"`, "경기 끝");
+  await settle();
+  await keep("결과");
+  const s = JSON.parse(await run(`(() => {
+    const ms = V.log.map((l) => l.ms).sort((a, b) => a - b), usual = (k) => V.log.map((l) => l[k]).sort((a, b) => a - b)[Math.floor(ms.length * 0.99)]; // 다시보기 사진을 찍는 한 장은 뺀다
+    return JSON.stringify({ n: ms.length, mid: ms[ms.length >> 1], p99: ms[Math.floor(ms.length * 0.99)], max: ms.at(-1), tri: usual("tri"), calls: usual("calls"), grown: V.log.at(-1).programs - V.log[0].programs, hr: window.derby().results.filter((r) => r.outcome === "homerun").length });
+  })()`));
+  console.log(`한 경기 ${s.n}장, 홈런 ${s.hr}개 | CPU 4배 느리게: 보통 ${s.mid.toFixed(1)}ms, 99% ${s.p99.toFixed(1)}ms, 최대 ${s.max.toFixed(1)}ms | 삼각형 ${Math.round(s.tri / 1000)}k, 그리기 ${s.calls}번, 경기 중 새 셰이더 ${s.grown}개`);
+  if (s.p99 > LIMIT.frame) problems.push(`한 장이 ${LIMIT.frame}ms를 넘는다 (99% ${s.p99.toFixed(1)}ms)`);
+  if (s.tri > LIMIT.triangles) problems.push(`삼각형이 너무 많다 (${Math.round(s.tri / 1000)}k)`);
+  if (s.grown) problems.push(`경기 중에 셰이더를 새로 만든다 (${s.grown}개). 처음 보일 때 멈칫한다`);
+}
+
+try {
+  for (let i = 0; ; i++) {
+    if (await fetch(`http://127.0.0.1:${PORT}/json/version`).then(() => true, () => false)) break;
+    if (i > 100) throw new Error("크롬이 뜨지 않는다");
+    await rest(50);
+  }
+  browser = new WebSocket((await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl);
+  await new Promise((r) => (browser.onopen = r));
+  await fetch(SITE).catch(() => { throw new Error(`개발 서버(${SITE})가 꺼져 있다`); });
+  await Promise.all(SIZES.map((s, i) => check(s, i === 0)));
+  // 찍은 화면을 한 장에 모은다
+  const sheet = await open(1500, 1240);
+  await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);
+  for (const [w, h] of SIZES) {
+    const row = shots.filter((s) => s.w === w);
+    const tall = w > h ? 155 : 490;
+    await sheet.run(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<div style="display:flex;gap:6px;padding:3px">${row.map((s) => `<div>${s.w}x${s.h} ${s.name}<br><img height=${tall} src="data:image/png;base64,${s.data}"></div>`).join("")}</div>`)})`);
+  }
+  await sheet.run(`Promise.all([...document.images].map((i) => i.decode()))`);
+  mkdirSync(".vite", { recursive: true });
+  const out = `.vite/look-${way}.png`;
+  writeFileSync(out, Buffer.from(await sheet.shot(), "base64"));
+  console.log(`화면 ${shots.length}장 → ${out} (${((Date.now() - began) / 1000).toFixed(1)}초)`);
+} catch (e) {
+  problems.push(e.message);
+}
+for (const p of new Set(problems)) console.log("문제:", p);
+if (!problems.length) console.log("문제 없음");
+quit(problems.length ? 1 : 0);

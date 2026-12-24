@@ -6,6 +6,7 @@ import { fenceAt } from "../sim/flight";
 import { oklch } from "./color";
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
+const BLOCKS = 16; // 관중석을 나눠 그리는 구역 수
 const EDGE = 112; // 관중석이 둘러싼 각도 (0 = 중견수 방향)
 const HAZE = oklch(0.27, 0.022, 255);
 const LOWER = { near: 2, far: 25, y0: 3.4, y1: 15 };
@@ -102,47 +103,63 @@ function groundMaterial(park: Config["park"]) {
       uniform vec2 uPark;
       uniform vec3 uGrass, uGrass2, uDirt, uChalk, uHaze;
       uniform sampler2D uNoise;
-      float noise(vec2 p) { return texture2D(uNoise, p / 64.0).r; }
+      // 필요한 데서만 읽도록 건너뛰는 자리가 있어, 얼마나 흐린 무늬를 쓸지는 k(무늬의 배율)로 직접 정한다
+      vec2 gx, gy;
+      float noise(vec2 p, vec2 k) { return textureGrad(uNoise, p / 64.0, gx * k, gy * k).r; }
+      float noise(vec2 p, float k) { return noise(p, vec2(k)); }
       float inside(float d, float w) { return 1.0 - smoothstep(-w, w, d); }
       float box(vec2 p, vec2 c, vec2 h) { vec2 q = abs(p - c) - h; return max(q.x, q.y); }
       void main() {
+        gx = dFdx(vP) / 64.0;
+        gy = dFdy(vP) / 64.0;
         float w = clamp(fwidth(vP.x) + fwidth(vP.y), 0.004, 3.0) * 0.6;
         float d = length(vP);
         // 파울 라인 좌표계: u는 1루 라인, v는 3루 라인 방향
         vec2 q = vec2(vP.x - vP.y, -vP.x - vP.y) * 0.70710678;
-        float stripe = smoothstep(-0.12, 0.12, sin(q.x * 0.52)) * 0.5 + smoothstep(-0.12, 0.12, sin(q.y * 0.52)) * 0.5;
-        // 화면에서 너무 잘아지는 무늬는 스스로 사라지게 해 지글거림을 막는다
         vec2 fw = fwidth(vP);
-        float f1 = 1.0 - smoothstep(0.25, 0.9, max(fw.x * 34.0, fw.y * 6.0));
-        float f2 = 1.0 - smoothstep(0.25, 0.9, max(fw.x * 7.0, fw.y * 2.2));
-        float blade = (noise(vec2(vP.x * 34.0, vP.y * 6.0)) - 0.5) * f1;
-        float tuft = (noise(vec2(vP.x * 7.0, vP.y * 2.2)) - 0.5) * f2;
-        float patchy = noise(vP * 0.22) - 0.5;
-        vec3 grass = mix(uGrass2, uGrass, stripe) * (1.0 + 0.34 * blade + 0.24 * tuft + 0.16 * patchy);
-        // 흙: 고른 자국, 알갱이, 드문드문한 잔돌, 스파이크에 패인 타석과 투수판 앞
         float px = max(fw.x, fw.y);
-        float rake = (noise(vP * vec2(3.0, 11.0)) - 0.5) * (1.0 - smoothstep(0.2, 0.8, px * 11.0));
-        float grain = (noise(vP * 43.0) - 0.5) * (1.0 - smoothstep(0.3, 1.0, px * 43.0));
-        float grit = (noise(vP * 117.0 + 9.0) - 0.5) * (1.0 - smoothstep(0.3, 1.0, px * 117.0));
-        float pebble = smoothstep(0.86, 0.95, noise(vP * 61.0 + 31.0)) * (1.0 - smoothstep(0.3, 1.0, px * 61.0));
-        float worn = exp(-dot((abs(vP) - vec2(0.95, 0.1)) * vec2(2.4, 1.7), (abs(vP) - vec2(0.95, 0.1)) * vec2(2.4, 1.7)))
-          + exp(-dot((vP - vec2(0.4, -18.9)) * 1.6, (vP - vec2(0.4, -18.9)) * 1.6));
-        float scuff = (noise(vP * 5.0 + 3.0) - 0.5) * (1.0 - smoothstep(0.3, 1.0, px * 5.0));
-        vec3 dirt = uDirt * (1.0 + 0.09 * rake + 0.26 * grain + 0.24 * grit + 0.2 * patchy + 0.16 * scuff + 0.5 * pebble - worn * (0.13 - 0.5 * scuff));
-        // 투수 마운드는 솟아 있어 조명 쪽 비탈이 밝다
-        vec2 mound = vP - vec2(0.0, -18.44);
-        dirt *= 1.0 + 0.16 * smoothstep(2.74, 1.2, length(mound)) * smoothstep(0.2, 1.4, length(mound)) * dot(normalize(mound + 0.001), vec2(-0.5, 0.86));
+        float patchy = noise(vP * 0.22, 0.22) - 0.5;
 
-        float arc = length(vP - vec2(0.0, -18.44)) - 28.96 + (noise(vP * 1.7) - 0.5) * 0.12;
+        // 흙이 깔린 곳. 가장자리만 들쭉날쭉하다
+        vec2 mound = vP - vec2(0.0, -18.44);
+        float arc = length(mound) - 28.96;
+        if (abs(arc) < 0.1 + w) arc += (noise(vP * 1.7, 1.7) - 0.5) * 0.12;
         float skin = max(arc, -min(q.x, q.y) - 0.9);
         float infield = box(q, vec2(13.7), vec2(12.6));
         float dirtMask = inside(max(skin, -infield), w);
-        dirtMask = max(dirtMask, inside(d - 3.96 + (noise(vP * 2.3) - 0.5) * 0.14, w));
-        dirtMask = max(dirtMask, inside(length(vP - vec2(0.0, -18.44)) - 2.74, w));
+        float home = d - 3.96;
+        dirtMask = max(dirtMask, inside(abs(home) < 0.1 + w ? home + (noise(vP * 2.3, 2.3) - 0.5) * 0.14 : home, w));
+        dirtMask = max(dirtMask, inside(length(mound) - 2.74, w));
         float t = clamp((-vP.y / max(d, 0.01) - 0.70710678) / 0.29289322, 0.0, 1.0);
         float fence = mix(uPark.x, uPark.y, t);
         float fairSide = step(0.0, min(q.x, q.y));
         dirtMask = max(dirtMask, fairSide * smoothstep(fence - 4.8 - w, fence - 4.8 + w, d));
+
+        // 화면에서 너무 잘아지는 무늬는 스스로 사라지게 해 지글거림을 막고, 사라진 무늬는 읽지도 않는다
+        vec3 grass = vec3(0.0), dirt = vec3(0.0);
+        float grain = 0.0;
+        if (dirtMask < 1.0) {
+          float stripe = smoothstep(-0.12, 0.12, sin(q.x * 0.52)) * 0.5 + smoothstep(-0.12, 0.12, sin(q.y * 0.52)) * 0.5;
+          float f1 = 1.0 - smoothstep(0.25, 0.9, max(fw.x * 34.0, fw.y * 6.0));
+          float f2 = 1.0 - smoothstep(0.25, 0.9, max(fw.x * 7.0, fw.y * 2.2));
+          float blade = f1 > 0.0 ? (noise(vec2(vP.x * 34.0, vP.y * 6.0), vec2(34.0, 6.0)) - 0.5) * f1 : 0.0;
+          float tuft = f2 > 0.0 ? (noise(vec2(vP.x * 7.0, vP.y * 2.2), vec2(7.0, 2.2)) - 0.5) * f2 : 0.0;
+          grass = mix(uGrass2, uGrass, stripe) * (1.0 + 0.34 * blade + 0.24 * tuft + 0.16 * patchy);
+        }
+        if (dirtMask > 0.0) {
+          // 흙: 고른 자국, 알갱이, 드문드문한 잔돌, 스파이크에 패인 타석과 투수판 앞
+          float near = 1.0 - smoothstep(0.3, 1.0, px * 43.0);
+          float rake = px < 0.0728 ? (noise(vP * vec2(3.0, 11.0), vec2(3.0, 11.0)) - 0.5) * (1.0 - smoothstep(0.2, 0.8, px * 11.0)) : 0.0;
+          grain = near > 0.0 ? (noise(vP * 43.0, 43.0) - 0.5) * near : 0.0;
+          float grit = px < 0.00855 ? (noise(vP * 117.0 + 9.0, 117.0) - 0.5) * (1.0 - smoothstep(0.3, 1.0, px * 117.0)) : 0.0;
+          float pebble = px < 0.0164 ? smoothstep(0.86, 0.95, noise(vP * 61.0 + 31.0, 61.0)) * (1.0 - smoothstep(0.3, 1.0, px * 61.0)) : 0.0;
+          float scuff = px < 0.2 ? (noise(vP * 5.0 + 3.0, 5.0) - 0.5) * (1.0 - smoothstep(0.3, 1.0, px * 5.0)) : 0.0;
+          vec2 box1 = (abs(vP) - vec2(0.95, 0.1)) * vec2(2.4, 1.7), rub = (vP - vec2(0.4, -18.9)) * 1.6;
+          float worn = exp(-dot(box1, box1)) + exp(-dot(rub, rub));
+          dirt = uDirt * (1.0 + 0.09 * rake + 0.26 * grain + 0.24 * grit + 0.2 * patchy + 0.16 * scuff + 0.5 * pebble - worn * (0.13 - 0.5 * scuff));
+          // 투수 마운드는 솟아 있어 조명 쪽 비탈이 밝다
+          dirt *= 1.0 + 0.16 * smoothstep(2.74, 1.2, length(mound)) * smoothstep(0.2, 1.4, length(mound)) * dot(normalize(mound + 0.001), vec2(-0.5, 0.86));
+        }
         vec3 col = mix(grass, dirt, dirtMask);
         col *= 1.0 - 0.3 * (1.0 - dirtMask) * (1.0 - smoothstep(0.0, 0.16 + w, min(abs(max(skin, -infield)), abs(d - 3.96))));
 
@@ -161,8 +178,10 @@ function groundMaterial(park: Config["park"]) {
         float rb = box(vP, vec2(0.45, -20.0), vec2(0.305, 0.076));
         line = max(line, inside(rb, max(fwidth(rb), 0.004) * 0.6));
         // 분필 선은 고르지 않게 번지고 지워진다
-        float dust = 0.93 - 0.32 * smoothstep(0.35, 0.8, noise(vP * 9.0 + 5.0)) * step(0.02, hp) - 0.2 * max(0.0, grain);
-        col = mix(col, uChalk, line * dust);
+        if (line > 0.0) {
+          float dust = 0.93 - 0.32 * smoothstep(0.35, 0.8, noise(vP * 9.0 + 5.0, 9.0)) * step(0.02, hp) - 0.2 * max(0.0, grain);
+          col = mix(col, uChalk, line * dust);
+        }
         // 1, 2, 3루가 땅에 드리운 그늘
         float bag = min(min(box(q, vec2(27.2, 0.2), vec2(0.19)), box(q, vec2(0.2, 27.2), vec2(0.19))), box(q, vec2(27.2), vec2(0.19)));
         col *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.14, bag));
@@ -255,9 +274,7 @@ function crowd(park: Config["park"]) {
       }
     }
   }
-  const extra = new Float32Array(places.length * 3); // 실루엣 번호, 밝기, 개인차
-  places.forEach((p, i) => extra.set([Math.floor(rnd() * 4), p[4], rnd()], i * 3));
-  g.setAttribute("aWho", new THREE.InstancedBufferAttribute(extra, 3));
+  const who = places.map((p) => [Math.floor(rnd() * 4), p[4], rnd()]); // 실루엣 번호, 밝기, 개인차
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 }, uCheer: { value: 0 }, uMove: { value: 1 }, uBall: { value: new THREE.Vector3(0, -999, 0) }, uMap: { value: crowdAtlas() },
@@ -325,18 +342,28 @@ function crowd(park: Config["park"]) {
         #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.InstancedMesh(g, mat, places.length);
   const tones = [
     oklch(0.82, 0.01, 90), oklch(0.42, 0.03, 255), oklch(0.55, 0.05, 250), oklch(0.72, 0.012, 90), oklch(0.5, 0.13, 27),
     oklch(0.44, 0.11, 25), oklch(0.36, 0.06, 258), oklch(0.34, 0.012, 260), oklch(0.62, 0.05, 80),
   ];
+  const shirts = places.map(() => tones[Math.floor(rnd() * tones.length)]);
+  // 부채꼴로 나눠 담아, 화면 밖의 구역은 통째로 그리지 않는다
+  const mesh = new THREE.Group();
   const m = new THREE.Matrix4();
-  places.forEach(([x, y, z, t], i) => {
-    m.makeRotationY(rad(-t)).setPosition(x, y, z);
-    mesh.setMatrixAt(i, m);
-    mesh.setColorAt(i, tones[Math.floor(rnd() * tones.length)]);
-  });
-  mesh.frustumCulled = false;
+  for (let k = 0; k < BLOCKS; k++) {
+    const ids = places.flatMap((p, i) => (Math.min(BLOCKS - 1, Math.floor(((p[3] + EDGE) / (2 * EDGE)) * BLOCKS)) === k ? [i] : []));
+    const own = g.clone();
+    own.setAttribute("aWho", new THREE.InstancedBufferAttribute(Float32Array.from(ids.flatMap((i) => who[i])), 3));
+    const block = new THREE.InstancedMesh(own, mat, ids.length);
+    ids.forEach((i, n) => {
+      const [x, y, z, t] = places[i];
+      block.setMatrixAt(n, m.makeRotationY(rad(-t)).setPosition(x, y, z));
+      block.setColorAt(n, shirts[i]);
+    });
+    block.computeBoundingSphere();
+    block.boundingSphere!.radius += 1.5; // 펄쩍 뛰고 몸을 기울이는 만큼
+    mesh.add(block);
+  }
   return { mesh, mat };
 }
 

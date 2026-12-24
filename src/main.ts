@@ -17,6 +17,7 @@ import { duelBat, createBot, createMatch, type Match, type Mode } from "./match"
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, record } from "./menu";
 import { invite, isRoom, newRoom, openRoom, type Room } from "./net";
 import { load, save, settings } from "./store";
+import { createTuner } from "./tune";
 import { gains, goesOn, playRanked, points } from "./sim/ranked";
 import { climb, gap, pt, standing, TIERS, tierOf, tierPay } from "./rank";
 import { PAY, bat, earn, levelPay, skin } from "./coins";
@@ -1398,25 +1399,10 @@ function landing(r: SwingResult): number {
 let last = performance.now();
 let frames = 0;
 let frameSum = 0;
-let tried: { ratio: number; avg: number } | null = null;
-let tuning = true;
-let slow = 0; // 연달아 느렸던 횟수
-
-/** 두 번 연달아 느리면(로딩 직후의 끊김은 제외) 해상도를 한 단계 낮춘다. 효과가 없으면(기기가 30fps로 제한한 경우 등) 되돌리고 멈춘다. */
-function tune(avg: number) {
-  if (!tuning || last < 3000) return;
-  slow = avg > 19 ? slow + 1 : 0;
-  if (tried && avg > tried.avg * 0.93) {
-    scene.setPixelRatio(tried.ratio);
-    tuning = false;
-  } else if (slow > 1 && scene.pixelRatio() > 1) {
-    slow = 0;
-    tried = { ratio: scene.pixelRatio(), avg };
-    scene.setPixelRatio(Math.max(1, tried.ratio * 0.8));
-  } else {
-    tried = null;
-  }
-}
+const RATIO_MS = 864e5; // 낮춘 해상도를 기억하는 시간. 폰이 잠깐 뜨거웠을 수도 있으니 하루 뒤에는 처음부터 다시 잰다
+const lowered = load<{ v: number; at: number } | null>("ratio", null);
+if (lowered && Date.now() - lowered.at < RATIO_MS && lowered.v < scene.pixelRatio()) scene.setPixelRatio(lowered.v);
+let tuner = createTuner(scene.pixelRatio());
 
 requestAnimationFrame(function frame(now) {
   requestAnimationFrame(frame); // 한 번 오류가 나도 화면이 멈추지 않게 먼저 부른다
@@ -1428,9 +1414,13 @@ requestAnimationFrame(function frame(now) {
   scene.render(Math.min(gap, 50) / 1000, pace);
   if (gap < 200) {
     frameSum += gap;
-    if (++frames === 60) {
+    if (++frames === 30) {
       debug?.fps((1000 * frames) / frameSum);
-      tune(frameSum / frames);
+      const ratio = last < 3000 ? null : tuner(frameSum / frames); // 로딩 직후의 끊김은 세지 않는다
+      if (ratio) {
+        scene.setPixelRatio(ratio);
+        save("ratio", { v: ratio, at: Date.now() });
+      }
       frames = frameSum = 0;
     }
   }
@@ -1447,10 +1437,11 @@ if (isRoom(invited)) enter(invited, history.state?.role === 0 ? 0 : 1, params.ge
 
 // 선수 모델과 글꼴이 오고 첫 장면을 두 번 그린 뒤에 로딩 화면을 걷는다. 처음 그릴 때의 끊김이 그 뒤에 숨는다
 void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 3000))])]).then(() => {
+  scene.warm();
   window.boot?.(0.9);
   requestAnimationFrame(() => requestAnimationFrame(() => window.boot?.(1)));
 }, () => window.boot?.(-1));
 
 // 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
 if (import.meta.env.DEV)
-  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, clock, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuning = false) }) });
+  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, clock, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuner = () => null) }) });

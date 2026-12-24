@@ -209,7 +209,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   let shake = 0;
   let punch = 0;
   let lift = 0; // 홈런 뒤 불꽃이 보이게 시선을 올리는 높이 (m)
-  let pixelRatio = Math.min(devicePixelRatio, 2);
+  // 화면이 큰 태블릿은 폰의 몇 배를 그려야 하므로, 터치 기기에서는 그리는 점의 수에 한도를 둔다
+  const most = matchMedia("(pointer: coarse)").matches ? Math.max(1, Math.sqrt(1.7e6 / (innerWidth * innerHeight))) : 2;
+  let pixelRatio = Math.min(devicePixelRatio, 2, most);
   let time = 0;
   let drift = 0; // 메인 화면 카메라가 천천히 도는 시간 (s)
   let drifting = true;
@@ -283,6 +285,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   const pips = [...document.querySelectorAll<HTMLElement>(".pip")].map((el) => ({ el, cam: new THREE.PerspectiveCamera(20, 1, 1, 400), at: new THREE.Vector3(0, -99, 0) }));
   let watch = false;
   const drawPips = (dt: number) => {
+    let drew = false;
     pips.forEach(({ el, cam, at }, i) => {
       const m = watch && following && camera.position.y > 5 ? runners.moving[i] : undefined;
       if (el.hidden === !!m) el.hidden = !m;
@@ -302,7 +305,9 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       renderer.setScissor(...box);
       renderer.setScissorTest(true);
       renderer.render(scene, cam);
+      drew = true;
     });
+    if (!drew) return; // 화면 크기를 묻는 것만으로도 폰은 글자와 버튼의 자리를 다시 셈한다
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
   };
@@ -617,6 +622,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       shadow.position.set(x, 0.015, 0.1);
       const b = swing ? batterSwing(0, swing.y, time) : batterIdle(time);
       const side = swing ? swing.x : 0;
+      batter.detail(true);
       batter.pose(place(b.pose, side, 0, 0));
       heldBat.position.set(b.at[0] + side, b.at[1], b.at[2]);
       heldBat.quaternion.setFromUnitVectors(UP, dir.set(...b.dir).normalize());
@@ -686,6 +692,16 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     lookUp: (m: number) => void (lift = m),
     shake: (amount: number) => void (shake = amount),
     setCheer: (v: number) => void (stadium.crowd.uCheer.value = v),
+    /** 숨어 있는 것까지 모두 한 번 점 하나 크기로 그려 둔다. 경기 중에 처음 보일 때 준비하느라 멈칫하지 않는다 */
+    warm() {
+      const was: [THREE.Object3D, boolean, boolean][] = [];
+      scene.traverse((o) => void was.push([o, o.visible, o.frustumCulled]));
+      for (const [o] of was) [o.visible, o.frustumCulled] = [true, false];
+      renderer.setViewport(0, 0, 1, 1);
+      renderer.render(scene, camera);
+      renderer.setViewport(0, 0, canvas.clientWidth, canvas.clientHeight);
+      for (const [o, visible, culled] of was) [o.visible, o.frustumCulled] = [visible, culled];
+    },
     pixelRatio: () => pixelRatio,
     setPixelRatio(v: number) {
       pixelRatio = v;
@@ -694,6 +710,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     /** pace: 슬로모션이면 1보다 작다. 카메라는 제 속도로 움직인다 */
     render(dt: number, pace = 1) {
       time += dt * pace;
+      for (const who of [pitcher, batter, catcher]) who.detail(view !== "batter"); // 타석에서는 투수도 18m 밖에 있다
       stadium.tick(time);
       stadium.crowd.uBall.value.copy(following ? ball.position : FAR);
       act(dt);
