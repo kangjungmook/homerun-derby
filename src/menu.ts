@@ -175,6 +175,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
       </div>
       <button type="button" class="ver" data-go="notes"><span>패치노트 <b>${VERSION}</b><em data-id="patches"${patches ? "" : " hidden"}>${patches}</em></span></button>
+      <a class="ver dev" href="/dev/" data-staff hidden><span>개발자 페이지</span></a>
       <div class="sheet">
         <div class="lead">
           <h2 data-id="title"></h2><p data-id="about"></p>
@@ -321,6 +322,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <label class="row" data-id="openRow"><span>프로필 공개<small data-id="openMsg" role="status">순위표에서 내 이름을 누르면 보입니다</small></span><input type="checkbox" data-id="open" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>
       <div class="row"${installed ? " hidden" : ""}>주소창 없이 앱으로 열기<button type="button" class="link" data-go="install">방법 보기</button></div>
+      <div class="row" data-staff hidden>개발자 페이지<a class="link" href="/dev/" aria-label="개발자 페이지 열기">열기</a></div>
       <div class="row">버전 ${VERSION}<button type="button" class="link" data-go="notes">패치노트</button></div>
       <div class="google" hidden></div>
       <button class="link quit" data-go="leave" data-id="quit">계정 탈퇴</button>
@@ -852,6 +854,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("who").textContent = load("name", "") || "정하기";
     $<HTMLButtonElement>("who").disabled = !!load("name", "");
     $("quit").hidden = !load("token", "");
+    for (const el of box.querySelectorAll<HTMLElement>("[data-staff]")) el.hidden = !everything(); // 서버가 개발자 계정이라고 한 동안에만 보인다. 들어가는 자격은 개발자 페이지가 따로 확인한다
     const n = ninth(level, mode === "save" ? "saves" : "ninth");
     const won = mode === "save" ? "연속 세이브" : "연승";
     const top = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {})[level];
