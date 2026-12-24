@@ -114,9 +114,18 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   );
   scene.add(ball, trail, shadow);
   const trailPts: THREE.Vector3[] = [];
-  /** 멀리서도 보이도록 화면상 최소 크기를 보장한다 */
-  let big = 0; // 타구를 쫓는 동안 1. 멀리 간 공이 사람이나 담장만 해 보이지 않게 줄이고, 대신 꼬리로 보이게 한다
-  const seen = (p: THREE.Vector3) => Math.max(1, (p.distanceTo(camera.position) * (0.0052 - 0.0015 * big) * Math.min(1, camera.fov / HOME_FOV)) / R);
+  let big = 0; // 타구를 쫓는 동안 1
+  let high = 1; // 화면의 세로 길이 (px)
+  /**
+   * 공을 몇 배로 그릴지. 던진 공은 멀리서도 보이게 키운다.
+   * 타구는 당겨 찍은 화면에서 관중 머리보다 커 보이지 않게 지름 16cm에서 멈춘다. 그래도 화면에서 3.6px보다 작아지지는 않고, 나머지는 꼬리가 알려 준다
+   */
+  const seen = (p: THREE.Vector3) => {
+    const d = p.distanceTo(camera.position);
+    const near = d * 0.0052 * Math.min(1, camera.fov / HOME_FOV);
+    const px = (2 * d * Math.tan((camera.fov * Math.PI) / 360)) / (camera.zoom * high);
+    return Math.max(1, (near + (Math.min(near, Math.max(0.08, 1.8 * px)) - near) * big) / R);
+  };
 
   const batOf = createBats(renderer);
   const bat = new THREE.Mesh(batOf("standard").geometry, batOf("standard").material);
@@ -371,6 +380,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     renderer.setPixelRatio(pixelRatio);
     // 창 크기가 아니라 캔버스가 실제로 차지한 크기를 쓴다. 인앱 브라우저는 주소창 때문에 둘이 다르다
     const { clientWidth: w, clientHeight: h } = canvas;
+    high = Math.max(1, h);
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -746,7 +756,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
         shake *= Math.exp(-dt * 14);
       }
       big += ((following ? 1 : 0) - big) * (1 - Math.exp(-dt * 5));
-      trailMat.opacity = 0.2 + 0.15 * big;
+      trailMat.opacity = 0.2 + 0.3 * big;
       const m = new THREE.Matrix4();
       for (let i = 0; i < TRAIL; i++) {
         const p = trailPts[i];
