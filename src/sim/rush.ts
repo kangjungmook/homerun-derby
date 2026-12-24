@@ -18,13 +18,11 @@ export function rushPitch(seed: number, n: number, c: Config): Pitch {
   const rand = rng((seed + Math.imul(n + 1, 0x9e3779b1)) >>> 0);
   const P = c.pitch;
   const warm = n < P.warmupKmh.length;
-  const kinds: PitchType[] = ["fastball", "fastball", "sinker", "slider", "sweeper", "curve", "changeup"];
-  const type = warm ? "fastball" : kinds[Math.floor(rand() * kinds.length)];
   const top = P.warmupKmh[0] + (P.endKmh - P.warmupKmh[0]) * Math.min(1, n / RUSH.rampBalls);
   const spread = warm ? 0.5 : 1;
   const tx = (rand() * 2 - 1) * P.targetHalfWidth * spread;
   const ty = (P.targetLow + P.targetHigh) / 2 + (rand() - 0.5) * (P.targetHigh - P.targetLow) * spread;
-  return throwPitch(type, top * P.types[type].speed + (rand() - 0.5) * 3, tx, ty, c);
+  return throwPitch(P.derbyType as PitchType, top + (rand() - 0.5) * 3, tx, ty, c);
 }
 
 /** n번째(0부터) 공을 홈런으로 만들면 늘어나는 시간 (초) */

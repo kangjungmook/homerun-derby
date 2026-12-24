@@ -65,22 +65,15 @@ export function makePitches(seed: number, c: Config, n = c.pitch.count): Pitch[]
   const rand = rng(seed);
   const P = c.pitch;
   const warm = P.warmupKmh.length;
-  // 모든 구종이 반드시 섞이도록 주머니에서 뽑는다.
-  const bag: PitchType[] = ["fastball", "fastball", "sinker", "slider", "sweeper", "curve", "changeup"];
-  for (let i = bag.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [bag[i], bag[j]] = [bag[j], bag[i]];
-  }
   return Array.from({ length: n }, (_, i) => {
     const warmup = i < warm;
-    const type = warmup ? "fastball" : bag[(i - warm) % bag.length];
     const ramp = Math.min(2, (i - warm) / Math.max(1, P.count - warm - 1));
     const base = warmup ? P.warmupKmh[i] : P.startKmh + (P.endKmh - P.startKmh) * ramp;
-    const kmh = base * P.types[type].speed + (rand() - 0.5) * 3;
+    const kmh = base + (rand() - 0.5) * 3;
     const spread = warmup ? 0.5 : 1;
     const mid = (P.targetLow + P.targetHigh) / 2;
     const tx = (rand() * 2 - 1) * P.targetHalfWidth * spread;
     const ty = mid + (rand() - 0.5) * (P.targetHigh - P.targetLow) * spread;
-    return throwPitch(type, kmh, tx, ty, c);
+    return throwPitch(P.derbyType as PitchType, kmh, tx, ty, c);
   });
 }

@@ -22,6 +22,7 @@ export const CONFIG = {
     count: 10,
     distance: 18.44, // m
     releaseHeight: 1.7, // m
+    derbyType: "fastball", // 더비와 랭킹전은 치기 좋게 직구만 던진다. 변화구는 실전 야구, 도장깨기, 친구와의 대결에만 나온다
     warmupKmh: [85, 90, 95], // 처음 3구
     startKmh: 104, // 4구째 직구 기준
     endKmh: 128, // 마지막 구 직구 기준

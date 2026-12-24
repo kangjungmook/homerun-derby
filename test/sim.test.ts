@@ -54,11 +54,12 @@ describe("투구", () => {
     expect(makePitches(7, C)).not.toEqual(makePitches(8, C));
   });
 
-  it("3구까지 느린 직구, 이후 여섯 구종이 모두 나온다", () => {
+  it("직구만 오고, 처음 3구는 느리며, 갈수록 고르게 빨라진다", () => {
     for (const ps of pitches) {
       expect(ps).toHaveLength(10);
       expect(ps.slice(0, 3).every((p) => p.type === "fastball" && p.kmh < 100)).toBe(true);
-      expect(new Set(ps.slice(3).map((p) => p.type)).size).toBe(6);
+      expect(ps.every((p) => p.type === "fastball")).toBe(true);
+      for (let i = 1; i < 10; i++) expect(ps[i].kmh, `${i + 1}구`).toBeGreaterThan(ps[i - 1].kmh - 3);
     }
   });
 
