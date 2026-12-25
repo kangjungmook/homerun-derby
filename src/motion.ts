@@ -9,8 +9,8 @@ export const SENSE = {
   still: 140, // 가만히 들고 있다고 보는 한계
   full: 1300, // 온 힘으로 휘두른 것
 };
-/** 연달아 때릴 때의 기준. 손목만 써도 읽고, 기다리지 않고 바로 알린다 */
-export const LIGHT: typeof SENSE = { ...SENSE, start: 260, least: 330, rest: 190, maxMs: 75 };
+/** 힘을 모았다가 칠 때의 기준. 살살 휘둘러도 읽는다. 자세를 되돌리는 움직임은 힘이 차기 전이라 경기에서 버린다 */
+export const LIGHT: typeof SENSE = { ...SENSE, start: 340, least: 450 };
 /** 센서가 한 번 알려 준 값. t는 ms, dps는 도는 빠르기 */
 export interface Turn { t: number; dps: number }
 /** at은 배트가 가장 빨랐던 때 */
@@ -104,6 +104,6 @@ export function stopMotion() {
   onCut = null;
   sleep();
 }
-/** 연달아 때리는 동안에는 작은 움직임도 읽는다 */
+/** 살살 휘두른 것도 읽을지 */
 export const lightly = (on: boolean) => void (reader = createReader(on ? LIGHT : SENSE));
 export const stillFor = () => reader.stillFor(performance.now());

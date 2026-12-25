@@ -1,7 +1,7 @@
 {
   "name": "homerun-derby",
   "private": true,
-  "version": "1.25.0",
+  "version": "1.26.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -14,6 +14,7 @@
     "server:admin": "rolldown supabase/functions/derby-admin/index.ts --file dist-server/admin.js --format esm --minify",
     "server:use": "rolldown supabase/functions/derby-use/index.ts --file dist-server/use.js --format esm --minify",
     "server:club": "rolldown supabase/functions/derby-club/index.ts --file dist-server/club.js --format esm --minify",
+    "server:blow": "rolldown supabase/functions/derby-blow/index.ts --file dist-server/blow.js --format esm --minify",
     "server:check": "rolldown scripts/server-check.ts --file dist-server/check.js --format esm --platform node && node dist-server/check.js"
   },
   "dependencies": {

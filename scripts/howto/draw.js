@@ -3,8 +3,8 @@ import * as T from "three";
 import { batterIdle, batterSwing, createPerson, mixBatter, peopleReady, smooth } from "/src/view/people.ts";
 import { oklch } from "/src/view/color.ts";
 const W = 720, H = 256, FPS = 20, COLS = 4, combo = new URLSearchParams(location.search).get("f") === "combo";
-const SEC = combo ? 4.2 : 3.1, N = Math.round(SEC * FPS);
-const HITS = combo ? [0.5, 0.85, 1.2, 1.55, 1.9] : [], LAST = combo ? 2.9 : 1.55, BEATS = combo ? [] : [0.45, 1.0];
+const SEC = combo ? 3.9 : 3.1, N = Math.round(SEC * FPS);
+const HITS = [], LAST = combo ? 2.35 : 1.55, FULL = 2.05, FILL = 0.35, BEATS = combo ? [] : [0.45, 1.0];
 const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 r.setSize(W, H, false); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
 const s = new T.Scene(), cam = new T.PerspectiveCamera(10.6, W / H, 0.1, 60), a = (34 * Math.PI) / 180;
@@ -55,7 +55,7 @@ for (let i = -6; i < N; i++) {
   tips.push(phone.position.clone().addScaledVector(dir, 0.3)); if (tips.length > 5) tips.shift();
   if (i < 0) continue;
   // 공: 5구는 박자에 맞춰 날아오고, 연타는 앞에 떠 있다
-  let size = combo ? 0.52 : 0.4, row = combo ? Math.min(2, Math.floor(hit / 2)) : 0, flat = 0, turn = 0, show = true;
+  let size = combo ? 0.52 : 0.4, row = combo ? 2 : 0, flat = 0, turn = 0, show = true;
   if (since >= 0) { const k = since; row = 3; face.position.copy(AT).addScaledVector(right, k * 4.6).add(new T.Vector3(0, k * 2.6 - k * k * 0.9, 0)); turn = -k * 9; flat = Math.exp(-k * 16); show = k < 1.1; }
   else if (combo) { const e = near === undefined ? 1 : t - near, k = Math.exp(-e * 11); face.position.copy(AT).addScaledVector(right, 0.12 + 0.3 * k * Math.sin(Math.min(1, e * 12) * 1.6)); face.position.y += 0.03 * Math.sin((t / SEC) * Math.PI * 4); flat = near === undefined ? 0 : k; turn = -0.35 * k; if (t < 0.25) face.position.y += (0.25 - t) * 5; }
   else { const k = (LAST - t) / 1.3; show = k < 1; face.position.copy(AT).addScaledVector(right, k * 3.5); face.position.y += 0.5 * k * (1 - k); }
@@ -71,7 +71,14 @@ for (let i = -6; i < N; i++) {
   const bang = since >= 0 ? since : near === undefined ? 9 : t - near;
   if (bang < 0.16) { const [x, y] = px(AT), big = since >= 0 ? 1 : 0.6; g.strokeStyle = `rgba(255,226,120,${1 - bang * 5})`; g.lineWidth = 6 * big; for (let k = 0; k < 11; k++) { const w = (k / 11) * Math.PI * 2 + 0.2, l = (44 + bang * 330) * big; g.beginPath(); g.moveTo(x + Math.cos(w) * l, y + Math.sin(w) * l); g.lineTo(x + Math.cos(w) * l * 1.45, y + Math.sin(w) * l * 1.45); g.stroke(); } }
   const cx = 540;
-  if (combo) { if (since < 0 && hit && t < 2.2) word(`${hit}대`, cx, 88, 66, pop(t, near, 1)); word("지금", cx, 88, 72, pop(t, 2.35, 0.55), "#ff7a2f"); word("멀리", cx + 40, 172, 60, pop(t, LAST + 0.35, 0.8)); }
+  if (combo) {
+    const v = Math.min(1, Math.max(0, (t - FILL) / (FULL - FILL))), on = t >= FULL;
+    if (since < 0.12) { // 차오르는 힘
+      word(on ? "띵" : "가만히", cx, 74, on ? 76 : 52, on ? pop(t, FULL, 0.6) : 1, on ? "#ffd84a" : "#fff");
+      g.save(); g.translate(cx, 150); g.transform(1, 0, -0.12, 1, 0, 0); g.fillStyle = "#0d1522"; g.strokeStyle = on ? "#ffd84a" : "#fff"; g.lineWidth = 4; g.beginPath(); g.roundRect(-130, -19, 260, 38, 9); g.fill(); g.stroke();
+      g.fillStyle = on ? "#ffd84a" : "#ff6b2c"; g.beginPath(); g.roundRect(-123, -12, 246 * v, 24, 5); g.fill(); g.restore();
+    } else word("휘두르기", cx, 74, 60, pop(t, LAST, 1.3), "#ff7a2f");
+  }
   else { BEATS.forEach((b) => word("딱", cx, 62, 66, pop(t, b, 0.42))); word("휘두르기", cx, 172, 60, pop(t, LAST, 1.05), "#ff7a2f"); }
   g.restore();
 }

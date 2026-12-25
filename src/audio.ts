@@ -252,7 +252,18 @@ export function slam(best: boolean) {
   for (let i = 0; i < (best ? 5 : 3); i++) burst("lowpass", 420, 150, 1.4, 1.1 * 0.75 ** i, 0.002, 0.07, i * 0.055);
 }
 
-/** 연타로 얼굴을 때리는 소리. k는 세기(0~1.25), n번째마다 조금씩 다르게 들린다 */
+/** 힘이 차오르는 소리. k는 찬 정도(0~1)이고 찰수록 높다 */
+export function fill(k: number) {
+  ring(260 + 520 * k * k, 0.1 + 0.16 * k, 0.09);
+  burst("bandpass", 700 + 1500 * k, 600 + 1300 * k, 2, 0.12 + 0.2 * k, 0.001, 0.035);
+}
+/** 가득 찼다 */
+export function full() {
+  beat(true);
+  [1175, 1760].forEach((f) => ring(f, 0.3, 0.28));
+}
+
+/** 얼굴을 때리는 소리. k는 세기(0~1.25), n번째마다 조금씩 다르게 들린다 */
 export function smack(k: number, n: number) {
   const v = 0.92 + ((n * 7) % 5) * 0.045;
   thump(230 * v, 62, 0.55 + 0.6 * k, 0.1 + 0.08 * k);

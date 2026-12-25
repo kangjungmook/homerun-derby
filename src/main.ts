@@ -50,7 +50,8 @@ import { boosted, boostFor, coinRate, type Boost } from "./power";
 import { feelOf, gradeOf, LANDING } from "./feel";
 import { dropPhoto, photo } from "./photo";
 import { ballKind, gone, playKind, said as line, targetAt, TARGETS, victim } from "./stress";
-import { COMBO, comboAir, comboFar, comboPath, forceOf, stageOf } from "./combo";
+import { BLOW, blowFar, flyAir, flyPath, powerOf, stageOf, timing, wordOf, type Blow } from "./blow";
+import { finishBlow, startBlow } from "./blow-api";
 import { bend, cost, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
@@ -128,8 +129,8 @@ let real = false; // 스트라이크, 볼, 아웃과 주자가 있는 실전 야
 let rush = false; // 시간이 다 될 때까지 치는 30초 더비인가
 let body = false; // 폰을 진짜로 휘둘러 치는가
 let target = -1; // 공 대신 날아오는 것. 그냥 야구공이면 -1
-/** 20초 연타. left: 남은 시간, sum: 쌓인 힘, last: 마지막 한 방을 기다린 시간(ms), 아직이면 -1 */
-let combo: { left: number; hits: number; sum: number; at: number; stage: number; last: number; far: number; side: number; beat: number; end: boolean } | null = null;
+/** 모았다가 한 방. at: 마지막으로 친 때, open: 이번 번을 모으기 시작한 때, full: 가득 찬 때, run: 순위에 올릴 판의 번호 */
+let combo: { blows: Blow[]; sum: number; stage: number; at: number; open: number; charge: number; full: number; need: number; pulse: number; early: boolean; far: number; side: number; beat: boolean; end: boolean; run: Promise<string | null> } | null = null;
 let cuts: number[] = []; // 이번 판에 휘두른 빠르기 (km/h)
 let counted = false; // 이번 공의 첫 박자를 울렸는가
 let clock = 0; // 30초 더비에 남은 시간 (ms)
@@ -370,7 +371,7 @@ function showChampion(b: api.Board) {
 }
 
 /** 메뉴로 돌아간다. 대결하던 사람은 방 목록으로 간다 */
-function toMenu(screen: "home" | "rank" | "rooms" | "quests" | "club" = match && !saving ? "rooms" : "home") {
+function toMenu(screen: "home" | "far" | "rank" | "rooms" | "quests" | "club" = match && !saving ? "rooms" : "home") {
   leave();
   game++;
   phase = "menu";
@@ -1138,61 +1139,63 @@ function endBody() {
     top ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 폰 휘둘러서 ${away.length ? `${away.join(", ")} 날려 버림. ` : ""}홈런 ${g.homeRuns}개, 스윙 ${top}km/h 나왔다. 이겨 봐`)] : null,
   );
 }
-/** 눈앞의 얼굴을 20초 동안 때린다 */
+/** 눈앞의 얼굴을 네 번 때려 날린다. 가만히 있으면 힘이 차고, 가득 찬 순간에 치면 가장 세다 */
 function startCombo(now: number) {
   ready();
   scene.setFace(target = victim());
   scene.hang(0);
-  combo = { left: COMBO.sec * 1000, hits: 0, sum: 0, at: -1, stage: 0, last: -1, far: 0, side: 0, beat: 0, end: false };
-  ui.mode("rush");
-  ui.clock(combo.left);
+  combo = { blows: [], sum: 0, stage: 0, at: -1, open: 0, charge: 0, full: 0, need: fillTime(), pulse: 0, early: false, far: 0, side: 0, beat: false, end: false,
+    run: load("google", false) && !adjusted() ? startBlow().catch(() => null) : Promise.resolve(null) };
+  ui.mode("blow");
   ui.hint(true, true, true);
-  scene.board(["HIT", "TIME", "BEST"], ["0", String(COMBO.sec), String(load("combo", { hits: 0, far: 0 }).hits || "-")]);
+  blowBoard();
   scene.setPitcher(0);
   phase = "combo";
   t0 = now + 3000; // 폰을 고쳐 쥘 틈
 }
-/** 폰을 휘두른 것이 한 대가 된다 */
+const fillTime = () => BLOW.fillMs[0] + Math.random() * (BLOW.fillMs[1] - BLOW.fillMs[0]);
+const blowBoard = () => scene.board(["HIT", "POWER", "BEST"], [`${combo!.blows.length}/${BLOW.swings}`, combo!.blows.length ? String(Math.round(powerOf(combo!.blows.at(-1)!) * 100)) : "-", String(Math.round(load<number>("blow", 0)) || "-")]);
+/** 폰을 휘둘렀다 */
 function bash(c: Cut) {
   const s = combo!, now = performance.now();
-  if (phase !== "combo" || now < t0) return;
-  const k = forceOf(c.dps, SENSE.full);
-  if (s.last >= 0) {
-    if (s.last < COMBO.readyMs || c.dps < SENSE.start) return;
-    return launch(k, c, now);
-  }
-  if (now - s.at < COMBO.gapMs) return;
+  if (phase !== "combo" || !s.open) return;
+  if (s.charge < BLOW.least) return; // 자세를 되돌리는 움직임
+  const b = { charge: s.charge, late: s.full ? Math.max(0, Math.round(c.at - s.full)) : 0, dps: Math.min(6000, Math.round(c.dps)) }, k = powerOf(b);
   cuts.push(tipKmh(c.dps));
+  s.blows.push(b);
   s.at = now;
-  s.hits++;
+  s.open = 0;
   s.sum += k;
-  const side = s.hits % 2 ? 1 : -1, stage = stageOf(s.sum), at = scene.ballAt().clone();
-  scene.bash(k, side);
-  audio.smack(k, s.hits);
-  buzz(k > 0.8 ? 60 : 35);
-  ui.combo(s.hits, "대", true);
+  ui.gather(null);
+  if (s.blows.length === BLOW.swings) return launch(k, now);
+  const side = s.blows.length % 2 ? 1 : -1, stage = stageOf(s.sum), at = scene.ballAt().clone();
+  scene.bash(k * 1.25, side);
+  audio.smack(k * 1.25, s.blows.length);
+  if (k > 0.8) audio.slam(true);
+  buzz(40 + Math.round(120 * k));
+  ui.combo(Math.round(k * 100), "%", true);
+  ui.say(wordOf(b));
+  blowBoard();
+  setCheer(0.5 * k);
   if (!calm()) {
-    scene.shake(0.22 + 0.4 * k);
-    scene.fx.hit(at.add(new Vector3(side * -0.1, 0, 0.1)), 0.15 + 0.45 * k, look);
+    scene.shake(0.3 + 0.7 * k);
+    scene.punch(0.05 + 0.12 * k);
+    scene.fx.hit(at.add(new Vector3(side * -0.1, 0, 0.1)), 0.3 + 0.7 * k, look);
   }
   if (stage === s.stage) return;
   s.stage = stage;
   scene.hang(stage);
-  ui.say(TARGETS[target].down[stage - 1]);
   if (stage === 2) audio.shatter();
-  if (!calm()) scene.punch(0.1);
 }
 /** 마지막 한 방 */
-function launch(k: number, c: Cut, now: number) {
+function launch(k: number, now: number) {
   const s = combo!, at = scene.ballAt().clone();
-  cuts.push(tipKmh(c.dps));
-  s.hits++;
-  s.at = now;
-  s.far = comboFar(s.sum, k);
-  s.side = ((s.hits % 2 ? 1 : -1) * (6 + (s.hits % 5) * 2) * Math.PI) / 180; // 전광판에 가리지 않게 조금 비껴 난다
+  s.far = blowFar(s.blows);
+  s.side = ((7 + (s.far % 5) * 1.6) * (s.far % 2 < 1 ? 1 : -1) * Math.PI) / 180; // 전광판에 가리지 않게 조금 비껴 난다
   from = [at.x, at.y, at.z];
   phase = "launch";
-  scene.board(["HIT", "TIME", "BEST"], [String(s.hits), "0", String(load("combo", { hits: 0, far: 0 }).hits || "-")]);
+  blowBoard();
+  ui.combo(null);
   t0 = now;
   const feel = feelOf("large");
   scene.hurt();
@@ -1202,51 +1205,61 @@ function launch(k: number, c: Cut, now: number) {
   audio.stamp(true);
   buzz(160, 30, 90, 30, 60);
   if (!calm()) {
-    scene.shake(feel.hit);
+    scene.shake(feel.hit * (0.6 + 0.4 * k));
     scene.punch(feel.punch);
     scene.fx.hit(at, feel.spark, look);
   }
 }
+/** 이번 번을 모으는 동안 */
+function fillTick(now: number, gap: number) {
+  const s = combo!;
+  if (!s.open) {
+    if (now < s.at + BLOW.restMs) return;
+    Object.assign(s, { open: now, charge: 0, full: 0, need: fillTime(), pulse: 0 });
+    ui.combo(null);
+    ui.nag(TARGETS[target].nag[s.blows.length]);
+  }
+  if (!s.full && stillFor() > BLOW.stillMs) {
+    s.charge = Math.min(1, s.charge + gap / s.need);
+    // 찰수록 촘촘하고 높게 울린다. 화면을 보지 않아도 손과 귀로 안다
+    if (s.charge < 1 && s.charge >= s.pulse) {
+      audio.fill(s.charge);
+      buzz(20 + Math.round(25 * s.charge));
+      s.pulse = s.charge + 0.17 - 0.11 * s.charge;
+    }
+    if (s.charge === 1) {
+      s.full = now;
+      audio.full();
+      buzz(130);
+    }
+  }
+  ui.gather(s.full ? timing(1, now - s.full) : s.charge, !!s.full);
+  if (now - s.open < BLOW.waitMs) return;
+  s.blows.push(null);
+  s.at = now;
+  s.open = 0;
+  ui.gather(null);
+  blowBoard();
+  if (s.blows.length === BLOW.swings) return endCombo();
+  ui.say(TARGETS[target].miss);
+}
 function comboTick(now: number, gap: number) {
   const s = combo!, swung = now - s.at;
   if (phase === "combo") {
-    scene.setBat(s.at > 0 && swung < 170 ? swung / cfg.swing.delayMs : -1, 0.05, 0.9, 0);
+    const hitting = s.at > 0 && !!s.blows.at(-1) && swung < 420;
+    scene.setBat(hitting ? swung / cfg.swing.delayMs : -1, 0.05, 0.9, 0, !hitting || swung < 260);
     if (now < t0) return;
     if (!s.beat) {
-      s.beat = 1;
+      s.beat = true;
       ui.hint(false);
-      ui.say("시작");
-      ui.combo(0);
-      audio.beat(true);
-      buzz(80);
     }
-    const was = s.left;
-    s.left = Math.max(0, s.left - gap);
-    ui.clock(s.left);
-    if (Math.ceil(was / 1000) !== Math.ceil(s.left / 1000)) scene.board(["HIT", "TIME", "BEST"], [String(s.hits), String(Math.ceil(s.left / 1000)), String(load("combo", { hits: 0, far: 0 }).hits || "-")]);
-    if (s.last < 0 && s.left <= COMBO.lastSec * 1000) {
-      s.last = 0;
-      ui.say("멈추고, 마지막 한 방");
-      audio.beat(false);
-      buzz(200);
-      setCheer(0.6);
-    } else if (s.last >= 0) {
-      const before = s.last;
-      s.last += gap;
-      if (before < COMBO.readyMs && s.last >= COMBO.readyMs) {
-        ui.say("지금");
-        audio.beat(true);
-        buzz(60);
-      }
-    }
-    if (!s.left) endCombo();
-    return;
+    return fillTick(now, gap);
   }
-  const air = comboAir(s.far), gone = s.far >= COMBO.gone, k = Math.min(1, (now - t0 - (calm() ? 0 : 110)) / air);
+  const air = flyAir(s.far), gone = s.far >= BLOW.gone, k = Math.min(1, (now - t0 - (calm() ? 0 : 110)) / air);
   scene.setBat(swung / cfg.swing.delayMs, 0.05, 0.9, 0, swung < 260);
   if (k <= 0) return; // 맞는 순간에 잠깐 멈춘다
   if (!s.end) {
-    const p = comboPath(s.far, k, s.side, from as [number, number, number], standHeight(Math.max(0, s.far - fenceAt(Math.sin(s.side), -Math.cos(s.side), cfg.park))));
+    const p = flyPath(s.far, k, s.side, from as [number, number, number], standHeight(Math.max(0, s.far - fenceAt(Math.sin(s.side), -Math.cos(s.side), cfg.park))));
     scene.setBall(p[0], Math.max(0.1, p[1]), p[2]);
     ui.combo(Math.round(Math.hypot(p[0] - from[0], p[2] - from[2])), "m");
     if (now - t0 > 190) scene.follow(true);
@@ -1258,7 +1271,7 @@ function comboTick(now: number, gap: number) {
       ui.combo(s.far, "m", true);
       const b = scene.ballAt().clone();
       if (gone) scene.hideBall(); // 구장 밖으로 사라졌다
-      const homer = s.far >= COMBO.homer;
+      const homer = s.far >= BLOW.homer;
       ui.say(gone ? `${TARGETS[target].name}, 구장 밖으로` : homer ? line(target, "homerun") : line(target, "fly"));
       if (homer) {
         audio.fanfare();
@@ -1270,22 +1283,36 @@ function comboTick(now: number, gap: number) {
   } else if (now - t0 - air > 2400) endCombo();
 }
 function endCombo() {
-  const s = combo!, top = Math.max(0, ...cuts), who = TARGETS[target].name, old = load("combo", { hits: 0, far: 0 });
-  const homer = s.far >= COMBO.homer;
+  const s = combo!, top = Math.max(0, ...cuts), who = TARGETS[target].name, old = load<number>("blow", 0), mine = game;
   phase = "done";
-  grown = playEnd({}); // 연타의 비거리는 경기 기록에 넣지 않는다
+  grown = playEnd({}); // 여기서 날린 거리는 경기 기록에 넣지 않는다
   scene.follow(false);
   scene.hideBall();
   setCheer(0);
-  ui.endCombo({ who, hits: s.hits, far: s.far, kmh: top });
-  pay([["끝까지 치기", PAY.play], homerPay(homer ? 1 : 0)]);
-  const best = s.hits > 0 && s.hits > old.hits;
-  save("combo", { hits: Math.max(old.hits, s.hits), far: Math.max(old.far, s.far) });
+  ui.endBlow({ who, powers: s.blows.map(powerOf), far: s.far, kmh: top });
+  pay([["끝까지 치기", PAY.play], homerPay(s.far >= BLOW.homer ? 1 : 0)]);
+  if (!adjusted()) save("blow", Math.max(old, s.far));
   ui.after(
-    best ? "가장 많이 때린 기록입니다" : `내 최고 ${old.hits}대`,
-    ["다시 때리기", () => newGame()], ["메뉴로", () => toMenu()], false,
-    s.hits ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 20초 동안 ${who} ${s.hits}대 때리고 ${s.far}m 날렸다. 이겨 봐`)] : null,
+    !s.far ? "" : s.far > old ? "내 최고 기록입니다" : `내 최고 ${old}m`,
+    ["다시 치기", () => newGame()], ["메뉴로", () => toMenu()], false,
+    s.far ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 ${who} ${s.far}m 날렸다. 이겨 봐`)] : null,
   );
+  void rankBlow(s, mine);
+}
+/** 날린 거리를 순위에 올리고 결과 화면에 내 자리를 보인다 */
+async function rankBlow(s: NonNullable<typeof combo>, mine: number) {
+  const open = () => toMenu("far");
+  if (!s.far || adjusted()) return;
+  if (!load("google", false)) return ui.seat("구글로 로그인하면 순위에 올라갑니다", "순위 보기", open);
+  try {
+    const run = await s.run;
+    if (!run) throw new Error("이번 기록은 순위에 올리지 못했습니다");
+    const { me, next } = await finishBlow(run, s.blows);
+    if (mine !== game) return;
+    if (me) ui.seat(`이번 주 ${me.rank}위`, next ? `${next.rank}위까지 ${(next.far - me.far + 0.1).toFixed(1)}m` : "지금 1위입니다", open);
+  } catch (e) {
+    if (mine === game) ui.seat((e as Error).message, "순위 보기", open);
+  }
 }
 
 /** 풀스윙이 골라진 채로 열리는 주소를 보낸다 */

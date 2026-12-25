@@ -15,4 +15,4 @@ def film(name, sec):
     f[0].save(out, save_all=True, append_images=f[1:], duration=1000 // FPS, loop=0, quality=62, method=4)
     a.resize((a.width // 2, a.height // 2)).save(f".vite/how-{name}.png")
     return out, os.path.getsize(out)
-with ThreadPoolExecutor(2) as ex: print(list(ex.map(lambda a: film(*a), [("five", 3.1), ("combo", 4.2)])))
+with ThreadPoolExecutor(2) as ex: print(list(ex.map(lambda a: film(*a), [("five", 3.1), ("combo", 3.9)])))

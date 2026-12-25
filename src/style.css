@@ -191,12 +191,24 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .groups span { min-height: 42px; font: 400 1.0625rem / 1 var(--head); }
 .modes label[hidden] { display: none; }
 .levels.plays { grid-template-columns: 1fr 1fr; }
-/* 20초 연타: 때린 수와 날아간 거리 */
+/* 모았다가 한 방: 차오르는 힘. 가득 차면 금색으로 번쩍인다 */
+.gather { position: absolute; left: 50%; bottom: 13%; width: min(340px, 100% - 48px); translate: -50%; text-align: center; pointer-events: none; }
+.gather b { display: block; margin-bottom: 6px; font: 400 1.25rem / 1.1 var(--head); letter-spacing: -0.03em; text-shadow: 0 2px 3px var(--ink), 0 0 12px var(--ink); }
+.gather p { height: 30px; padding: 4px; border-radius: 8px; background: var(--deep); box-shadow: 0 0 0 2px oklch(0.97 0.006 90 / 0.9), 0 6px 18px oklch(0 0 0 / 0.4); transform: skewX(-7deg); }
+.gather i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, oklch(0.62 0.2 32), var(--clay)); transform: scaleX(var(--v)); transform-origin: 0 50%; }
+.gather.full b { color: oklch(0.9 0.16 92); font-size: 3.25rem; animation: thump 0.16s ease-out; }
+.gather.full i { background: oklch(0.88 0.17 92); }
+.gather.full p { box-shadow: 0 0 0 2px oklch(0.9 0.16 92), 0 0 26px oklch(0.85 0.17 85 / 0.7); }
+@keyframes thump { from { scale: 1.5; } }
+/* 얼굴이 약 올리는 말 */
+.nag { position: absolute; right: 7%; bottom: 47%; max-width: 62%; margin: 0; padding: 10px 14px; border-radius: 14px; background: #fff; color: var(--ink); font: 400 1.125rem / 1.25 var(--head); letter-spacing: -0.03em; box-shadow: 0 6px 16px oklch(0 0 0 / 0.35); animation: rise 0.18s ease-out; pointer-events: none; }
+.nag::after { content: ""; position: absolute; top: calc(100% - 1px); left: 34%; border: 9px solid transparent; border-top-color: #fff; border-bottom: 0; border-left-width: 3px; }
+/* 친 힘과 날아간 거리 */
 .combo { position: absolute; left: 0; right: 0; bottom: 14%; margin: 0; text-align: center; color: var(--text); text-shadow: 0 2px 3px var(--ink), 0 0 16px var(--ink); pointer-events: none; }
-.hint.low { top: auto; bottom: 16%; }
+.hint.low { top: auto; bottom: 15%; padding: 10px 14px; border-radius: 12px; background: oklch(0.16 0.03 255 / 0.82); }
 .combo b { display: inline-block; transform-origin: 100% 100%; font: 800 clamp(5rem, 27vw, 8rem) / 0.9 var(--num); }
+.combo.long b { font-size: clamp(4.25rem, 22vw, 7rem); }
 .combo span { margin-left: 4px; font: 400 1.75rem / 1 var(--head); }
-.swinging .rush p:not(.clock) { visibility: hidden; }
 /* 풀스윙에서 칠 공 */
 .balls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 4px; }
 .balls label { position: relative; min-width: 0; }
@@ -1000,6 +1012,20 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
 .end .far { margin-top: 8px; font-size: clamp(4.5rem, 24vw, 6.5rem); }
 .end .note { margin-top: 8px; font-size: var(--fs-m); }
 .end li.hr { color: var(--clay); font-weight: 700; }
+.end .step.seat { box-shadow: none; background: linear-gradient(90deg, oklch(0.85 0.14 88 / 0.3), oklch(0.85 0.14 88 / 0.08)); }
+.end .step.seat b { color: oklch(0.88 0.14 90); }
+.end .step.seat + .step { margin-top: 8px; }
+.farNote { margin: 0 0 8px; color: var(--muted); font-size: var(--fs-s); }
+[data-s="far"] .ranks li { grid-template-columns: 34px 0 minmax(0, 1fr) auto; column-gap: 6px; padding-left: 8px; }
+[data-s="far"] .ranks .v { grid-row: 1 / span 2; }
+[data-s="far"] .go { position: sticky; bottom: 12px; }
+.farMe[hidden] { display: none; }
+.farMe { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; padding: 12px 16px; border-radius: 12px; background: var(--tile); font-size: var(--fs-s); font-weight: 600; }
+.farMe b { font: 800 1.625rem / 1 var(--num); }
+.lead .toFar { grid-area: 1 / 2 / 3; width: auto; min-height: 44px; padding: 0; background: none; text-align: right; }
+.toFar b { display: block; font: 800 clamp(1.75rem, 8.5vw, 2.25rem) / 1 var(--num); }
+.toFar b:empty { display: none; }
+.toFar small { display: block; margin-top: 4px; color: var(--clay); font-size: var(--fs-s); font-weight: 700; }
 .end .step { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; margin-top: 14px; padding: 8px 16px; border-radius: 12px; background: var(--tile); box-shadow: inset 0 0 0 2px var(--clay); color: var(--text); text-align: left; }
 .end .step[hidden] { display: none; }
 .end .step b { font: 400 var(--fs-m) / 1.2 var(--head); white-space: nowrap; }

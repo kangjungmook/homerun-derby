@@ -4,7 +4,7 @@ import { BODY_BAT, CONFIG, LEVELS } from "../src/config";
 import { makeSwing } from "../src/gesture";
 import { createReader, dpsOf, LIGHT, SENSE, tipKmh, type Cut } from "../src/motion";
 import { resolveSwing } from "../src/sim/contact";
-import { COMBO, comboFar, comboPath, forceOf, stageOf } from "../src/combo";
+import { BLOW, blowFar, flyPath, parseBlows, powerOf, shortest, stageOf, type Blow } from "../src/blow";
 import { makePitches } from "../src/sim/pitch";
 
 /** 60Hz로 종 모양의 스윙을 넣는다 */
@@ -64,25 +64,36 @@ it("아이폰에서는 길게 울릴 것을 여러 번 톡톡 친다", () => {
   expect(taps([60, 40, 20])).toEqual([0, 28, 56, 100]);
 });
 
-describe("20초 연타", () => {
-  const many = (n: number, gap: number, top: number, wide: number) => play(Array.from({ length: n }, (_, i): [number, number, number] => [500 + i * gap, top, wide]), 700 + n * gap, LIGHT).cuts.length;
-  it("손목으로 짧게 때려도 한 번에 한 대씩 센다", () => {
-    expect(many(20, 330, 500, 45)).toBe(20);
-    expect(many(20, 250, 900, 45)).toBe(20);
-    expect(many(8, 700, 1500, 90)).toBe(8);
+describe("모았다가 한 방", () => {
+  const hit = (late: number, dps = 1000, charge = 1): Blow => ({ charge, late, dps });
+  const four = (b: Blow) => [b, b, b, b];
+  it("살살 휘둘러도 한 번으로 읽고, 가만히 들고 있으면 읽지 않는다", () => {
+    expect(play([[600, 520, 90], [1800, 900, 80]], 3000, LIGHT).cuts).toHaveLength(2);
+    expect(play([[600, 200, 60], [1200, 280, 90]], 3000, LIGHT).cuts).toHaveLength(0);
   });
-  it("가만히 들고 있거나 살짝 흔들리면 세지 않는다", () => expect(many(20, 300, 200, 60)).toBe(0));
-  it("많이, 세게 때릴수록 멀리 간다", () => {
-    expect(comboFar(0, 1)).toBeLessThan(60);
-    expect(comboFar(20, 1)).toBeGreaterThan(comboFar(10, 1));
-    expect(comboFar(20, 1)).toBeGreaterThan(comboFar(20, 0.5));
-    expect(comboFar(20, 1)).toBeGreaterThan(COMBO.homer);
-    expect(comboFar(1e6, forceOf(9999, SENSE.full))).toBeLessThanOrEqual(220);
-    expect([0, 6, 30].map(stageOf)).toEqual([0, 1, 2]);
+  it("가득 찬 순간이 가장 세고, 이르거나 늦으면 약하다", () => {
+    expect(powerOf(hit(0))).toBe(1);
+    expect(powerOf(hit(400))).toBeGreaterThan(powerOf(hit(700)));
+    expect(powerOf(hit(0, 1000, 0.99))).toBeLessThan(0.8);
+    expect(powerOf(hit(9000))).toBeCloseTo(0.4);
+    expect(powerOf(null)).toBe(0);
+  });
+  it("세게 휘두르는 것보다 제때 치는 것이 이긴다", () => expect(powerOf(hit(200, 450))).toBeGreaterThan(powerOf(hit(700, 3000))));
+  it("잘 모을수록 멀리 가고, 마지막을 치지 않으면 날아가지 않는다", () => {
+    expect(blowFar(four(hit(0, 9999)))).toBe(210);
+    expect(blowFar(four(hit(400)))).toBeGreaterThan(BLOW.gone);
+    expect(blowFar(four(hit(0, 1000, 0.6)))).toBeLessThan(BLOW.homer);
+    expect(blowFar([hit(0), hit(0), hit(0), null])).toBe(0);
+    expect([0, 1, 3].map(stageOf)).toEqual([0, 1, 2]);
+  });
+  it("서버는 있을 수 없는 기록을 받지 않는다", () => {
+    expect(parseBlows(four(hit(300)))).toHaveLength(4);
+    for (const bad of [null, {}, [hit(0)], four({ charge: 2, late: 0, dps: 900 }), four({ charge: 0.5, late: 100, dps: 900 }), four({ charge: 1, late: NaN, dps: 900 }), four({ charge: 1, late: 0, dps: 1e9 }), ["1", "2", "3", "4"]]) expect(parseBlows(bad)).toBeNull();
+    expect(shortest(four(hit(0)))).toBe(4 * 1400 + 3 * 1100);
   });
   it("얼굴은 친 곳에서 떠나 적힌 거리에 떨어진다", () => {
-    expect(comboPath(150, 0, 0.1, [0, 1, 0], 6)).toEqual([0, 1, 0]);
-    const [x, y, z] = comboPath(150, 1, 0.1, [0, 1, 0], 6);
+    expect(flyPath(150, 0, 0.1, [0, 1, 0], 6)).toEqual([0, 1, 0]);
+    const [x, y, z] = flyPath(150, 1, 0.1, [0, 1, 0], 6);
     expect(Math.hypot(x, z)).toBeCloseTo(150);
     expect(y).toBeCloseTo(6);
   });

@@ -132,7 +132,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   let snap: THREE.CanvasTexture | null = null; // 고른 사진을 박은 공
   let faceNo = -1;
   let hurtFor = -1; // 맞은 뒤 흐른 시간 (초). 맞기 전에는 -1
-  let hung = -1; // 연타: 눈앞에 떠서 맞는 동안의 망가진 정도(0~2). 아니면 -1
+  let hung = -1; // 모았다가 한 방: 눈앞에 떠서 맞는 동안의 망가진 정도(0~2). 아니면 -1
   let faceSize = 0.36; // m
   let flat = 0; // 납작하게 눌린 정도
   const HANG = new THREE.Vector3(0.12, 1.02, -0.5);
@@ -751,7 +751,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       faceSize = 0.36;
       turnFace();
     },
-    /** 연타: 얼굴을 눈앞에 띄운다. level은 망가진 정도 */
+    /** 모았다가 한 방: 얼굴을 눈앞에 띄운다. level은 망가진 정도 */
     hang(level: number) {
       if (hung < 0) {
         held = false;

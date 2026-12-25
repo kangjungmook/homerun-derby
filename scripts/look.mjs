@@ -2,7 +2,7 @@
 //   npm run look            조준하고 떼기로
 //   npm run look -- up      위로 휘두르기로
 //   npm run look -- swing   풀스윙을 가짜 센서 값으로
-//   npm run look -- combo   20초 연타를 가짜 센서 값으로
+//   npm run look -- combo   모았다가 한 방을 가짜 센서 값으로
 //   npm run look -- pages   첫 화면의 높이와 뒤로 단추의 자리가 어디서나 같은지
 // 크롬은 하나만 띄우고 화면 크기마다 창을 연다 (탭으로 열면 가려진 탭이 멈춘다). 시간은 진짜로 기다리지 않고 게임의 시계를 돌린다.
 // 화면은 .vite/look-<치는 법>.png 한 장에 모은다
@@ -37,6 +37,11 @@ const INJECT = `(() => {
   window.fetch = async (url, o) => {
     if (!String(url).includes("supabase")) return fetched(url, o);
     const b = JSON.parse(o?.body || "{}");
+    if (String(url).includes("derby-blow")) {
+      const far = names.map((name, i) => ({ rank: i + 1, name, far: 196.4 - i * 9.3 })), mine = { ...far[2], name: me.name };
+      far[7] = { ...far[7], name: far[2].name }; far[2] = mine;
+      return new Response(JSON.stringify(b.do === "start" ? { run: "r2" } : { top: far, me: mine, next: far[1], people: 9 }), { headers: { "content-type": "application/json" } });
+    }
     const j = b.do === "start" ? { run: "r1", seed: 74 } : b.do === "peek" ? (b.name === names[1] ? { private: true } : { private: false, games: 88, homers: 143, paid: 143, best: 134.6, most: 12, won: 7, lost: 5, ab: 30, hits: 9 }) : b.do === "face" ? { face: b.face } : b.do === "private" ? { private: b.on } : b.do === "profile" ? { games: 129, homers: 297, paid: 297, best: 140.2, most: 15, won: 12, lost: 9, ab: 41, hits: 13 } : b.do === "finish" ? board({ ...me, rank: 2, hr: 8, pts: 1105 }, { rp: 880, gain: 100, seat: 4 }) : board();
     if (b.power) Object.assign(j, { top: top.map((r, i) => ({ ...r, skin: ["bolt", "flame", "wave", "standard", "heavy"][i % 5] })), kings: [["bolt", 0], ["flame", 1], ["wave", 2], ["standard", 3], ["heavy", 4]].map(([skin, i]) => ({ skin, name: top[i].name, pts: top[i].pts })) });
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
@@ -76,10 +81,10 @@ const INJECT = `(() => {
         const s = V.plan[d.n];
         if (s) V.swings.push([d.t0 + d.current.plateSec * 1000 + 40 + s[0], s[1]]);
       }
-      // 연타: 시작하면 0.32초마다 때리고, "지금"이 뜬 뒤 온 힘으로 한 번
-      if (d.phase === "combo" && now > d.t0) {
-        if (d.combo.last < 0 && now - (V.hitAt ?? 0) > 320) V.swings.push([(V.hitAt = now) + 90, 700 + 500 * ((V.swings.length * 7) % 5) / 4, 45]);
-        if (d.combo.last > 1500 && !V.ended) V.ended = V.swings.push([now + 200, 1500, 80]);
+      // 모았다가 한 방: 가득 찬 뒤 [이만큼 있다가, 이 빠르기로]. 두 번째는 덜 찼을 때 친다
+      if (d.phase === "combo" && d.combo.open && V.turn !== d.combo.blows.length) {
+        const [late, top] = [[260, 900], null, [500, 700], [220, 1300]][d.combo.blows.length] ?? [0, 1100];
+        if (d.combo.blows.length === 1 ? d.combo.charge > 0.5 : d.combo.full && now - d.combo.full > late - 150) { V.turn = d.combo.blows.length; V.swings.push([now + 150, top]); }
       }
       const dps = 8 + V.swings.reduce((a, [at, top, wide = 85]) => a + top * Math.exp(-(((now - at) / wide) ** 2)), 0);
       const e = Object.assign(new Event("devicemotion"), { rotationRate: { alpha: dps, beta: 0, gamma: 0 }, acceleration: null });
@@ -233,7 +238,7 @@ async function checkSwing([w, h], first) {
   if (way === "combo") {
     await run(`document.querySelector("[name=play][value=combo]").click()`);
     await settle();
-    await keep("연타 고름");
+    await keep("한 방 고름");
   }
   if (!first) return;
   await run(`document.querySelector("[data-id=start]").click()`); // 처음에는 치는 방법이 먼저 나온다
@@ -250,17 +255,28 @@ async function checkSwing([w, h], first) {
   };
   await keep("기다림");
   if (way === "combo") {
-    await go(`d.combo.hits === 1 && V.now() - d.combo.at > 25`, "첫 대");
-    await go(`d.combo.hits === 9 && V.now() - d.combo.at > 45`, "아홉 대");
-    await go(`d.combo.hits === 26 && V.now() - d.combo.at > 45`, "스물여섯 대");
-    await go(`d.combo.last > 1100`, "마지막 준비");
+    await go(`d.combo.charge > 0.6`, "모으는 중");
+    await go(`d.combo.full && V.now() - d.combo.full > 60`, "가득 참");
+    await go(`d.combo.blows.length === 1 && V.now() - d.combo.at > 45`, "첫 번째");
+    await go(`d.combo.blows.length === 2 && V.now() - d.combo.at > 45`, "덜 모음");
+    await go(`d.combo.blows.length === 3 && V.now() - d.combo.at > 45`, "세 번째");
+    await go(`d.combo.blows.length === 3 && d.combo.open && d.combo.charge > 0.8`, "마지막 모으기");
     await go(`d.phase === "launch" && V.now() - d.t0 > 160`, "마지막 한 방");
     await go(`d.phase === "launch" && V.now() - d.t0 > 1100`, "날아가는 중");
     await go(`d.combo?.end`, "떨어짐");
     await go(`d.phase === "done"`, "끝");
     await settle();
     await keep("결과");
-    return console.log(await run(`JSON.stringify({ 진동수: buzzed.length, 기록: localStorage.getItem("derby.combo"), 제목: document.querySelector("[data-id=endHr]").textContent, 거리: document.querySelector("[data-id=endBig]").textContent })`));
+    const said = await run(`JSON.stringify({ 진동수: buzzed.length, 기록: localStorage.getItem("derby.blow"), 친것: window.derby().combo.blows, 순위: document.querySelector("[data-id=seat]").textContent, 거리: document.querySelector("[data-id=endBig]").textContent })`);
+    await run(`document.querySelector("[data-id=seat]").click()`);
+    await settle();
+    await keep("순위로");
+    if (!(await run(`!document.querySelector("[data-s=far]").hidden && document.querySelectorAll("[data-s=far] li").length === 9`))) problems.push("결과에서 순위로 가지 못했다");
+    await run(`document.querySelector("[data-id=farGo]").click()`);
+    await settle();
+    if (!(await run(`!document.querySelector("[data-s=body]")?.hidden || window.derby().phase === "combo"`))) problems.push("순위에서 다시 치러 가지 못했다");
+    await keep("다시 치러");
+    return console.log(said);
   }
   await go(`d.phase === "pitch" && V.now() - d.t0 > d.current.plateSec * 1000 - 170`, "날아오는 공");
   await go(`d.phase === "flight" && d.fly > 30`, "맞는 순간");
@@ -297,7 +313,7 @@ async function checkPages([w, h]) {
   }
   for (const k in seen) same(k, seen[k]);
   const backs = [];
-  for (const s of ["profile", "quests", "news", "notes", "settings", "way", "body", "pick", "install", "leave", "make", "name", "earn", "kings", "tiers", "score"]) {
+  for (const s of ["profile", "quests", "news", "notes", "settings", "way", "body", "pick", "install", "leave", "make", "name", "earn", "kings", "tiers", "score", "far"]) {
     await run(`window.derby().menu.show("${s}")`);
     await settle();
     backs.push([s, await at(`[data-s=${s}] .back`)]);
@@ -412,6 +428,7 @@ try {
   await fetch(SITE).catch(() => { throw new Error(`개발 서버(${SITE})가 꺼져 있다`); });
   await Promise.all(SIZES.map((s, i) => (way === "pages" ? checkPages : way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)).concat(way === "pages" ? [[390, 844], [320, 568], [667, 375], [1280, 800]].map(checkGive) : []));
   // 찍은 화면을 한 장에 모은다
+  if (process.env.LOOK_ONLY) shots.splice(0, shots.length, ...shots.filter((x) => process.env.LOOK_ONLY.split(",").includes(x.name))); // 이 화면만 한 장에 담는다
   const sheet = await open(1500, 2200);
   await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);
   for (const [w, h] of [...SIZES, [1280, 800]]) {

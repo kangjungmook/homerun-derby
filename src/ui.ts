@@ -1,4 +1,3 @@
-import { COMBO } from "./combo";
 import { PITCH_NAME } from "./pitch-name";
 import type { Grown } from "./profile";
 import { tintOf } from "./emblem";
@@ -128,6 +127,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <i class="pull" data-id="pull" hidden><b></b></i>
     <p class="hint" data-id="hint" hidden></p>
     <p class="combo" data-id="combo" hidden><b></b><span></span></p>
+    <p class="nag" data-id="nag" hidden></p>
+    <div class="gather" data-id="blow" hidden><b></b><p><i></i></p></div>
     <section class="hitter" data-id="hitter" hidden><h2 data-id="hitName"></h2><p data-id="hitNote"></p></section>
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <figure class="pip" hidden><figcaption></figcaption></figure>
@@ -162,6 +163,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
         <div class="xp" data-id="xp" hidden><i class="seal">${seal(0)}</i><p><b></b><span></span></p></div></div>
       <button type="button" class="feat" data-id="feat" hidden></button>
       <p class="note" data-id="endMsg" role="status"></p>
+      <button type="button" class="step seat" data-id="seat" hidden><b></b><span></span></button>
       <button type="button" class="step" data-id="step" hidden><b></b><span></span></button>
       <div class="next2"><button type="button" class="go" data-id="again"></button><button type="button" class="link other" data-id="other"></button></div>
     </section>
@@ -372,9 +374,9 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("solo").textContent = `${Math.min(done.length + 1, total)}구 / ${total}구, 홈런 ${homeRuns}개, 최고 ${m(best)}`;
     },
     /** 어떤 판인지에 맞는 점수판만 보인다. null이면 메인 화면이라 모두 숨긴다 */
-    mode(m: "alone" | "rush" | "duel" | "real" | null) {
+    mode(m: "alone" | "rush" | "blow" | "duel" | "real" | null) {
       $("rush").hidden = m !== "rush";
-      $("combo").hidden = true;
+      $("combo").hidden = $("blow").hidden = $("nag").hidden = $("seat").hidden = true;
       $("solo").hidden = m !== "alone";
       $("duel").hidden = m !== "duel" && m !== "real";
       $("pips2").hidden = m === "real";
@@ -531,7 +533,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     hint(on: boolean, body = false, combo = false) {
       $("hint").classList.toggle("low", combo);
-      $("hint").innerHTML = combo ? "시작 소리가 나면 <br />20초 동안 계속 휘두르세요" : body ? "폰을 배트처럼 들고 기다리세요 <br />딱, 딱 다음 박자에 휘두릅니다" : settings.way === "aim" ? "누른 채 움직여 배트를 공에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
+      $("hint").innerHTML = combo ? "폰을 뒤로 당겨 가만히 드세요 <br />소리가 높아지다 띵 하면 휘두릅니다" : body ? "폰을 배트처럼 들고 기다리세요 <br />딱, 딱 다음 박자에 휘두릅니다" : settings.way === "aim" ? "누른 채 움직여 배트를 공에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
       $("hint").hidden = !on;
     },
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
@@ -744,28 +746,50 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("call").hidden = false;
     },
     /** 공이 홈에 닿는 순간 구종과 구속을 띄운다. 그 전에 알리면 어떤 공인지 미리 알게 된다. null이면 치운다 */
-    /** 연타: 때린 수나 날아간 거리. null이면 치운다. hit이면 톡 튄다 */
-    combo(n: number | null, unit = "대", hit = false) {
+    /** 모은 힘 (0~1). null이면 말풍선과 함께 치운다. full이면 지금 칠 때다 */
+    gather(v: number | null, full = false) {
+      const el = $("blow");
+      el.hidden = v === null;
+      if (v === null) return void ($("nag").hidden = true);
+      el.style.setProperty("--v", v.toFixed(3));
+      if (el.classList.contains("full") === full && el.firstElementChild!.textContent) return;
+      el.classList.toggle("full", full);
+      el.firstElementChild!.textContent = full ? "지금" : "모으는 중";
+    },
+    /** 힘을 모으는 동안 약 올리는 말풍선 */
+    nag(text: string) {
+      $("nag").textContent = text;
+      $("nag").hidden = false;
+    },
+    /** 결과 화면의 이번 주 순위. 누르면 순위표로 간다 */
+    seat(title: string, note: string, go: () => void) {
+      $("seat").firstElementChild!.textContent = title;
+      $("seat").lastElementChild!.textContent = note;
+      $("seat").onclick = go;
+      $("seat").hidden = false;
+    },
+    /** 모았다가 한 방: 친 힘이나 날아간 거리. null이면 치운다. hit이면 톡 튄다 */
+    combo(n: number | null, unit = "%", hit = false) {
       const el = $("combo"), [b, s] = [el.firstElementChild!, el.lastElementChild!];
       el.hidden = n === null;
       if (n === null) return;
-      if (unit === "m") $("rush").hidden = true; // 날아가는 동안은 시계가 필요 없다
       b.textContent = String(n);
+      el.classList.toggle("long", b.textContent.length > 4);
       s.textContent = unit;
       if (hit) b.animate([{ scale: 1.35 }, { scale: 1 }], 140);
     },
-    /** 연타의 끝. far가 0이면 마지막 한 방을 못 쳤다 */
-    endCombo(s: { who: string; hits: number; far: number; kmh: number }) {
+    /** 모았다가 한 방의 끝. far가 0이면 마지막을 치지 않았다. powers는 번마다의 힘(0~1) */
+    endBlow(s: { who: string; powers: number[]; far: number; kmh: number }) {
       this.climb(null);
-      $("rush").hidden = $("exit").hidden = $("hint").hidden = $("call").hidden = $("combo").hidden = true;
+      $("exit").hidden = $("hint").hidden = $("call").hidden = $("combo").hidden = $("blow").hidden = $("nag").hidden = true;
       hush();
       $("endVs").hidden = true;
       $("end").classList.toggle("won", s.far > 0);
-      $("endHr").textContent = `${s.who} ${s.hits}대`;
+      $("endHr").textContent = s.far ? `${s.who} 날아감` : `${s.who} 그대로`;
       $("endBig").hidden = !s.far;
-      $("endBig").textContent = `${s.far}m`;
-      $("endBest").textContent = s.far ? "날아간 거리" : "마지막 한 방을 못 쳤습니다";
-      cells([["때린 수", s.hits], ["1초에", (s.hits / (COMBO.sec - COMBO.lastSec)).toFixed(1)], ["가장 빠른 스윙", s.kmh ? `${s.kmh}km/h` : "-"]]);
+      $("endBig").textContent = `${s.far.toFixed(1)}m`;
+      $("endBest").textContent = s.far ? `가장 빠른 스윙 ${s.kmh}km/h` : "마지막 한 방을 치지 않았습니다";
+      cells(s.powers.map((p, i) => [i === s.powers.length - 1 ? "마지막" : `${i + 1}번째`, p ? `${Math.round(p * 100)}%` : "-"]));
       $("end").hidden = false;
       $("again").focus({ preventScroll: true });
     },

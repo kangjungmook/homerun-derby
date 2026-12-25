@@ -21,6 +21,8 @@ import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
 import rushArt from "./assets/mode-rush.webp";
 import swingArt from "./assets/mode-swing.webp";
+import { BLOW } from "./blow";
+import { farBoard, type FarBoard, type FarRank } from "./blow-api";
 import filmCombo from "./assets/how-combo.webp";
 import filmFive from "./assets/how-five.webp";
 import stressArt from "./assets/stress.webp";
@@ -160,7 +162,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "body" | "pick" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
+type Screen = "login" | "home" | "far" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "body" | "pick" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -210,6 +212,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <div class="lead">
           <h2 data-id="title"></h2><p data-id="about"></p>
           <p class="top" data-id="top"><b></b><small></small></p>
+          <button type="button" class="toFar" data-id="toFar" data-go="far" hidden><b></b><small>이번 주 순위</small></button>
           <button type="button" class="link" data-id="wear"></button>
         </div>
         <div class="levels groups" role="radiogroup" aria-label="경기 종류">
@@ -226,7 +229,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
         </div>
         <div class="levels plays" data-id="plays" role="radiogroup" aria-label="치는 방식">
           <label><input type="radio" name="play" value="five" /><span>5구 치기</span></label>
-          <label><input type="radio" name="play" value="combo" /><span>20초 연타</span></label>
+          <label><input type="radio" name="play" value="combo" /><span>모았다가 한 방</span></label>
         </div>
         <button type="button" class="how" data-id="how"><i data-id="howArt"></i><span><b data-id="howName"></b><small data-id="howNote"></small></span><em data-id="howGo"></em></button>
         <button class="go" data-id="start"></button>
@@ -301,6 +304,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <p class="note" data-id="msg" role="status"></p>
       <button class="go" data-id="try">랭킹전 시작</button>
       <div class="google" hidden></div>
+    </div></section>
+    <section data-s="far" hidden><div class="sheet">
+      ${head("이번 주 멀리 날리기", `data-go="home"`)}
+      <p class="note farNote">가장 멀리 날린 한 번만 셉니다. 월요일마다 새로 시작합니다</p>
+      <p class="farMe" data-id="farMe" hidden><span></span><b></b></p>
+      <ol class="ranks best" data-id="farBest" aria-label="1위부터 3위"></ol>
+      <ol class="ranks rest" data-id="farRest" tabindex="0" aria-label="4위부터"></ol>
+      <button type="button" class="go" data-id="farGo">나도 날리기</button>
     </div></section>
     <section data-s="kings" hidden><div class="sheet">
       ${head("배트별 1등", `data-go="rank"`)}
@@ -706,6 +717,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (s === "settings") drawOpen();
     if (s === "body") drawBody();
     if (s === "pick") drawPick();
+    if (s === "far") void drawFar();
     if (s === "profile") {
       if (peeked) $("profileBack").dataset.go = visitedFrom;
       else $("profileBack").dataset.go = "home";
@@ -995,10 +1007,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const watched = () => load<string[]>("filmSeen", []);
   function drawBody() {
     const combo = playKind() === "combo";
-    $("bodyName").textContent = combo ? "20초 연타" : "5구 치기";
+    $("bodyName").textContent = combo ? "모았다가 한 방" : "5구 치기";
     $("film").setAttribute("src", combo ? filmCombo : filmFive); // 이 화면을 열기 전에는 받지 않는다
     $("bodySteps").replaceChildren(...(combo
-      ? ["폰을 두 손으로 꽉 쥐고 시작 소리를 기다립니다", "손목으로 짧게 계속 휘둘러 때립니다", "지금이 뜨면 온 힘으로 마지막 한 방"]
+      ? ["폰을 뒤로 당겨 가만히 들면 힘이 찹니다", "소리가 높아지다 띵 하면 바로 휘두릅니다", "네 번째에 날아갑니다. 세게보다 제때가 중요합니다"]
       : ["소리를 크게 켭니다. 소리를 듣고 칩니다", "폰을 두 손으로 꽉 쥐고 기다립니다", "딱, 딱 다음 박자에 온 힘으로 휘두릅니다"]
     ).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
     $("bodyWhy").textContent = DEVICE === "desktop" ? `폰을 휘두르는 경기입니다. 폰에서 ${location.host}를 열어 주세요` : "";
@@ -1094,7 +1106,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const five = { stress: "스트레스 공", plain: "야구공", photo: "내 사진 공" }[ballKind()];
     const face = (n: number) => n === PHOTO ? `<img class="mug pic" src="${photo()}" alt="" />` : `<b class="mug" style="background-image:url(${stressArt});background-position:${(n * 100) / 3}% 0"></b>`;
     const [name, note, art, go] = mode === "save" ? ["공 던지기", "공을 고르고, 누른 채 코스를 잡고 뗍니다", `<b class="mug plain" style="background-image:url(${facesArt})"></b>`, ""]
-      : mode === "swing" ? (combo ? [`${victim() === PHOTO ? "내 사진" : TARGETS[victim()].name} 때리기`, "손목으로 계속 때리고 온 힘으로 마지막 한 방", face(victim()), "변경"]
+      : mode === "swing" ? (combo ? [`${victim() === PHOTO ? "내 사진" : TARGETS[victim()].name} 때리기`, "힘을 모았다가 띵 소리에 휘두릅니다", face(victim()), "변경"]
         : [five, "딱, 딱 다음 박자에 폰을 휘두릅니다", ballKind() !== "plain" ? face(ballKind() === "photo" ? PHOTO : 0) : `<b class="mug plain" style="background-image:url(${facesArt})"></b>`, "변경"])
       : [way.name, way.note, way.art[2], "변경"];
     $("howName").textContent = name;
@@ -1122,7 +1134,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
     const b = BOSSES[foe];
     $("title").textContent = boss ? b.name : MODE[mode][0];
-    $("about").textContent = boss ? b.note : mode === "swing" && combo ? "눈앞의 얼굴을 20초 동안 때립니다" : MODE[mode][1];
+    $("about").textContent = boss ? b.note : mode === "swing" && combo ? "네 번 모아 쳐서 멀리 날립니다" : MODE[mode][1];
     $("wear").hidden = !boss || foe >= beaten;
     $("wear").textContent = load("uniform", -1) === foe ? "내 옷 입기" : "이 유니폼 입기";
     $("start").textContent = boss ? "도전하기" : mode === "swing" && DEVICE === "desktop" ? "치는 방법 보기" : mode === "swing" && !watched().includes(playKind()) ? "치는 방법 보고 시작" : "경기 시작";
@@ -1146,11 +1158,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("due").hidden = !due;
     $("due").textContent = String(due);
     $("mine").textContent = site().closed.on ? "점검 중, 개발자만 입장" : latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
-    const fast = rushes()[level], mySwing = load("swing", { hr: 0, kmh: 0 }), myCombo = load("combo", { hits: 0, far: 0 });
-    const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : mode === "swing" && combo ? (myCombo.hits ? [`${myCombo.hits}대`, `${myCombo.far}m`] : ["", ""]) : mode === "swing" ? (mySwing.kmh ? [`${mySwing.kmh}km/h`, `홈런 ${mySwing.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
+    const fast = rushes()[level], mySwing = load("swing", { hr: 0, kmh: 0 }), myFar = load<number>("blow", 0);
+    const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : mode === "swing" ? (mySwing.kmh ? [`${mySwing.kmh}km/h`, `홈런 ${mySwing.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
       ? n.streak ? [`${n.streak}${won}`, "이어 가는 중"] : n.best ? [`${n.best}${won}`, "내 최고"] : ["", ""]
       : top ? [`${top.best.toFixed(1)}m`, `홈런 ${top.hr}개`] : ["", ""];
-    $("top").hidden = !big || !$("wear").hidden;
+    const far = mode === "swing" && combo;
+    $("top").hidden = far || !big || !$("wear").hidden;
+    $("toFar").hidden = !far;
+    $("toFar").firstElementChild!.textContent = myFar ? `${myFar.toFixed(1)}m` : "";
     $("top").firstElementChild!.textContent = big;
     $("top").lastElementChild!.textContent = small;
   }
@@ -1347,6 +1362,29 @@ export function createMenu(root: HTMLElement, on: Actions) {
   }
   const seatRow = (r: api.Seat) => row(r.rank, r.name, badge(tierOf(r.rp)), place(r.rp).name, r.rp.toLocaleString("ko"), "포인트", `t${tierOf(r.rp)}`);
   const hitRow = (r: api.Rank) => row(r.rank, r.name, r.skin ? emblem(r.skin) : "", `홈런 ${r.hr}개`, r.pts.toLocaleString("ko"), "점");
+  /** 모았다가 한 방의 이번 주 순위. 코인이나 티어는 걸려 있지 않다 */
+  const farRow = (r: FarRank) => row(r.rank, r.name, "", r.far >= BLOW.gone ? "구장 밖으로" : r.far >= BLOW.homer ? "담장 밖으로" : "담장 안", `${r.far.toFixed(1)}m`);
+  function putFar(b: FarBoard) {
+    const list = b.top.map(farRow);
+    $("farBest").replaceChildren(...(list.length ? [0, 1, 2].map((i) => list[i] ?? row(i + 1)) : []));
+    $("farRest").replaceChildren(...(list.length > 3 ? list.slice(3) : [none(list.length ? "4위 자리가 비어 있습니다" : "아직 날린 사람이 없습니다. 첫 기록을 남겨 보세요")]));
+    $("farMe").hidden = !b.me && load("google", false);
+    $("farMe").firstElementChild!.textContent = !b.me ? "구글로 로그인하면 순위에 올라갑니다" : b.next ? `${b.next.rank}위까지 ${(b.next.far - b.me.far + 0.1).toFixed(1)}m` : "지금 1위입니다";
+    $("farMe").lastElementChild!.textContent = b.me ? `${b.me.rank}위` : "";
+  }
+  async function drawFar() {
+    if (!$("farBest").children.length) $("farRest").replaceChildren(none("순위를 불러오는 중입니다"));
+    try { putFar(await farBoard()); } catch (e) {
+      $("farBest").replaceChildren();
+      $("farRest").replaceChildren(none((e as Error).message));
+    }
+  }
+  $("farGo").addEventListener("click", () => {
+    mode = "swing";
+    save("swingPlay", "combo");
+    show("home");
+    $("start").click();
+  });
   const none = (text: string) => Object.assign(document.createElement("li"), { className: "none", textContent: text });
 
   /** 능력전에 들고 나갈 배트를 늘어놓는다. 고를 때마다 다시 만들면 밀어 둔 자리가 풀리므로 배트가 달라졌을 때만 만든다 */
