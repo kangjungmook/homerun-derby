@@ -3,6 +3,7 @@
 //   npm run look -- up      위로 휘두르기로
 //   npm run look -- swing   풀스윙을 가짜 센서 값으로
 //   npm run look -- combo   20초 연타를 가짜 센서 값으로
+//   npm run look -- pages   첫 화면의 높이와 뒤로 단추의 자리가 어디서나 같은지
 // 크롬은 하나만 띄우고 화면 크기마다 창을 연다 (탭으로 열면 가려진 탭이 멈춘다). 시간은 진짜로 기다리지 않고 게임의 시계를 돌린다.
 // 화면은 .vite/look-<치는 법>.png 한 장에 모은다
 import { spawn } from "node:child_process";
@@ -13,8 +14,8 @@ import { join } from "node:path";
 const way = process.argv[2] ?? "aim";
 const SITE = process.env.SITE ?? "http://localhost:5174";
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const PORT = { aim: 9333, up: 9334, swing: 9335, combo: 9336 }[way]; // 두 방식을 함께 돌려도 부딪히지 않는다
-const SIZES = process.argv.includes("combo") ? [[390, 844], [320, 568], [375, 667], [667, 375]] : [[390, 844], [320, 568], [667, 375]];
+const PORT = { aim: 9333, up: 9334, swing: 9335, combo: 9336, pages: 9337 }[way]; // 두 방식을 함께 돌려도 부딪히지 않는다
+const SIZES = way === "combo" || way === "pages" ? [[390, 844], [320, 568], [375, 667], [667, 375]] : [[390, 844], [320, 568], [667, 375]];
 const LIMIT = { frame: 32, triangles: 250e3 }; // CPU를 4배 느리게 했을 때 한 장(ms)과 그리는 삼각형
 
 const began = Date.now();
@@ -40,9 +41,17 @@ const INJECT = `(() => {
     if (b.power) Object.assign(j, { top: top.map((r, i) => ({ ...r, skin: ["bolt", "flame", "wave", "standard", "heavy"][i % 5] })), kings: [["bolt", 0], ["flame", 1], ["wave", 2], ["standard", 3], ["heavy", 4]].map(([skin, i]) => ({ skin, name: top[i].name, pts: top[i].pts })) });
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
   };
-  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: ${way === "swing" || way === "combo"}, calm: false, way: "${way === "swing" || way === "combo" ? "aim" : way}" } };
+  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: ${way === "swing" || way === "combo"}, calm: false, way: "${way === "swing" || way === "combo" || way === "pages" ? "aim" : way}" } };
   localStorage.clear();
   for (const [k, v] of Object.entries(kept)) localStorage.setItem("derby." + k, JSON.stringify(v));
+  if (${process.argv.includes("photo")}) { // 고른 사진 대신 그린 그림
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    c.width = c.height = 320;
+    g.fillStyle = "#4aa3d8"; g.fillRect(0, 0, 320, 320); g.fillStyle = "#e8b48a"; g.beginPath(); g.arc(160, 170, 100, 0, 7); g.fill();
+    g.fillStyle = "#222"; for (const x of [125, 195]) { g.beginPath(); g.arc(x, 155, 12, 0, 7); g.fill(); } g.fillRect(120, 215, 80, 10); g.fillRect(60, 60, 200, 45);
+    localStorage.setItem("derby.photo", JSON.stringify(c.toDataURL("image/jpeg", 0.86)));
+    localStorage.setItem("derby.swingWho", "4"); localStorage.setItem("derby.swingBall", '"photo"');
+  }
   const real = { now: performance.now.bind(performance), raf: requestAnimationFrame.bind(window), later: setTimeout.bind(window), clear: clearTimeout.bind(window) };
   let fake = false, now = 0, frames = [], timers = [], id = 1e6;
   performance.now = () => (fake ? now : real.now());
@@ -199,7 +208,10 @@ async function checkSwing([w, h], first) {
     await keep("연타 고름");
   }
   if (!first) return;
-  await run(`document.querySelector("[data-id=start]").click()`);
+  await run(`document.querySelector("[data-id=start]").click()`); // 처음에는 치는 방법이 먼저 나온다
+  await settle();
+  await keep("치는 방법");
+  await run(`document.querySelector("[data-id=bodyGo]").click()`);
   await settle(3);
   const go = async (until, name) => {
     for (let i = 0; i < 120; i++) {
@@ -232,6 +244,77 @@ async function checkSwing([w, h], first) {
   await settle();
   await keep("결과");
   console.log(await run(`JSON.stringify({ 결과: window.derby().results.map((r) => [r.outcome, Math.round(r.timingMs ?? 0), Math.round(r.distance)].join(" ")), 진동: buzzed, 기록: localStorage.getItem("derby.swing"), 글: document.querySelector("[data-id=endMsg]").textContent })`));
+}
+
+/** 경기를 바꿔도 첫 화면의 칸들이 제자리인지, 들어갔다 나오는 화면마다 뒤로 단추가 같은 자리인지 잰다 */
+async function checkPages([w, h]) {
+  const { run, shot } = await open(w, h, `${SITE}/?seed=74`);
+  for (let i = 0; ; i++) {
+    if (await run(`!!window.derby && !!document.querySelector(".tabs [data-go=rank]") && !document.querySelector("#boot:not(.done)")`).catch(() => false)) break;
+    if (i > 200) throw new Error(`${w}x${h} 게임이 뜨지 않는다`);
+    await rest(50);
+  }
+  await run("V.start()");
+  await rest(60);
+  const settle = async () => { for (let i = 0; i < 3; i++) { await run("for (let i = 0; i < 12; i++) V.step()"); await rest(8); } };
+  const keep = async (name) => shots.push({ w, h, name, data: await shot() });
+  const at = (css) => run(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(css)})].find((e) => e.checkVisibility()); if (!e) return "없음"; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); })()`);
+  const same = (what, list) => { if (new Set(list.map((l) => l[1])).size > 1) problems.push(`${w}x${h} ${what}: ${list.map((l) => l.join(" ")).join(" / ")}`); };
+  const seen = { groups: [], modes: [], how: [], start: [] };
+  for (const [g, m] of [[0, "derby"], [0, "rush"], [0, "swing"], [1, "real"], [1, "save"], [1, "boss"]]) {
+    await run(`document.querySelector("[name=group][value='${g}']").click(); document.querySelector("[name=mode][value=${m}]").click()`);
+    await settle();
+    for (const [k, css] of [["groups", ".groups"], ["modes", ".modes"], ["how", ".how"], ["start", "[data-id=start]"]]) seen[k].push([m, await at(css)]);
+    if (["derby", "swing", "save", "boss"].includes(m)) await keep(m);
+  }
+  for (const k in seen) same(k, seen[k]);
+  const backs = [];
+  for (const s of ["profile", "quests", "news", "notes", "settings", "way", "body", "pick", "install", "leave", "make", "name", "earn", "kings", "tiers", "score"]) {
+    await run(`window.derby().menu.show("${s}")`);
+    await settle();
+    backs.push([s, await at(`[data-s=${s}] .back`)]);
+    await keep(s);
+  }
+  // 구단은 서버가 있어야 열려서, 같은 뼈대를 끼워 자리만 잰다
+  await run(`window.derby().menu.show("home"); document.querySelectorAll(".menu section").forEach((s) => (s.hidden = !s.querySelector(".clubpage")))`);
+  for (const [name, body] of [["구단 목록", '<div class="sheet full"><header class="ctop"><button class="back">1</button><h2>구단</h2></header></div>'], ["구단 경기", '<button class="back over">1</button><div class="stage"></div><div class="sheet"><h2>구단</h2></div>']]) {
+    await run(`(() => { const c = document.querySelector(".clubpage"); c.dataset.v = "one"; c.innerHTML = ${JSON.stringify(body)}; })()`);
+    backs.push([name, await at(".clubpage .back")]);
+  }
+  // 사진을 고르면 자리를 맞추는 창이 뜨고, 쓰기를 누르면 공에 들어간다
+  await run(`(async () => {
+    window.derby().menu.show("pick");
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    [c.width, c.height] = [900, 600];
+    g.fillStyle = "#4aa3d8"; g.fillRect(0, 0, 900, 600); g.fillStyle = "#e8b48a"; g.beginPath(); g.arc(560, 300, 190, 0, 7); g.fill();
+    const blob = await new Promise((f) => c.toBlob(f, "image/png")), d = new DataTransfer(), i = document.querySelector("[data-id=picFile]");
+    d.items.add(new File([blob], "a.png", { type: "image/png" }));
+    i.files = d.files; i.dispatchEvent(new Event("change"));
+  })()`);
+  await rest(300);
+  await run(`(() => { const z = document.querySelector("[data-id=picZoom]"); z.value = 1.4; z.dispatchEvent(new Event("input")); })()`);
+  await settle();
+  await keep("사진 자리");
+  await run(`document.querySelector("[data-id=picOk]").click()`);
+  await settle();
+  await keep("사진 고름");
+  if (!(await run(`document.querySelector(".mypic.on") && !!document.querySelector("[name=ball][value=photo]").checked`))) problems.push(`${w}x${h} 사진이 저장되지 않는다`);
+  await run(`document.querySelector("[data-id=picDrop]").click()`);
+  if (await run(`!!document.querySelector(".mypic.on") || document.querySelector("[name=ball][value=photo]").checked`)) problems.push(`${w}x${h} 사진이 지워지지 않는다`);
+  await run(`window.derby().menu.show("home"); document.querySelector("[name=group][value='0']").click(); document.querySelector("[name=mode][value=rush]").click(); document.querySelector("[data-id=start]").click()`);
+  await settle();
+  backs.push(["경기", await at(".exit")]);
+  await keep("30초 더비 경기");
+  await run(`document.querySelector("[data-id=exit]").click()`);
+  await settle();
+  await run(`if (!document.querySelector("[data-id=exit]").hidden) document.querySelector("[data-id=exit]").click()`);
+  await settle();
+  await run(`document.querySelector("[name=group][value='1']").click(); document.querySelector("[name=mode][value=real]").click(); document.querySelector("[data-id=start]").click()`);
+  await settle();
+  backs.push(["실전", await at(".exit")]);
+  await keep("실전 경기");
+  if (w > h) backs.splice(-2); // 눕힌 화면에서는 메뉴가 오른쪽 반에 있다
+  same("뒤로", backs.map(([n, p]) => [n, p.split(",").slice(0, 2).join()]));
 }
 
 async function check([w, h], first) {
@@ -299,7 +382,7 @@ try {
   browser = new WebSocket((await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl);
   await new Promise((r) => (browser.onopen = r));
   await fetch(SITE).catch(() => { throw new Error(`개발 서버(${SITE})가 꺼져 있다`); });
-  await Promise.all(SIZES.map((s, i) => (way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)));
+  await Promise.all(SIZES.map((s, i) => (way === "pages" ? checkPages : way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)));
   // 찍은 화면을 한 장에 모은다
   const sheet = await open(1500, 1760);
   await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);

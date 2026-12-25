@@ -48,6 +48,7 @@ import { closed, site } from "./site-live";
 import { countStay } from "./stay";
 import { boosted, boostFor, coinRate, type Boost } from "./power";
 import { feelOf, gradeOf, LANDING } from "./feel";
+import { dropPhoto, photo } from "./photo";
 import { ballKind, gone, playKind, said as line, targetAt, TARGETS, victim } from "./stress";
 import { COMBO, comboAir, comboFar, comboPath, forceOf, stageOf } from "./combo";
 import { bend, cost, release, shakeOf } from "./throwing";
@@ -263,6 +264,7 @@ const menu = createMenu(root, {
     audio.unlock();
     const got = await startMotion(swingPhone);
     if (got !== "ok") return got;
+    if (photo()) await scene.photo().catch(() => dropPhoto()); // 열리지 않는 사진은 버린다
     body = true;
     setLevel("easy");
     readLag();
@@ -586,7 +588,7 @@ function ready() {
   feted = "";
   caught = Infinity;
   scene.fx.clear();
-  scene.setFace(target = body && ballKind() === "stress" ? targetAt(results.length) : -1);
+  scene.setFace(target = body && ballKind() !== "plain" ? targetAt(results.length) : -1);
   setCheer(0);
   if (!pressed) [aim.x, aim.y] = cfg.input.aimStart;
   [spotAt.x, spotAt.y] = cfg.input.aimStart;
@@ -1128,7 +1130,7 @@ function endBody() {
   ui.end(g, false);
   pay([["끝까지 치기", PAY.play], homerPay(g.homeRuns)]);
   const best = g.homeRuns > old.hr || (g.homeRuns === old.hr && g.best > old.best);
-  const away = ballKind() === "stress" ? gone(results.map((r) => r.outcome)) : [];
+  const away = ballKind() !== "plain" ? gone(results.map((r) => r.outcome)) : [];
   save("swing", { ...(best ? { hr: g.homeRuns, best: g.best } : old), kmh: Math.max(old.kmh, top) });
   ui.after(
     top ? `${away.length ? `홈런으로 보낸 것: ${away.join(", ")}. ` : ""}가장 빠른 스윙 ${top}km/h${best && g.homeRuns ? ", 내 최고 기록입니다" : ""}` : "휘두른 공이 없습니다",
@@ -1927,4 +1929,4 @@ void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promis
 
 // 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
 if (import.meta.env.DEV)
-  Object.assign(window, { derby: () => ({ phase, combo, t0, n: results.length, pitches, aim, inputs, results, landed, clock, fly, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuner = () => null) }) });
+  Object.assign(window, { derby: () => ({ phase, menu, combo, t0, n: results.length, pitches, aim, inputs, results, landed, clock, fly, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuner = () => null) }) });

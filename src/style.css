@@ -88,7 +88,12 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .menu .sheet { margin-top: auto; animation: rise 0.2s ease-out; }
 .menu:has(.tabs:not([hidden])) .sheet { padding-bottom: 16px; }
 .menu header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.back { display: grid; place-items: center; width: 44px; min-height: 44px; margin-left: -8px; }
+/* 뒤로와 나가기는 어느 화면에서든 왼쪽 위 같은 자리에 같은 동그라미로 있다 */
+.back, .clubpage .back { display: grid; place-items: center; flex: none; width: 44px; min-height: 44px; margin: 0; border-radius: 22px; background: oklch(0.27 0.03 262 / 0.85); }
+.menu.menu section:has(> .sheet > header > .back) .sheet { flex: 1 0 auto; margin-top: 0; padding-top: calc(var(--top) + 8px); }
+.menu.menu.menu .sheet > header.ctop.ctop:has(> .back) { position: relative; }
+.menu.menu.menu .sheet > header:has(> .back) { position: sticky; z-index: 3; top: 0; margin-top: calc(-8px - var(--top)); padding: calc(var(--top) + 8px) 0 8px; background: var(--deep); }
+.menu.menu .sheet:has(> header > .back) > :is(.quests, .news, .notes, .kings) { height: auto; max-height: none; overflow: visible; mask-image: none; -webkit-mask-image: none; } /* 긴 목록은 화면 전체가 함께 넘어간다 */
 /* 위: 나와 내 기록, 설정 */
 .hud { position: absolute; z-index: 2; left: var(--side); right: var(--side); top: calc(var(--top) + 12px); display: flex; align-items: center; gap: 8px; }
 .steps { display: block; margin-top: 8px; font: 500 var(--fs-m) / 1.45 var(--body); counter-reset: step; }
@@ -164,17 +169,28 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .go:disabled { color: var(--text); }
 .go:disabled::before { background: var(--tile); }
 .modes label:active span, .levels label:active span, .types label:active span { scale: 0.97; }
-.swingHow { padding-top: 8px; }
 /* 치는 방법을 보여 주는 움직이는 그림. scripts/howto로 만든다 */
-.film { display: block; width: 100%; height: auto; max-height: 136px; object-fit: cover; border-radius: 10px; background: var(--ink); }
-.film[hidden] { display: none; }
-.swingHow .filmSay { margin: 6px 0 0; color: var(--text); font-size: var(--fs-s); word-break: keep-all; }
-.swingHow .soon { margin-top: 4px; font-size: var(--fs-s); color: var(--clay); }
+.film { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--ink); }
+.safe { margin-top: 12px; color: var(--clay); font-size: var(--fs-s); font-weight: 700; }
+.mug { display: block; width: 48px; height: 48px; margin: 0 auto; background-size: 400% 400%; }
+.mug.pic { border: 3px solid oklch(0.93 0.02 85); border-radius: 50%; background: none; object-fit: cover; }
+.mypic { display: grid; place-items: center; }
+.balls .mypic, .balls label + label .mypic, .balls.whos .mypic { border-radius: 50%; background-color: var(--line); background-position: 50%; background-size: cover; }
+.mypic.on { box-shadow: inset 0 0 0 3px oklch(0.93 0.02 85); }
+.mypic.on .ic { display: none; }
+.picRow { display: flex; gap: 8px; margin-top: 8px; }
+.picRow[hidden] { display: none; }
+.picBall { display: block; width: min(280px, 44vh); aspect-ratio: 1; margin: 8px auto 0; touch-action: none; cursor: grab; }
+.picZoom { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; }
+.picZoom input { width: 100%; height: 44px; margin: 0; accent-color: var(--clay); }
+.mug.plain { border-radius: 50%; background-size: 1200% 100%; background-position: 90.9% 0; }
+.sheet > .balls { margin-top: 8px; }
+:is([data-s="body"], [data-s="pick"]) > .sheet > .link { margin-top: 8px; }
+[data-s="body"] .link[hidden] { display: none; }
 .levels.groups { grid-template-columns: 1fr 1fr; margin: 0 0 6px; }
 .groups span { min-height: 42px; font: 400 1.0625rem / 1 var(--head); }
 .modes label[hidden] { display: none; }
-.levels.plays { grid-template-columns: 1fr 1fr; margin: 0 0 4px; }
-.plays span { min-height: 38px; }
+.levels.plays { grid-template-columns: 1fr 1fr; }
 /* 20초 연타: 때린 수와 날아간 거리 */
 .combo { position: absolute; left: 0; right: 0; bottom: 14%; margin: 0; text-align: center; color: var(--text); text-shadow: 0 2px 3px var(--ink), 0 0 16px var(--ink); pointer-events: none; }
 .hint.low { top: auto; bottom: 16%; }
@@ -182,40 +198,27 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .combo span { margin-left: 4px; font: 400 1.75rem / 1 var(--head); }
 .swinging .rush p:not(.clock) { visibility: hidden; }
 /* 풀스윙에서 칠 공 */
-.balls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
+.balls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 4px; }
 .balls label { position: relative; min-width: 0; }
 .balls input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.balls span { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 6px; align-items: center; height: 100%; padding: 6px 8px 6px 6px; border-radius: 10px; background: var(--tile); color: var(--muted); }
-.balls i { grid-row: 1 / 3; width: 44px; height: 44px; background-size: 400% 400%; }
+.balls span { display: grid; justify-items: center; align-content: start; gap: 4px; height: 100%; padding: 8px 4px; text-align: center; border-radius: 10px; background: var(--tile); color: var(--muted); }
+.balls i { width: 44px; height: 44px; background-size: 400% 400%; }
 .balls label + label i { border-radius: 50%; background-size: 1200% 100%; background-position: 90.9% 0; }
 .balls[hidden] { display: none; }
-.balls.whos { grid-template-columns: repeat(4, 1fr); }
-.balls.whos span { grid-template-columns: 1fr; justify-items: center; padding: 4px 2px 6px; }
-.balls.whos i { grid-row: 1; border-radius: 0; background-size: 400% 400%; }
-.balls.whos b { grid-row: 2; font-size: 0.875rem; }
-.balls b { align-self: end; font: 400 0.9375rem / 1.1 var(--head); white-space: nowrap; }
-.balls small { align-self: start; font-size: 0.75rem; line-height: 1.25; word-break: keep-all; }
+.balls.whos { grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.balls.whos span { padding: 6px 1px; }
+.balls.whos label:not(:last-child) i { border-radius: 0; background-size: 400% 400%; }
+.balls.whos b { font-size: clamp(0.8125rem, 3.6vw, 0.9375rem); }
+.balls b { font: 400 0.9375rem / 1.1 var(--head); white-space: nowrap; }
+.balls small { font-size: 0.75rem; line-height: 1.25; word-break: keep-all; }
 .balls input:checked + span { box-shadow: 0 0 0 2px var(--text); color: var(--text); }
 .balls input:focus-visible + span { outline: 3px solid var(--clay); outline-offset: 2px; }
-/* 작은 폰에서는 공 설명을 접어 제목이 위쪽 줄과 겹치지 않게 한다 */
 @media (max-height: 680px) {
   .levels.groups { margin-bottom: 2px; }
   .groups span { min-height: 36px; }
-  .balls span { padding-block: 2px; }
-  .balls i { width: 38px; height: 38px; }
-  .balls small { display: none; }
-  .balls b { grid-row: 1 / 3; align-self: center; }
-  .film { max-height: 112px; }
   .modes img { height: 60px; }
-  .lead:has(~ .swingHow:not([hidden])) [data-id="about"] { display: none; }
-}
-/* 낮은 화면에서는 고른 칸에 이름이 있으므로 제목을 접는다 */
-@media (max-height: 680px) {
-  .lead:has(~ .swingHow:not([hidden])) { display: none; }
-}
-@media (max-height: 600px) {
-  .film { max-height: 78px; }
-  .swingHow .filmSay { display: none; }
+  [data-s="body"] .steps li { padding: 6px 0; font-size: var(--fs-s); }
+  .safe { margin-top: 8px; }
 }
 /* 버튼 모서리에 비스듬히 붙인 추천 스티커 */
 .hot { position: absolute; z-index: 1; top: -7px; right: -5px; padding: 4px 8px 5px; border-radius: 6px; background: var(--clay); box-shadow: 0 0 0 2px var(--ink), 0 3px 6px oklch(0 0 0 / 0.45); color: var(--ink); font: 400 0.8125rem / 1 var(--head); letter-spacing: -0.02em; transform: rotate(7deg); pointer-events: none; }
@@ -227,11 +230,12 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .levels input:checked + span { color: var(--text); }
 .levels input:checked + span::after { content: ""; position: absolute; bottom: 4px; width: 28px; height: 3px; background: var(--clay); }
 /* 치는 법. 첫 화면에는 지금 고른 것을 그림과 설명으로, 바꿀 때는 큰 버튼 두 개 */
-.how { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-top: 4px; padding: 6px 12px 6px 6px; border-radius: 10px; background: var(--tile); text-align: left; }
+.how { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 12px; width: 100%; min-height: 66px; margin-top: 4px; padding: 6px 12px 6px 6px; border-radius: 10px; background: var(--tile); text-align: left; }
 .how i { display: block; height: 48px; }
 .how .cut { height: 48px; width: 56px; }
 .how b { display: block; font-size: var(--fs-m); line-height: 1.3; }
 .how small { display: block; color: var(--muted); font-size: 0.75rem; line-height: 1.3; }
+.how:disabled { opacity: 1; }
 .how em { color: var(--clay); font-style: normal; font-size: var(--fs-s); font-weight: 700; }
 /* 치는 법 고르기: 한 방식이 1, 2, 3 세 칸 그림이다 */
 .ways { display: grid; gap: 12px; margin-top: 8px; }
@@ -744,7 +748,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 /* 대결과 실전의 점수. 혼자 치는 더비는 구장 전광판이 대신한다 */
 .bar {
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px;
-  padding: calc(var(--top) + 8px) var(--side) 28px; background: linear-gradient(var(--shade) 60%, transparent);
+  padding: calc(var(--top) + 8px) calc(var(--side) + 52px) 28px; background: linear-gradient(var(--shade) 60%, transparent);
 }
 .bar p { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 48px; }
 .team.b { justify-content: flex-end; }
@@ -788,8 +792,8 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .net:empty { display: none; }
 @media (max-height: 600px) { .net:not(.low) { margin-top: 21vh; } #ui:has(.word.huge) .net { visibility: hidden; } } /* 낮은 화면에서는 홈런 글자와 같은 자리다 */
 .exit {
-  position: absolute; left: max(8px, calc(50% - 228px)); top: calc(var(--top) + 8px); display: flex; align-items: center; justify-content: center; gap: 8px;
-  width: auto; min-width: 44px; min-height: 44px; padding: 0 8px; border-radius: 22px; background: oklch(0.18 0.022 262 / 0.6); font-size: var(--fs-s); pointer-events: auto;
+  position: absolute; left: max(var(--side), calc(50% - 220px)); top: calc(var(--top) + 8px); display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: auto; min-width: 44px; min-height: 44px; padding: 0 8px; border-radius: 22px; background: oklch(0.27 0.03 262 / 0.85); font-size: var(--fs-s); pointer-events: auto;
 }
 .exit:has(span:not(:empty)) { padding-right: 16px; background: var(--ink); }
 .exit span:empty { display: none; }
@@ -797,8 +801,6 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .exit[hidden] ~ .retry { display: none; }
 .retry { left: auto; right: max(8px, calc(50% - 228px)); }
 .cancel { left: auto; right: max(8px, calc(50% - 228px)); padding: 0 16px; }
-.bar:not([hidden]) ~ .exit { top: calc(var(--top) + 76px); }
-.rush:not([hidden]) ~ .exit { top: calc(var(--top) + 92px); }
 .rush:not([hidden]) ~ .pop:has(.huge) { top: calc(var(--top) + 112px); }
 
 /* 판정 문구: 빠르게 꽂히고, 읽을 동안 머물다 사라진다. 전광판 아래에 뜬다 */
@@ -1053,6 +1055,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .sheet > .ranks.rest { min-height: 48px; }
   .lead { margin-bottom: 12px; }
   .go { min-height: 56px; margin-top: 12px; }
+  .menu [data-s="home"] .go { min-height: 60px; padding-block: 4px; }
   .using, .menu [data-id="buy"] { min-height: 48px; margin-top: 6px; }
   .menu [data-s="bat"] .sheet { height: calc(100% - 124px); padding-top: 8px; padding-bottom: 14px; }
   .menu [data-s="bat"] h2 { font-size: 1.625rem; }
@@ -1201,7 +1204,8 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .picker .types svg { height: 30px; }
   .picker .types, .picker .arm, .picker .forms { margin-top: 5px; }
   .picker [data-id="kind"], .picker:not(.set) .howto { display: none; }
-  .lead { margin-bottom: 6px; }
+  .lead { min-height: 44px; margin-bottom: 6px; }
+  .menu .sheet > header:has(> .back) h2 { font-size: 1.5rem; }
   .menu [data-s="home"] .go small { line-height: 1.1; }
   .hello h2 { font-size: 2.5rem; }
   .hello img { display: none; }
@@ -1210,14 +1214,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .levels.groups { margin: 0; }
   .groups span { min-height: 26px; }
   .groups input:checked + span::after { bottom: 0; }
-  .swingHow { padding-top: 5px; }
-  .swingHow .balls { margin-bottom: 0; }
-  .swingHow .soon { margin-top: 2px; font-size: 0.8125rem; line-height: 1.25; }
-  .balls i { width: 28px; height: 28px; }
-  .balls span { grid-template-columns: 28px minmax(0, 1fr); padding: 2px 6px; }
-  .balls small { display: none; }
-  .balls b { align-self: center; grid-row: 1 / 3; }
-  .film, .swingHow .filmSay { display: none; } /* 치는 법은 경기에 들어가면 다시 나온다 */
+  [data-s="body"] .film { width: min(100%, 380px); }
   .modes img { height: 39px; object-position: 50% 12%; }
   .modes b { padding-top: 20px; padding-bottom: 6px; font-size: 0.75rem; }
   .levels { margin-top: 4px; }
@@ -1225,7 +1222,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .later { display: none; }
   .plan { margin-top: 4px; font-size: var(--fs-s); }
   .plan li { padding: 8px 0; }
-  .menu [data-s="home"] .go { min-height: 52px; margin-top: 4px; padding-block: 4px; }
+  .menu [data-s="home"] .go { min-height: 56px; margin-top: 4px; padding-block: 4px; }
   .tabs { padding: 0 8px var(--bottom); }
   .tabs button { min-height: 50px; gap: 1px; padding-bottom: 4px; font-size: 0.75rem; }
   .tab { width: 25px; height: 25px; }

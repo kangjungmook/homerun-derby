@@ -121,7 +121,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <p class="clock" role="timer" aria-label="남은 시간"><b data-id="clock"></b><i><i></i></i></p>
       <p><span data-id="rushRow"></span></p>
     </header>
-    <button type="button" class="exit" data-id="exit" aria-label="나가기" hidden>${ICON.close}<span></span></button>
+    <button type="button" class="exit" data-id="exit" aria-label="나가기" hidden>${ICON.back}<span></span></button>
     <button type="button" class="exit retry" data-id="retry" aria-label="처음부터 다시 하기" hidden>${ICON.again}<span></span></button>
     <button type="button" class="exit cancel" data-id="cancel" hidden></button>
     <p class="net" data-id="net" role="status"></p>

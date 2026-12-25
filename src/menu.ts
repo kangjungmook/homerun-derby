@@ -24,7 +24,8 @@ import filmCombo from "./assets/how-combo.webp";
 import filmFive from "./assets/how-five.webp";
 import stressArt from "./assets/stress.webp";
 import facesArt from "./assets/faces.webp";
-import { ballKind, playKind, TARGETS, victim } from "./stress";
+import { clampCrop, drawBall, dropPhoto, keepPhoto, openFile, photo, type Crop } from "./photo";
+import { ballKind, PHOTO, playKind, TARGETS, victim } from "./stress";
 import loadArt from "./assets/boot-hero.webp";
 import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
@@ -157,7 +158,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
+type Screen = "login" | "home" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "body" | "pick" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -221,28 +222,40 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <div class="levels foes" data-id="foes" role="radiogroup" aria-label="투수">
           ${BOSSES.map((b, i) => `<label><input type="radio" name="foe" value="${i}" aria-label="${b.name}" /><span></span></label>`).join("")}
         </div>
-        <div class="swingHow" data-id="bodyHow" hidden>
-          <div class="levels plays" role="radiogroup" aria-label="치는 방식">
-            <label><input type="radio" name="play" value="five" /><span>5구 치기</span></label>
-            <label><input type="radio" name="play" value="combo" /><span>20초 연타</span></label>
-          </div>
-          <div class="balls whos" data-id="whos" role="radiogroup" aria-label="때릴 것">
-            ${TARGETS.map((t, i) => `<label><input type="radio" name="who" value="${i}" /><span><i style="background-image:url(${stressArt});background-position:${(i * 100) / 3}% 0"></i><b>${t.name}</b></span></label>`).join("")}
-          </div>
-          <div class="balls" data-id="balls" role="radiogroup" aria-label="칠 공">
-            <label><input type="radio" name="ball" value="stress" /><span><i class="faces" style="background-image:url(${stressArt})"></i><b>스트레스 공</b><small>부장님, 야근, 월요일, 카드값</small></span></label>
-            <label><input type="radio" name="ball" value="plain" /><span><i class="faces" style="background-image:url(${facesArt})"></i><b>야구공</b><small>평소처럼 칩니다</small></span></label>
-          </div>
-          <img class="film" data-id="film" width="720" height="256" alt="" /><p class="note filmSay" data-id="filmSay"></p>
-          <p class="soon">폰을 놓치지 않게 꽉 쥐고, 주변을 먼저 살피세요</p>
-          <p class="note" data-id="bodyWhy" role="status"></p>
-          <button type="button" class="link" data-id="bodyOut" hidden>브라우저로 열기</button>
+        <div class="levels plays" data-id="plays" role="radiogroup" aria-label="치는 방식">
+          <label><input type="radio" name="play" value="five" /><span>5구 치기</span></label>
+          <label><input type="radio" name="play" value="combo" /><span>20초 연타</span></label>
         </div>
-        <button type="button" class="how" data-id="how"><i data-id="howArt"></i><span><b data-id="howName"></b><small data-id="howNote"></small></span><em>변경</em></button>
-        <p class="note later" data-id="more">새 난이도는 나중에 출시됩니다</p>
+        <button type="button" class="how" data-id="how"><i data-id="howArt"></i><span><b data-id="howName"></b><small data-id="howNote"></small></span><em data-id="howGo"></em></button>
         <button class="go" data-id="start"></button>
       </div>
     </section>
+    <section data-s="body" hidden><div class="sheet">
+      ${head(`<span data-id="bodyName"></span>`, `data-go="home"`)}
+      <img class="film" data-id="film" width="720" height="256" alt="" />
+      <ol class="steps" data-id="bodySteps"></ol>
+      <p class="safe">폰을 놓치지 않게 꽉 쥐고, 주변을 먼저 살피세요</p>
+      <p class="note" data-id="bodyWhy" role="status"></p>
+      <button type="button" class="link" data-id="bodyOut" hidden>브라우저로 열기</button>
+      <button type="button" class="go" data-id="bodyGo">센서 켜고 시작하기</button>
+    </div></section>
+    <section data-s="pick" hidden><div class="sheet">
+      ${head(`<span data-id="bodyPick"></span>`, `data-go="home"`)}
+      <div class="balls whos" data-id="whos" role="radiogroup" aria-label="때릴 것">
+        ${TARGETS.slice(0, PHOTO).map((t, i) => `<label><input type="radio" name="who" value="${i}" /><span><i style="background-image:url(${stressArt});background-position:${(i * 100) / 3}% 0"></i><b>${t.name}</b></span></label>`).join("")}
+        <label><input type="radio" name="who" value="${PHOTO}" /><span><i class="mypic">${ICON.camera}</i><b>내 사진</b></span></label>
+      </div>
+      <div class="balls" data-id="balls" role="radiogroup" aria-label="칠 공">
+        <label><input type="radio" name="ball" value="stress" /><span><i class="faces" style="background-image:url(${stressArt})"></i><b>스트레스 공</b><small>부장님, 야근, 월요일, 카드값</small></span></label>
+        <label><input type="radio" name="ball" value="plain" /><span><i class="faces" style="background-image:url(${facesArt})"></i><b>야구공</b><small>평소처럼 칩니다</small></span></label>
+        <label><input type="radio" name="ball" value="photo" /><span><i class="mypic">${ICON.camera}</i><b>내 사진</b><small>공에 넣습니다</small></span></label>
+      </div>
+      <p class="picRow" data-id="picRow" hidden><button type="button" class="link" data-id="picNew">사진 바꾸기</button><button type="button" class="link" data-id="picDrop">사진 지우기</button></p>
+      <input type="file" accept="image/*" data-id="picFile" hidden />
+      <p class="note" data-id="pickWhy" role="status"></p>
+      <button type="button" class="go" data-go="home">이걸로 하기</button>
+      <button type="button" class="link" data-go="body">치는 방법 보기</button>
+    </div></section>
     <section data-s="bat" hidden>
       <div class="hud"><div class="sides" role="group" aria-label="상점과 장비"><button type="button" data-side="shop">상점</button><button type="button" data-side="gear">장비</button></div><button type="button" class="purse" data-go="earn" aria-label="코인 모으기"><i class="coin"></i><b class="mycoins"></b><span class="gain">모으기</span></button></div>
       <div class="sheet">
@@ -436,6 +449,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="card" data-id="mergedMe"></div>
       <button type="button" class="go" data-id="noticeGo">순위 보기</button>
       <button type="button" class="link quit" data-id="noticeShut">닫기</button>
+    </div></dialog>
+    <dialog class="notice" data-id="picBox" aria-labelledby="picName"><div>
+      <h3 id="picName">공에 넣을 자리</h3>
+      <p>사진을 밀어서 맞추세요. 사진은 이 폰에만 저장됩니다</p>
+      <canvas class="picBall" data-id="picBall" width="560" height="560"></canvas>
+      <label class="picZoom"><span>크기</span><input type="range" min="1" max="5" step="0.01" data-id="picZoom" /></label>
+      <button type="button" class="go" data-id="picOk">이 사진 쓰기</button>
+      <button type="button" class="link quit" data-id="picShut">취소</button>
     </div></dialog>`;
   root.append(box);
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => box.querySelector<T>(`[data-id="${id}"]`)!;
@@ -676,6 +697,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     for (const b of box.querySelectorAll<HTMLElement>(".tabs [data-go]")) b.ariaCurrent = b.dataset.go === tab ? "page" : null;
     if (s === "home" || s === "settings") home();
     if (s === "settings") drawOpen();
+    if (s === "body") drawBody();
+    if (s === "pick") drawPick();
     if (s === "profile") {
       if (peeked) $("profileBack").dataset.go = visitedFrom;
       else $("profileBack").dataset.go = "home";
@@ -926,14 +949,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       save("swingPlay", i.value);
       home();
     });
-  for (const i of box.querySelectorAll<HTMLInputElement>("[name=who]")) {
-    i.checked = Number(i.value) === victim();
-    i.addEventListener("change", () => save("swingWho", Number(i.value)));
-  }
-  for (const i of box.querySelectorAll<HTMLInputElement>("[name=ball]")) {
-    i.checked = i.value === ballKind();
-    i.addEventListener("change", () => save("swingBall", i.value));
-  }
+  for (const i of box.querySelectorAll<HTMLInputElement>(`[name=who]:not([value="${PHOTO}"]), [name=ball]:not([value=photo])`))
+    i.addEventListener("change", () => {
+      save(i.name === "who" ? "swingWho" : "swingBall", i.name === "who" ? Number(i.value) : i.value);
+      drawPick();
+    });
   for (const i of box.querySelectorAll<HTMLInputElement>("[name=foe]"))
     i.addEventListener("change", () => {
       foe = Number(i.value);
@@ -964,7 +984,93 @@ export function createMenu(root: HTMLElement, on: Actions) {
     then = go;
     show("way");
   };
+  /** 풀스윙의 두 가지를 치는 방법을 한 번이라도 봤는가 */
+  const watched = () => load<string[]>("filmSeen", []);
+  function drawBody() {
+    const combo = playKind() === "combo";
+    $("bodyName").textContent = combo ? "20초 연타" : "5구 치기";
+    $("film").setAttribute("src", combo ? filmCombo : filmFive); // 이 화면을 열기 전에는 받지 않는다
+    $("bodySteps").replaceChildren(...(combo
+      ? ["폰을 두 손으로 꽉 쥐고 시작 소리를 기다립니다", "손목으로 짧게 계속 휘둘러 때립니다", "지금이 뜨면 온 힘으로 마지막 한 방"]
+      : ["소리를 크게 켭니다. 소리를 듣고 칩니다", "폰을 두 손으로 꽉 쥐고 기다립니다", "딱, 딱 다음 박자에 온 힘으로 휘두릅니다"]
+    ).map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    $("bodyWhy").textContent = DEVICE === "desktop" ? `폰을 휘두르는 경기입니다. 폰에서 ${location.host}를 열어 주세요` : "";
+    $("bodyGo").hidden = DEVICE === "desktop";
+    $("bodyOut").hidden = true;
+    save("filmSeen", [...new Set([...watched(), playKind()])]);
+  }
+  /** 무엇을 칠지 고르는 화면. 경기는 첫 화면의 시작 버튼으로만 시작한다 */
+  function drawPick() {
+    const combo = playKind() === "combo", pic = photo();
+    $("bodyPick").textContent = combo ? "때릴 것 고르기" : "칠 공 고르기";
+    $("whos").hidden = !combo;
+    $("balls").hidden = combo;
+    $("pickWhy").textContent = "";
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=who]")) i.checked = Number(i.value) === victim();
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=ball]")) i.checked = i.value === ballKind();
+    for (const el of box.querySelectorAll<HTMLElement>(".mypic")) {
+      el.classList.toggle("on", !!pic);
+      el.style.backgroundImage = pic ? `url(${pic})` : "";
+    }
+    $("picRow").hidden = !pic || (combo ? victim() !== PHOTO : ballKind() !== "photo");
+  }
+  // 내 사진: 고르고, 자리를 맞추고, 공에 넣는다
+  let picImg: HTMLImageElement | null = null, crop: Crop = { x: 0.5, y: 0.5, zoom: 1 };
+  const [picFile, picBall, picZoom, picBox] = [$<HTMLInputElement>("picFile"), $<HTMLCanvasElement>("picBall"), $<HTMLInputElement>("picZoom"), $<HTMLDialogElement>("picBox")];
+  const usePhoto = () => {
+    save(playKind() === "combo" ? "swingWho" : "swingBall", playKind() === "combo" ? PHOTO : "photo");
+    drawPick();
+  };
+  const drawPic = () => {
+    crop = clampCrop(crop, picImg!.width, picImg!.height);
+    const g = picBall.getContext("2d")!;
+    g.clearRect(0, 0, 560, 560);
+    drawBall(g, picImg!, 0, 0, 560, 0, crop);
+  };
+  for (const i of box.querySelectorAll<HTMLInputElement>(`[name=who][value="${PHOTO}"], [name=ball][value=photo]`))
+    i.addEventListener("change", () => {
+      if (photo()) return usePhoto();
+      drawPick(); // 사진을 고를 때까지는 하던 것이 골라져 있다
+      picFile.click();
+    });
+  $("picNew").addEventListener("click", () => picFile.click());
+  $("picDrop").addEventListener("click", () => {
+    dropPhoto();
+    drawPick();
+  });
+  picFile.addEventListener("change", async () => {
+    const f = picFile.files?.[0];
+    picFile.value = ""; // 같은 사진을 다시 골라도 열리게 한다
+    if (!f) return;
+    try {
+      picImg = await openFile(f);
+      crop = { x: 0.5, y: 0.5, zoom: 1 };
+      picZoom.value = "1";
+      picBox.showModal();
+      drawPic();
+    } catch (e) { $("pickWhy").textContent = (e as Error).message; }
+  });
+  picZoom.addEventListener("input", () => {
+    crop.zoom = Number(picZoom.value);
+    drawPic();
+  });
+  picBall.addEventListener("pointerdown", (e) => picBall.setPointerCapture(e.pointerId));
+  picBall.addEventListener("pointermove", (e) => {
+    if (!picImg || !picBall.hasPointerCapture(e.pointerId)) return;
+    const per = Math.min(picImg.width, picImg.height) / crop.zoom / (picBall.clientWidth * 0.62); // 화면 1px이 사진의 몇 px인가
+    crop.x -= (e.movementX * per) / picImg.width;
+    crop.y -= (e.movementY * per) / picImg.height;
+    drawPic();
+  });
+  $("picOk").addEventListener("click", () => {
+    keepPhoto(picImg!, crop);
+    picBox.close();
+    usePhoto();
+  });
+  $("picShut").addEventListener("click", () => picBox.close());
+  $("bodyGo").addEventListener("click", () => void swinging());
   $("how").addEventListener("click", () => {
+    if (mode === "swing") return show("pick");
     then = () => show("home");
     show("way");
   });
@@ -974,12 +1080,21 @@ export function createMenu(root: HTMLElement, on: Actions) {
       then();
     });
 
+  let drawn = "";
   function home() {
-    $("how").hidden = mode === "save" || mode === "swing"; // 던지는 경기에서는 치지 않는다
-    const { name, note, art } = WAY[settings.way || "up"];
+    // 어느 경기를 골라도 줄 수가 같다. 그래야 고를 때마다 화면이 오르내리지 않는다
+    const way = WAY[settings.way || "up"], combo = playKind() === "combo";
+    const five = { stress: "스트레스 공", plain: "야구공", photo: "내 사진 공" }[ballKind()];
+    const face = (n: number) => n === PHOTO ? `<img class="mug pic" src="${photo()}" alt="" />` : `<b class="mug" style="background-image:url(${stressArt});background-position:${(n * 100) / 3}% 0"></b>`;
+    const [name, note, art, go] = mode === "save" ? ["공 던지기", "공을 고르고, 누른 채 코스를 잡고 뗍니다", `<b class="mug plain" style="background-image:url(${facesArt})"></b>`, ""]
+      : mode === "swing" ? (combo ? [`${victim() === PHOTO ? "내 사진" : TARGETS[victim()].name} 때리기`, "손목으로 계속 때리고 온 힘으로 마지막 한 방", face(victim()), "변경"]
+        : [five, "딱, 딱 다음 박자에 폰을 휘두릅니다", ballKind() !== "plain" ? face(ballKind() === "photo" ? PHOTO : 0) : `<b class="mug plain" style="background-image:url(${facesArt})"></b>`, "변경"])
+      : [way.name, way.note, way.art[2], "변경"];
     $("howName").textContent = name;
     $("howNote").textContent = note;
-    if ($("howArt").dataset.way !== name) [$("howArt").dataset.way, $("howArt").innerHTML] = [name, art[2]];
+    $("howGo").textContent = go;
+    $<HTMLButtonElement>("how").disabled = !go;
+    if (drawn !== art) $("howArt").innerHTML = drawn = art;
     const real = mode === "real";
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode], [name=level]")) i.checked = i.value === mode || i.value === level;
     const group = groupOf(mode);
@@ -989,16 +1104,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const now = Math.min(BOSSES.length, load("beaten", 0));
     if (now !== beaten) foe = Math.min(beaten = now, BOSSES.length - 1); // 한 명을 이기면 다음 투수를 고른 채로 둔다
     const boss = mode === "boss";
-    $("bodyHow").hidden = mode !== "swing";
-    const combo = playKind() === "combo";
+    $("plays").hidden = mode !== "swing";
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=play]")) i.checked = i.value === playKind();
-    $("whos").hidden = !combo;
-    $("balls").hidden = combo;
-    const film = combo ? filmCombo : filmFive;
-    if (mode === "swing" && $("film").getAttribute("src") !== film) $("film").setAttribute("src", film); // 고르기 전에는 받지 않는다
-    $("filmSay").textContent = combo ? "손목으로 계속 때리다가, 지금이 뜨면 온 힘으로" : "소리를 켜고 딱, 딱 다음 박자에 휘두르세요";
     $("levels").hidden = boss || mode === "swing";
-    $("foes").hidden = $("more").hidden = !boss;
+    $("foes").hidden = !boss;
     box.querySelectorAll<HTMLInputElement>("[name=foe]").forEach((i, n) => {
       i.checked = n === foe;
       i.disabled = n > beaten;
@@ -1009,7 +1118,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("about").textContent = boss ? b.note : mode === "swing" && combo ? "눈앞의 얼굴을 20초 동안 때립니다" : MODE[mode][1];
     $("wear").hidden = !boss || foe >= beaten;
     $("wear").textContent = load("uniform", -1) === foe ? "내 옷 입기" : "이 유니폼 입기";
-    $("start").textContent = boss ? "도전하기" : mode === "swing" ? "센서 켜고 시작하기" : "경기 시작";
+    $("start").textContent = boss ? "도전하기" : mode === "swing" && DEVICE === "desktop" ? "치는 방법 보기" : mode === "swing" && !watched().includes(playKind()) ? "치는 방법 보고 시작" : "경기 시작";
     const shut = door(mode);
     $<HTMLButtonElement>("start").disabled = shut;
     if (shut) $("start").textContent = "지금은 쉬는 경기입니다";
@@ -1464,17 +1573,21 @@ export function createMenu(root: HTMLElement, on: Actions) {
   };
   /** 센서를 켜고 바로 시작한다. 아이폰은 버튼을 누른 이 자리에서 허용할지 묻는다 */
   const swinging = async () => {
-    const [go, why] = [$<HTMLButtonElement>("start"), $("bodyWhy")];
-    if (DEVICE === "desktop") return void (why.textContent = `폰을 휘두르는 경기입니다. 폰에서 ${location.host}를 열어 주세요`);
+    if (DEVICE === "desktop" || !watched().includes(playKind())) return show("body");
+    const [go, why] = [$<HTMLButtonElement>("bodyGo"), $("bodyWhy")];
+    const say = (t: string) => {
+      if (box.querySelector<HTMLElement>('[data-s="body"]')!.hidden) show("body"); // 까닭은 치는 방법 화면에 적는다
+      why.textContent = t;
+    };
     go.disabled = true;
     why.textContent = "";
     const got = await on.swing().catch(() => "none" as const);
     go.disabled = false;
     if (got === "ok") return void (box.hidden = true);
-    $("bodyOut").hidden = !inApp || !outside();
-    why.textContent = inApp ? "이 앱 안에서는 센서를 쓸 수 없습니다. Safari나 Chrome으로 열어 주세요"
+    say(inApp ? "이 앱 안에서는 센서를 쓸 수 없습니다. Safari나 Chrome으로 열어 주세요"
       : got === "denied" ? "센서를 허용해야 칠 수 있습니다. 게임을 완전히 닫았다가 다시 열고 허용을 눌러 주세요"
-      : "움직임 센서를 찾지 못했습니다. 다른 폰에서 열어 주세요";
+      : "움직임 센서를 찾지 못했습니다. 다른 폰에서 열어 주세요");
+    $("bodyOut").hidden = !inApp || !outside();
   };
   $("bodyOut").addEventListener("click", () => void (location.href = outside()));
   $("start").addEventListener("click", () => (mode === "swing" ? void swinging() : mode === "save" ? start() : choosing(start)));

@@ -18,6 +18,8 @@ import type { Arm as Form } from "../sim/pitch";
 import { createRunners } from "./runners";
 import { buildStadium } from "./stadium";
 import stressArt from "../assets/stress.webp";
+import { ballSheet } from "../photo";
+import { PHOTO } from "../stress";
 import { mixSwing, newSwing, swingAt } from "./swing";
 
 const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
@@ -127,6 +129,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   const face = new THREE.Sprite(new THREE.SpriteMaterial({ map: faces, transparent: true, depthWrite: false }));
   face.visible = false;
   scene.add(face);
+  let snap: THREE.CanvasTexture | null = null; // 고른 사진을 박은 공
   let faceNo = -1;
   let hurtFor = -1; // 맞은 뒤 흐른 시간 (초). 맞기 전에는 -1
   let hung = -1; // 연타: 눈앞에 떠서 맞는 동안의 망가진 정도(0~2). 아니면 -1
@@ -134,7 +137,11 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   let flat = 0; // 납작하게 눌린 정도
   const HANG = new THREE.Vector3(0.12, 1.02, -0.5);
   const sway3 = new THREE.Vector3(), rush3 = new THREE.Vector3(); // 맞아서 밀려난 거리와 빠르기. 용수철처럼 돌아온다
-  const turnFace = () => faces.offset.set(faceNo / 4, 1 - ((hurtFor >= 0 ? 3 : Math.max(0, hung)) + 1) / 4);
+  const turnFace = () => {
+    const mine = faceNo === PHOTO && snap;
+    face.material.map = mine || faces;
+    face.material.map.offset.set(mine ? 0 : faceNo / 4, 1 - ((hurtFor >= 0 ? 3 : Math.max(0, hung)) + 1) / 4);
+  };
   const showFace = (dt: number) => {
     face.visible = faceNo >= 0 && ball.visible;
     ball.material.visible = faceNo < 0;
@@ -719,6 +726,15 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       trailPts.length = 0;
     },
     /** 공 대신 보일 얼굴. -1이면 그냥 야구공이다 */
+    /** 고른 사진을 공에 다시 입힌다. 경기를 시작하기 전에 부른다 */
+    async photo() {
+      const sheet = await ballSheet();
+      snap?.dispose();
+      snap = new THREE.CanvasTexture(sheet);
+      snap.colorSpace = THREE.SRGBColorSpace;
+      snap.repeat.set(1, 1 / 4);
+      renderer.initTexture(snap);
+    },
     setFace(n: number) {
       if (n >= 0 && !faces.image) {
         const art = new Image();

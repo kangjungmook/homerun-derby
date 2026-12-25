@@ -9,14 +9,13 @@
 .clubpage.busy :is(.go, .join) { opacity: 0.6; }
 .clubpage .stage { flex: 1 1 0; min-height: 90px; position: relative; pointer-events: none; }
 .clubpage .sheet { margin-top: 0; flex: none; }
-.clubpage .sheet.full { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 10px; }
+.clubpage .sheet.full { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: calc(var(--top) + 8px); }
 .clubpage .sheet.full::before { display: none; }
 .clubpage .sheet.full > * { flex: none; }
 .clubpage .ctop { min-height: 48px; margin: 0 0 8px; justify-content: space-between; }
 .clubpage .ctop h2 { font: 400 1.75rem / 1.1 var(--poster); letter-spacing: -0.01em; margin-right: auto; }
 .clubpage .boards { gap: 16px; }
-.clubpage .over { position: absolute; z-index: 3; top: 10px; left: 14px; margin: 0; filter: drop-shadow(0 1px 3px var(--ink)); }
-.clubpage .over.right { left: auto; right: 10px; }
+.clubpage .over { position: absolute; z-index: 3; top: calc(var(--top) + 8px); left: var(--side); margin: 0; filter: drop-shadow(0 1px 3px var(--ink)); }
 .clubpage .bad:empty { display: none; }
 .clubpage .bad { color: oklch(0.8 0.14 30); }
 .clubpage .mid { text-align: center; margin: 12px 0 0; }
@@ -303,7 +302,7 @@
   .clubpage .names { margin-top: 0; }
   .clubpage .title .crest { margin-top: 0; }
   .clubpage .bigcrest { display: none; }
-  .clubpage .over { position: static; }
+  .clubpage .over { position: static; margin: calc(var(--top) + 8px) 0 0 var(--side); }
 }
 .clubpage .go .coin { margin-right: 8px; box-shadow: inset 0 0 0 0.12em oklch(0.6 0.12 70), inset 0 0 0 0.24em oklch(0.88 0.11 90); }
 .clubpage .go:disabled { opacity: 1; color: var(--muted); filter: none; color: var(--text); background: var(--tile); }
