@@ -100,8 +100,11 @@ const MODE: Record<Pick, [string, string]> = {
   real: ["실전 야구", "9회말 공격에서 역전합니다"],
   save: ["투수 등판", "앞선 9회말, 3아웃까지 막습니다"],
   boss: ["도장깨기", ""],
-  swing: ["진짜 스윙", "폰을 배트처럼 휘둘러 5구를 칩니다"],
+  swing: ["풀스윙", "폰을 배트처럼 진짜로 휘둘러 5구를 칩니다"],
 };
+
+/** 추천 스티커를 붙일 경기 */
+const HOT: Pick = "swing";
 
 /** 치는 법: 이름, 설명, 움직이는 그림 */
 const WAY: Record<Exclude<Way, "">, { name: string; note: string; steps: [string, string, string]; art: string[] }> = {
@@ -146,7 +149,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "body" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
+type Screen = "login" | "home" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -167,7 +170,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const ig = instaLink(navigator.userAgent, navigator.maxTouchPoints, installed);
   const insta = (inside: string, more = "") => `<a class="insta" href="${ig.href}"${ig.blank ? ` target="_blank"` : ""} rel="noopener"${more}><i>${ICON.insta}</i><span>${inside}</span></a>`;
   const tile = (k: Pick, art: string) =>
-    `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span></label>`;
+    `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span>${k === HOT ? `<em class="hot">추천</em>` : ""}</label>`;
   box.innerHTML = `
     <section data-s="login" hidden><div class="sheet hello">
       <img src="/icon-192.png" alt="" width="72" height="72" />
@@ -206,6 +209,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
         </div>
         <div class="levels foes" data-id="foes" role="radiogroup" aria-label="투수">
           ${BOSSES.map((b, i) => `<label><input type="radio" name="foe" value="${i}" aria-label="${b.name}" /><span></span></label>`).join("")}
+        </div>
+        <div class="swingHow" data-id="bodyHow" hidden>
+          <ol class="steps"><li>소리를 크게 켭니다. 소리를 듣고 칩니다</li><li>폰을 두 손으로 꽉 쥐고 기다립니다</li><li>딱, 딱 다음 박자에 온 힘으로 휘두릅니다</li></ol>
+          <p class="soon">폰을 놓치지 않게 꽉 쥐고, 주변을 먼저 살피세요</p>
+          <p class="note" data-id="bodyWhy" role="status"></p>
+          <button type="button" class="link" data-id="bodyOut" hidden>브라우저로 열기</button>
         </div>
         <button type="button" class="how" data-id="how"><i data-id="howArt"></i><span><b data-id="howName"></b><small data-id="howNote"></small></span><em>변경</em></button>
         <p class="note later" data-id="more">새 난이도는 나중에 출시됩니다</p>
@@ -373,14 +382,6 @@ export function createMenu(root: HTMLElement, on: Actions) {
       ${head("치는 법을 고르세요", `data-go="home"`)}
       <div class="ways">${Object.entries(WAY).map(([k, w]) => `<button type="button" class="way" data-way="${k}"><b>${w.name}</b>${w.steps.map((t, i) => `<span>${w.art[i]}<em>${i + 1}</em><small>${t}</small></span>`).join("")}</button>`).join("")}</div>
       <p class="note later">첫 화면에서 다시 바꿀 수 있습니다</p>
-    </div></section>
-    <section data-s="body" hidden><div class="sheet">
-      ${head("진짜 스윙", `data-go="home"`)}
-      <ol class="steps"><li>소리를 크게 켭니다. 화면이 아니라 소리를 듣고 칩니다</li><li>폰을 두 손으로 배트처럼 꽉 쥡니다</li><li>딱, 딱 소리 다음 세 번째 박자에 온 힘으로 휘두릅니다</li></ol>
-      <p class="soon">폰을 놓치면 위험합니다. 주변에 사람과 물건이 없는지 먼저 보세요</p>
-      <p class="note" data-id="bodyWhy" role="status"></p>
-      <button type="button" class="link" data-id="bodyOut" hidden>브라우저로 열기</button>
-      <button type="button" class="go" data-id="bodyGo">센서 켜고 시작하기</button>
     </div></section>
     <section data-s="install" hidden><div class="sheet">
       ${head("앱으로 설치하기", `data-go="home" data-id="installBack"`)}
@@ -941,6 +942,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const now = Math.min(BOSSES.length, load("beaten", 0));
     if (now !== beaten) foe = Math.min(beaten = now, BOSSES.length - 1); // 한 명을 이기면 다음 투수를 고른 채로 둔다
     const boss = mode === "boss";
+    $("bodyHow").hidden = mode !== "swing";
     $("levels").hidden = boss || mode === "swing";
     $("foes").hidden = $("more").hidden = !boss;
     box.querySelectorAll<HTMLInputElement>("[name=foe]").forEach((i, n) => {
@@ -953,7 +955,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("about").textContent = boss ? b.note : MODE[mode][1];
     $("wear").hidden = !boss || foe >= beaten;
     $("wear").textContent = load("uniform", -1) === foe ? "내 옷 입기" : "이 유니폼 입기";
-    $("start").textContent = boss ? "도전하기" : "경기 시작";
+    $("start").textContent = boss ? "도전하기" : mode === "swing" ? "센서 켜고 시작하기" : "경기 시작";
     const shut = door(mode);
     $<HTMLButtonElement>("start").disabled = shut;
     if (shut) $("start").textContent = "지금은 쉬는 경기입니다";
@@ -1404,10 +1406,12 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (mode === "boss") on.boss(foe);
     else if (mode === "save") on.save(level);
     else if (mode === "rush") on.rush(level);
-    else if (mode !== "swing") on.solo(level, mode); // 진짜 스윙은 센서를 켜는 버튼에서 시작한다
+    else if (mode !== "swing") on.solo(level, mode); // 풀스윙은 센서를 켜는 버튼에서 시작한다
   };
-  $("bodyGo").addEventListener("click", async () => {
-    const [go, why] = [$<HTMLButtonElement>("bodyGo"), $("bodyWhy")];
+  /** 센서를 켜고 바로 시작한다. 아이폰은 버튼을 누른 이 자리에서 허용할지 묻는다 */
+  const swinging = async () => {
+    const [go, why] = [$<HTMLButtonElement>("start"), $("bodyWhy")];
+    if (DEVICE === "desktop") return void (why.textContent = `폰을 휘두르는 경기입니다. 폰에서 ${location.host}를 열어 주세요`);
     go.disabled = true;
     why.textContent = "";
     const got = await on.swing().catch(() => "none" as const);
@@ -1416,10 +1420,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("bodyOut").hidden = !inApp || !outside();
     why.textContent = inApp ? "이 앱 안에서는 센서를 쓸 수 없습니다. Safari나 Chrome으로 열어 주세요"
       : got === "denied" ? "센서를 허용해야 칠 수 있습니다. 게임을 완전히 닫았다가 다시 열고 허용을 눌러 주세요"
-      : "이 기기에는 움직임 센서가 없습니다. 폰에서 열어 주세요";
-  });
+      : "움직임 센서를 찾지 못했습니다. 다른 폰에서 열어 주세요";
+  };
   $("bodyOut").addEventListener("click", () => void (location.href = outside()));
-  $("start").addEventListener("click", () => (mode === "swing" ? show("body") : mode === "save" ? start() : choosing(start)));
+  $("start").addEventListener("click", () => (mode === "swing" ? void swinging() : mode === "save" ? start() : choosing(start)));
   const picked = () => box.querySelector<HTMLInputElement>("[name=duel]:checked")!.value as Mode;
   const powers = $<HTMLInputElement>("powers");
   const able = () => {

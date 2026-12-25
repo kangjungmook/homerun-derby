@@ -218,7 +218,7 @@ export function whip() {
   burst("highpass", 2600, 2000, 0.7, 0.24, 0.001, 0.03, 0.075);
 }
 
-/** 진짜 스윙의 박자. 딱, 딱 다음 세 번째 박자에 공이 온다 */
+/** 풀스윙의 박자. 딱, 딱 다음 세 번째 박자에 공이 온다 */
 export function beat(strong: boolean) {
   burst("bandpass", strong ? 1900 : 1300, strong ? 1500 : 1000, 2.2, 1.1, 0.001, 0.05);
   ring(strong ? 1180 : 790, 0.4, 0.09);

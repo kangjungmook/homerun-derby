@@ -1108,7 +1108,7 @@ function endRush() {
   ui.after(top ? "이 난이도의 내 최고 기록입니다" : "", ["다시 하기", () => newGame()], ["메뉴로", () => toMenu()]);
 }
 
-/** 진짜 스윙 5구가 끝났다 */
+/** 풀스윙 5구가 끝났다 */
 function endBody() {
   showScore(results.length);
   const g = tally(results), top = Math.max(0, ...cuts), old = load("swing", { hr: 0, best: 0, kmh: 0 });
@@ -1122,7 +1122,7 @@ function endBody() {
     top ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 폰 휘둘러서 홈런 ${g.homeRuns}개, 스윙 ${top}km/h 나왔다. 이겨 봐`)] : null,
   );
 }
-/** 진짜 스윙이 골라진 채로 열리는 주소를 보낸다 */
+/** 풀스윙이 골라진 채로 열리는 주소를 보낸다 */
 async function dare(text: string) {
   const url = `${location.origin}/?play=swing`;
   try {

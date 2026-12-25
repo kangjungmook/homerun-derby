@@ -164,7 +164,13 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .go:disabled { color: var(--text); }
 .go:disabled::before { background: var(--tile); }
 .modes label:active span, .levels label:active span, .types label:active span { scale: 0.97; }
-/* 진짜 스윙은 폰을 휘두른 뒤 멀리서 화면을 본다 */
+.swingHow { padding-top: 8px; }
+.swingHow .steps li { grid-template-columns: 24px 1fr; padding: 5px 0; border: 0; font-size: var(--fs-s); }
+.swingHow .steps li::before { font-size: 1.125rem; }
+.swingHow .soon { margin-top: 4px; font-size: var(--fs-s); color: var(--clay); }
+/* 버튼 모서리에 비스듬히 붙인 추천 스티커 */
+.hot { position: absolute; z-index: 1; top: -7px; right: -5px; padding: 4px 8px 5px; border-radius: 6px; background: var(--clay); box-shadow: 0 0 0 2px var(--ink), 0 3px 6px oklch(0 0 0 / 0.45); color: var(--ink); font: 400 0.8125rem / 1 var(--head); letter-spacing: -0.02em; transform: rotate(7deg); pointer-events: none; }
+/* 풀스윙은 폰을 휘두른 뒤 멀리서 화면을 본다 */
 .swinging .word small { font-size: clamp(1.25rem, 6vw, 1.75rem); line-height: 1.35; }
 /* 난이도는 상자 없이 글자만. 고른 것 밑에 주황 줄이 선다 */
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
@@ -1152,8 +1158,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .hello img { display: none; }
   .lead h2 { font-size: 1.75rem; }
   .lead > p:nth-of-type(1), .top small { display: none; }
-  [data-s="body"] .steps { margin-top: 0; }
-  [data-s="body"] .steps li { padding: 3px 0; line-height: 1.3; }
+  .swingHow .steps li { padding: 1px 0; }
   .modes img { height: 48px; object-position: 50% 12%; }
   .modes b { padding-top: 20px; padding-bottom: 6px; font-size: 0.75rem; }
   .levels { margin-top: 4px; }

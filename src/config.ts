@@ -216,7 +216,7 @@ export const REAL_BAT: { input: Partial<Config["input"]>; swing: Record<Level, P
 };
 
 /**
- * 폰을 휘둘러 치는 진짜 스윙. 화면을 못 보고 소리에 맞춰 치므로 공은 느리고 고르게 오고, 타이밍은 넉넉하다.
+ * 폰을 휘둘러 치는 풀스윙. 화면을 못 보고 소리에 맞춰 치므로 공은 느리고 고르게 오고, 타이밍은 넉넉하다.
  * 대신 온 힘으로 휘둘러야 담장을 넘는다
  */
 export const BODY_BAT: { pitch: Partial<Config["pitch"]>; swing: Partial<Config["swing"]>; input: Partial<Config["input"]>; pull: number } = {

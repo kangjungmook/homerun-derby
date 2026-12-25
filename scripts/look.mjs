@@ -1,7 +1,7 @@
 // 게임을 크롬으로 직접 해 보고, 화면과 빠르기를 한 번에 확인한다. 개발 서버(npm run dev)를 켜 둔 채 쓴다.
 //   npm run look            조준하고 떼기로
 //   npm run look -- up      위로 휘두르기로
-//   npm run look -- swing   진짜 스윙을 가짜 센서 값으로
+//   npm run look -- swing   풀스윙을 가짜 센서 값으로
 // 크롬은 하나만 띄우고 화면 크기마다 창을 연다 (탭으로 열면 가려진 탭이 멈춘다). 시간은 진짜로 기다리지 않고 게임의 시계를 돌린다.
 // 화면은 .vite/look-<치는 법>.png 한 장에 모은다
 import { spawn } from "node:child_process";
@@ -135,7 +135,7 @@ const popup = (width, height) => new Promise((ok) => {
   browser.send(JSON.stringify({ id, method: "Target.createTarget", params: { url: "about:blank", newWindow: true, width, height } }));
 });
 
-async function open(w, h, url) {
+async function open(w, h, url, userAgent) {
   const { targetId } = await popup(w, h);
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/devtools/page/${targetId}`);
   await new Promise((r) => (ws.onopen = r));
@@ -162,16 +162,17 @@ async function open(w, h, url) {
   await send("Network.setBlockedURLs", { urls: ["*://*.google.com*", "*://*.gstatic.com*"] });
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1.5, mobile: false });
   if (url) await send("Page.addScriptToEvaluateOnNewDocument", { source: INJECT });
+  if (userAgent) await send("Emulation.setUserAgentOverride", { userAgent });
   await send("Page.navigate", { url: url ?? "about:blank" });
   return { send, run, shot: async () => (await send("Page.captureScreenshot", { format: "png" })).data };
 }
 
 const shots = [];
-/** 진짜 스윙 5구: 정확히, 너무 일찍, 가만히, 살살, 조금 늦게 */
+/** 풀스윙 5구: 정확히, 너무 일찍, 가만히, 살살, 조금 늦게 */
 async function checkSwing([w, h], first) {
-  const { run, shot } = await open(w, h, `${SITE}/?seed=74&play=swing`);
+  const { run, shot } = await open(w, h, `${SITE}/?seed=74&play=swing`, "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Safari/537.36");
   for (let i = 0; ; i++) {
-    if (await run(`!!window.derby && !!document.querySelector("[data-id=bodyGo]") && !document.querySelector("#boot:not(.done)")`).catch(() => false)) break;
+    if (await run(`!!window.derby && !!document.querySelector("[data-id=start]") && !document.querySelector("#boot:not(.done)")`).catch(() => false)) break;
     if (i > 200) throw new Error(`${w}x${h} 게임이 뜨지 않는다`);
     await rest(50);
   }
@@ -181,11 +182,8 @@ async function checkSwing([w, h], first) {
   const keep = async (name) => shots.push({ w, h, name, data: await shot() });
   await settle();
   await keep("첫 화면");
-  await run(`document.querySelector("[data-id=start]").click()`);
-  await settle();
-  await keep("안내");
   if (!first) return;
-  await run(`document.querySelector("[data-id=bodyGo]").click()`);
+  await run(`document.querySelector("[data-id=start]").click()`);
   await settle(3);
   const go = async (until, name) => {
     for (let i = 0; i < 120; i++) {

@@ -43,7 +43,7 @@ interface Gsi {
 }
 const gsi = () => (window as unknown as { google?: { accounts: { id: Gsi } } }).google?.accounts.id;
 
-const MODE: Record<string, string> = { derby: "홈런 더비", rush: "30초 더비", real: "실전 야구", save: "투수 등판", boss: "도장깨기", swing: "진짜 스윙", ranked: "랭킹전", duel: "친구 홈런 대결", "duel-real": "친구 실전 야구" };
+const MODE: Record<string, string> = { derby: "홈런 더비", rush: "30초 더비", real: "실전 야구", save: "투수 등판", boss: "도장깨기", swing: "풀스윙", ranked: "랭킹전", duel: "친구 홈런 대결", "duel-real": "친구 실전 야구" };
 const WORD: Record<string, string> = { guest: "로그인 없이", google: "구글 로그인", mobile: "폰", tablet: "태블릿", desktop: "컴퓨터", android: "안드로이드", ios: "아이폰, 아이패드", windows: "윈도우", macos: "맥", linux: "리눅스",
   chrome: "크롬", safari: "사파리", firefox: "파이어폭스", edge: "엣지", other: "그 밖", ko: "한국어", en: "영어", ja: "일본어", zh: "중국어", und: "알 수 없음" };
 const word = (k: string) => (Object.hasOwn(WORD, k) ? WORD[k] : k);
