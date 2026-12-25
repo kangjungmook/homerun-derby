@@ -1864,6 +1864,8 @@ function watchMs(r: SwingResult): number {
   return Math.max(1500, landMs + (r.outcome === "homerun" ? (feted ? 1000 + CHEER_SEC * 1000 : 1800) : r.outcome === "foul" ? 600 : 1300));
 }
 
+/** 다음 장부터 쓸 화질. 0이면 그대로 */
+let sharper = 0;
 /** 타구가 땅이나 관중석에 닿는 시각 (ms) */
 function landing(r: SwingResult): number {
   const f = r.flight!;
@@ -1892,13 +1894,15 @@ requestAnimationFrame(function frame(now) {
   cheer += (cheerTo - cheer) * Math.min(1, gap / 250);
   scene.setCheer(calm() ? 0 : cheer);
   if (!shown) return;
+  if (sharper) scene.setPixelRatio(sharper); // 그린 뒤에 바꾸면 화면이 지워져 한 장이 깜빡인다
+  sharper = 0;
   scene.render(Math.min(gap, 50) / 1000, pace);
   if (gap < 200) {
     frameSum += gap;
     if (++frames === 30) {
       debug?.fps((1000 * frames) / frameSum);
       const ratio = last < 3000 ? null : tuner(frameSum / frames); // 로딩 직후의 끊김은 세지 않는다
-      if (ratio) scene.setPixelRatio(ratio);
+      if (ratio) sharper = ratio;
       frames = frameSum = 0;
     }
   }
