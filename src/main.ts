@@ -1286,7 +1286,6 @@ function endCombo() {
     ["다시 때리기", () => newGame()], ["메뉴로", () => toMenu()], false,
     s.hits ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 20초 동안 ${who} ${s.hits}대 때리고 ${s.far}m 날렸다. 이겨 봐`)] : null,
   );
-  ui.give();
 }
 
 /** 풀스윙이 골라진 채로 열리는 주소를 보낸다 */
@@ -1310,7 +1309,6 @@ function endNinth() {
     won ? `${streak}연승. 다음은 ${streak}점 뒤진 채 시작합니다` : best ? `이 난이도 최고 ${best}연승` : "동점에서 다시 시작합니다",
     [won ? "다음 경기" : "다시 하기", () => newGame()], ["메뉴로", () => toMenu()],
   );
-  ui.give();
 }
 
 function finish(r: SwingResult, to: "flight" | "miss", now: number) {

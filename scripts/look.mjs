@@ -183,27 +183,37 @@ async function open(w, h, url, userAgent) {
 }
 
 const shots = [];
-/** 컴퓨터에서는 후원 창에 QR이 나온다. 후원 링크가 있을 때만 */
-async function checkGive() {
-  const { run, shot } = await open(1280, 800, `${SITE}/?seed=74`);
+/** 공지 맨 아래의 후원 창. 폰은 보내기 단추, 컴퓨터는 QR. 후원 링크가 있을 때만 */
+async function checkGive([w, h]) {
+  const { run, shot, send } = await open(w, h, `${SITE}/?seed=74`);
+  const phone = w < 1000;
+  if (phone) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, screenWidth: w, screenHeight: h, deviceScaleFactor: 1.5, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  }
   for (let i = 0; !(await run(`!!window.derby && !!document.querySelector(".bell") && !document.querySelector("#boot:not(.done)")`).catch(() => false)); i++) {
-    if (i > 200) throw new Error("컴퓨터 화면이 뜨지 않는다");
+    if (i > 200) throw new Error(`${w}x${h} 화면이 뜨지 않는다`);
     await rest(50);
   }
   await run(`V.start(); document.querySelector(".bell").click()`);
   const settle = async () => { for (let i = 0; i < 4; i++) { await run("for (let i = 0; i < 20; i++) V.step()"); await rest(8); } };
+  const keep = async (name) => shots.push({ w, h, name, data: await shot() });
   await settle();
   if (!(await run(`!!document.querySelector(".news .tip")`))) return;
-  shots.push({ w: 1280, h: 800, name: "공지", data: await shot() });
+  await run(`document.querySelector(".news .tip").scrollIntoView({ block: "end" })`);
+  await keep("공지");
   await run(`document.querySelector(".news .tip").click()`);
   await settle();
-  shots.push({ w: 1280, h: 800, name: "후원 QR", data: await shot() });
-  if (!(await run(`!!document.querySelector(".give svg path")?.getAttribute("d")`))) problems.push("컴퓨터인데 QR이 없다");
+  await keep("후원 창");
+  const bad = await run(`(() => { const d = document.querySelector(".give"), r = d.getBoundingClientRect(); return !d.querySelector(${phone} ? "a.go" : "svg path[d]") ? "후원 창에 보낼 길이 없다" : r.top < 0 || r.bottom > innerHeight || d.scrollHeight > d.clientHeight + 1 ? "후원 창이 화면을 넘는다" : ""; })()`);
+  if (bad) problems.push(`${w}x${h} ${bad}`);
+  await run(`document.querySelector(".give .quit").click()`);
+  if (await run(`document.querySelector(".give").open`)) problems.push("후원 창이 닫히지 않는다");
 }
 
 /** 풀스윙 5구: 정확히, 너무 일찍, 가만히, 살살, 조금 늦게 */
 async function checkSwing([w, h], first) {
-  const { run, shot, send } = await open(w, h, `${SITE}/?seed=74&play=swing`, "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Safari/537.36");
+  const { run, shot } = await open(w, h, `${SITE}/?seed=74&play=swing`, "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Safari/537.36");
   for (let i = 0; ; i++) {
     if (await run(`!!window.derby && !!document.querySelector("[data-id=start]") && !document.querySelector("#boot:not(.done)")`).catch(() => false)) break;
     if (i > 200) throw new Error(`${w}x${h} 게임이 뜨지 않는다`);
@@ -250,21 +260,6 @@ async function checkSwing([w, h], first) {
     await go(`d.phase === "done"`, "끝");
     await settle();
     await keep("결과");
-    if (await run(`!document.querySelector("[data-id=give]").hidden`)) for (const [x, y] of [[390, 844], [320, 568], [667, 375]]) { // 후원 링크가 있을 때만
-      await send("Emulation.setDeviceMetricsOverride", { width: x, height: y, screenWidth: x, screenHeight: y, deviceScaleFactor: 1.5, mobile: true });
-      await send("Emulation.setTouchEmulationEnabled", { enabled: true });
-      await settle();
-      const seen = (name) => shot().then((data) => shots.push({ w: x, h: y, name, data }));
-      await run(`document.querySelector("[data-id=give]").scrollIntoView({ block: "end" })`);
-      await seen("결과와 후원");
-      await run(`document.querySelector("[data-id=give]").click()`);
-      await settle();
-      await seen("후원 창");
-      const bad = await run(`(() => { const d = document.querySelector(".give"), r = d.getBoundingClientRect(), g = d.querySelector("a.go"); return !g ? "폰인데 보내기 단추가 없다" : r.top < 0 || r.bottom > innerHeight || d.scrollHeight > d.clientHeight + 1 ? "후원 창이 화면을 넘는다 " + Math.round(r.height) : ""; })()`);
-      if (bad) problems.push(`${x}x${y} ${bad}`);
-      await run(`document.querySelector(".give .quit").click()`);
-      if (await run(`document.querySelector(".give").open`)) problems.push("후원 창이 닫히지 않는다");
-    }
     return console.log(await run(`JSON.stringify({ 진동수: buzzed.length, 기록: localStorage.getItem("derby.combo"), 제목: document.querySelector("[data-id=endHr]").textContent, 거리: document.querySelector("[data-id=endBig]").textContent })`));
   }
   await go(`d.phase === "pitch" && V.now() - d.t0 > d.current.plateSec * 1000 - 170`, "날아오는 공");
@@ -415,7 +410,7 @@ try {
   browser = new WebSocket((await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl);
   await new Promise((r) => (browser.onopen = r));
   await fetch(SITE).catch(() => { throw new Error(`개발 서버(${SITE})가 꺼져 있다`); });
-  await Promise.all(SIZES.map((s, i) => (way === "pages" ? checkPages : way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)).concat(way === "combo" ? checkGive() : []));
+  await Promise.all(SIZES.map((s, i) => (way === "pages" ? checkPages : way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)).concat(way === "pages" ? [[390, 844], [320, 568], [667, 375], [1280, 800]].map(checkGive) : []));
   // 찍은 화면을 한 장에 모은다
   const sheet = await open(1500, 2200);
   await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);

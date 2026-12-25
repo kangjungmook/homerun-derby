@@ -8,7 +8,7 @@ export const GIVE_TEXT = "개발자에게 커피 사주기";
 export const onPhone = (coarse: boolean, w: number, h: number) => coarse && Math.min(w, h) < 600;
 
 let pop: HTMLDialogElement | null = null;
-/** 후원 창. 저절로 뜨지 않고 단추를 눌렀을 때만 연다. 게임 안에서는 돈을 다루지 않고 카카오페이로 보낸다 */
+/** 후원 창. 조르지 않는다. 공지 맨 아래에만 두고, 저절로 뜨지 않으며 판이 끝났을 때도 권하지 않는다. 게임 안에서는 돈을 다루지 않고 카카오페이로 보낸다 */
 export function openGive() {
   if (!canGive) return;
   if (!pop) {
@@ -18,12 +18,12 @@ export function openGive() {
     const phone = onPhone(matchMedia("(pointer: coarse)").matches, screen.width, screen.height);
     pop.innerHTML = `<div>
       <img src="${art}" alt="" width="480" height="383" />
-      <section><h3 id="giveName">커피 한 잔 사주실래요?</h3>
-      <p>혼자 만드는 게임입니다. 금액은 카카오페이에서 직접 정합니다</p>
+      <section><h3 id="giveName">${GIVE_TEXT}</h3>
+      <p>안 보내도 게임은 똑같이 할 수 있습니다</p>
       ${phone ? `<a class="go" href="${GIVE}" target="_blank" rel="noopener noreferrer">카카오페이로 보내기</a>`
         : `<svg viewBox="0 0 ${QR.size} ${QR.size}" role="img" aria-label="카카오페이 송금 QR 코드" shape-rendering="crispEdges"><path d="${QR.path}" /></svg><p class="scan">폰 카메라로 찍으면 카카오페이가 열립니다</p>`}
       <p class="same">보내도 코인, 배트, 순위는 그대로입니다</p>
-      <button type="button" class="link quit">다음에 할게요</button></section>
+      <button type="button" class="link quit">닫기</button></section>
     </div>`;
     pop.querySelector("button")!.addEventListener("click", () => pop!.close());
     // 창 바깥을 눌러도 닫힌다. 단추가 아닌 곳은 폰에서 click이 오지 않아 손을 뗀 때를 본다

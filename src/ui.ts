@@ -1,4 +1,3 @@
-import { canGive, GIVE_TEXT, openGive } from "./give";
 import { COMBO } from "./combo";
 import { PITCH_NAME } from "./pitch-name";
 import type { Grown } from "./profile";
@@ -165,7 +164,6 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       <p class="note" data-id="endMsg" role="status"></p>
       <button type="button" class="step" data-id="step" hidden><b></b><span></span></button>
       <div class="next2"><button type="button" class="go" data-id="again"></button><button type="button" class="link other" data-id="other"></button></div>
-      <button type="button" class="tip" data-id="give" hidden>${ICON.cup}${GIVE_TEXT}</button>
     </section>
     <section class="end" data-id="pass" hidden>
       <div class="vs" data-id="passVs"><p><span></span></p><strong></strong><p><span></span></p></div>
@@ -193,7 +191,6 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
   $("step").addEventListener("click", () => step());
   $("again").addEventListener("click", () => acts?.[0][1]());
   $("other").addEventListener("click", () => acts?.[1][1]());
-  $("give").addEventListener("click", openGive);
   // 잘못 스쳐 판을 잃지 않게 두 번 눌러야 나간다
   let asked = 0, asking = "";
   const calmExit = () => {
@@ -427,7 +424,6 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     /** offer: 다른 난이도를 권하는 단추. [이름, 설명, 할 일] */
     after(msg: string, again: Act, other: Act, busy = false, offer: [string, string, () => void] | null = null) {
       $("step").hidden = !offer;
-      $("give").hidden = true;
       if (offer) [$("step").firstElementChild!.textContent, $("step").lastElementChild!.textContent, step] = offer;
       acts = [again, other];
       $("endMsg").textContent = msg;
@@ -436,8 +432,6 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("other").hidden = !other[0];
       ($("again") as HTMLButtonElement).disabled = busy;
     },
-    /** 풀스윙이 끝난 화면에만 후원 단추를 작게 보인다. after 다음에 부른다 */
-    give() { $("give").hidden = !canGive; },
     /** 이번 판에 받은 코인. 다음 판이 시작되면 치운다 */
     coins(p: { total: number; why: string }) {
       $("coins").hidden = false;
