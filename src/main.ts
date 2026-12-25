@@ -48,6 +48,7 @@ import { closed, site } from "./site-live";
 import { countStay } from "./stay";
 import { boosted, boostFor, coinRate, type Boost } from "./power";
 import { feelOf, gradeOf, LANDING } from "./feel";
+import { ballKind, gone, said as line, targetAt, TARGETS } from "./stress";
 import { bend, cost, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
@@ -124,6 +125,7 @@ const foe = () => BOSSES[foeAt];
 let real = false; // 스트라이크, 볼, 아웃과 주자가 있는 실전 야구인가
 let rush = false; // 시간이 다 될 때까지 치는 30초 더비인가
 let body = false; // 폰을 진짜로 휘둘러 치는가
+let target = -1; // 공 대신 날아오는 것. 그냥 야구공이면 -1
 let cuts: number[] = []; // 이번 판에 휘두른 빠르기 (km/h)
 let counted = false; // 이번 공의 첫 박자를 울렸는가
 let clock = 0; // 30초 더비에 남은 시간 (ms)
@@ -574,6 +576,7 @@ function ready() {
   feted = "";
   caught = Infinity;
   scene.fx.clear();
+  scene.setFace(target = body && ballKind() === "stress" ? targetAt(results.length) : -1);
   setCheer(0);
   if (!pressed) [aim.x, aim.y] = cfg.input.aimStart;
   [spotAt.x, spotAt.y] = cfg.input.aimStart;
@@ -954,7 +957,7 @@ function judge(r: SwingResult, p: Pitch) {
   }
   if (body) {
     const late = Math.round(r.timingMs ?? 0);
-    return ui.quick([swing ? `스윙 ${cuts.at(-1)}km/h` : "", r.outcome !== "homerun" && Math.abs(late) > 30 ? `${(Math.abs(late) / 1000).toFixed(2)}초 ${late < 0 ? "빨랐습니다" : "늦었습니다"}` : ""]);
+    return ui.quick([swing ? `스윙 ${cuts.at(-1)}km/h` : "", r.outcome !== "homerun" && Math.abs(late) > 30 ? `${(Math.abs(late) / 1000).toFixed(2)}초 ${late < 0 ? "빨랐습니다" : "늦었습니다"}` : ""], target < 0 ? "" : line(target, r.outcome));
   }
   if (!r.flight && !minor()) reveal(p);
 }
@@ -1115,11 +1118,12 @@ function endBody() {
   ui.end(g, false);
   pay([["끝까지 치기", PAY.play], homerPay(g.homeRuns)]);
   const best = g.homeRuns > old.hr || (g.homeRuns === old.hr && g.best > old.best);
+  const away = ballKind() === "stress" ? gone(results.map((r) => r.outcome)) : [];
   save("swing", { ...(best ? { hr: g.homeRuns, best: g.best } : old), kmh: Math.max(old.kmh, top) });
   ui.after(
-    top ? `가장 빠른 스윙 ${top}km/h${best && g.homeRuns ? ". 내 최고 기록입니다" : ""}` : "휘두른 공이 없습니다",
+    top ? `${away.length ? `홈런으로 보낸 것: ${away.join(", ")}. ` : ""}가장 빠른 스윙 ${top}km/h${best && g.homeRuns ? ", 내 최고 기록입니다" : ""}` : "휘두른 공이 없습니다",
     ["다시 휘두르기", () => newGame()], ["메뉴로", () => toMenu()], false,
-    top ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 폰 휘둘러서 홈런 ${g.homeRuns}개, 스윙 ${top}km/h 나왔다. 이겨 봐`)] : null,
+    top ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 폰 휘둘러서 ${away.length ? `${away.join(", ")} 날려 버림. ` : ""}홈런 ${g.homeRuns}개, 스윙 ${top}km/h 나왔다. 이겨 봐`)] : null,
   );
 }
 /** 풀스윙이 골라진 채로 열리는 주소를 보낸다 */
@@ -1483,7 +1487,7 @@ function update(now: number, gap: number) {
     if (!mitted && ms > plate + 35) {
       mitted = true;
       audio.mitt();
-      ui.pitched(pitch);
+      ui.pitched(pitch, TARGETS[target]?.name);
     }
     if (!swing) {
       const u = cock(now);
@@ -1526,7 +1530,8 @@ function update(now: number, gap: number) {
           if (great(result)) audio.slow(0.35);
           scene.clearTrail();
           ui.flight(result, landMs / 1000, pitch);
-          ui.pitched(pitch);
+          ui.pitched(pitch, TARGETS[target]?.name);
+          scene.hurt();
           if (body && result.solid) {
             audio.slam(best);
             buzz(...(best ? [120, 30, 70, 30, 40] : [90, 30, 40]));

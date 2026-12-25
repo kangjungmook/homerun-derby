@@ -517,14 +517,14 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       if (more) $("clock").animate([{ scale: 1.35 }, { scale: 1 }], 350);
     },
     /** 쉬지 않고 이어 치도록 결과판을 접고, 판정 문구에 얻은 것만 붙인다 */
-    quick(gain: string[]) {
+    quick(gain: string[], line = "") {
       $("call").hidden = $("call").classList.contains("miss");
       $("more").hidden = $("fold").hidden = true;
       $("call").classList.remove("full");
       const word = $("pop").querySelector(".word");
       if (!gain.length || !word) return;
       word.querySelector("small")?.remove();
-      word.append(Object.assign(document.createElement("small"), { textContent: gain.filter(Boolean).join("  ") }));
+      word.append(Object.assign(document.createElement("small"), { textContent: [line, gain.filter(Boolean).join("  ")].filter(Boolean).join("\n") }));
     },
     hint(on: boolean, body = false) {
       $("hint").innerHTML = body ? "폰을 배트처럼 들고 기다리세요 <br />딱, 딱 다음 박자에 휘두릅니다" : settings.way === "aim" ? "누른 채 움직여 배트를 공에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
@@ -740,10 +740,10 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("call").hidden = false;
     },
     /** 공이 홈에 닿는 순간 구종과 구속을 띄운다. 그 전에 알리면 어떤 공인지 미리 알게 된다. null이면 치운다 */
-    pitched(p: Pitch | null) {
+    pitched(p: Pitch | null, who?: string) {
       const el = $("pitched"), [name, kmh] = el.querySelectorAll("b");
       if (!p) return void (el.hidden = true);
-      name.textContent = PITCH_NAME[p.type];
+      name.textContent = who ?? PITCH_NAME[p.type];
       kmh.textContent = p.kmh.toFixed(0);
       el.hidden = true;
       void el.offsetWidth; // 앞 공의 움직임을 끊고 처음부터 다시 나타난다

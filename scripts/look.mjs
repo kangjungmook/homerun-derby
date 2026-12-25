@@ -182,6 +182,11 @@ async function checkSwing([w, h], first) {
   const keep = async (name) => shots.push({ w, h, name, data: await shot() });
   await settle();
   await keep("첫 화면");
+  await run(`document.querySelector("[name=group][value='1']").click()`);
+  await settle();
+  await keep("9회말 승부");
+  await run(`document.querySelector("[name=group][value='0']").click()`);
+  await settle();
   if (!first) return;
   await run(`document.querySelector("[data-id=start]").click()`);
   await settle(3);
@@ -193,6 +198,9 @@ async function checkSwing([w, h], first) {
     problems.push(`${name}까지 가지 못했다`);
   };
   await keep("기다림");
+  await go(`d.phase === "pitch" && V.now() - d.t0 > d.current.plateSec * 1000 - 170`, "날아오는 공");
+  await go(`d.phase === "flight" && d.fly > 30`, "맞는 순간");
+  await go(`d.phase === "flight" && d.fly > 900`, "날아가는 공");
   for (const [n, what] of ["정확히", "너무 일찍", "가만히", "살살", "조금 늦게"].entries()) {
     await go(`d.results.length === ${n + 1} && (d.phase === "miss" || d.landed) && V.now() - (V.shown === ${n} ? V.shownAt : (V.shown = ${n}, V.shownAt = V.now())) > 260`, what);
   }
@@ -269,7 +277,7 @@ try {
   await fetch(SITE).catch(() => { throw new Error(`개발 서버(${SITE})가 꺼져 있다`); });
   await Promise.all(SIZES.map((s, i) => (way === "swing" ? checkSwing : check)(s, i === 0)));
   // 찍은 화면을 한 장에 모은다
-  const sheet = await open(1500, 1240);
+  const sheet = await open(1500, 1760);
   await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);
   for (const [w, h] of SIZES) {
     const row = shots.filter((s) => s.w === w);

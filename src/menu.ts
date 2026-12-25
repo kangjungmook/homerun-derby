@@ -20,6 +20,9 @@ import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
 import rushArt from "./assets/mode-rush.webp";
 import swingArt from "./assets/mode-swing.webp";
+import stressArt from "./assets/stress.webp";
+import facesArt from "./assets/faces.webp";
+import { ballKind } from "./stress";
 import loadArt from "./assets/boot-hero.webp";
 import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
@@ -102,6 +105,9 @@ const MODE: Record<Pick, [string, string]> = {
   boss: ["도장깨기", ""],
   swing: ["풀스윙", "폰을 배트처럼 진짜로 휘둘러 5구를 칩니다"],
 };
+
+/** 비슷한 경기끼리 묶는다 */
+const GROUPS: [string, Pick[]][] = [["홈런 치기", ["derby", "rush", "swing"]], ["9회말 승부", ["real", "save", "boss"]]];
 
 /** 추천 스티커를 붙일 경기 */
 const HOT: Pick = "swing";
@@ -201,8 +207,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
           <p class="top" data-id="top"><b></b><small></small></p>
           <button type="button" class="link" data-id="wear"></button>
         </div>
+        <div class="levels groups" role="radiogroup" aria-label="경기 종류">
+          ${GROUPS.map(([name], i) => `<label><input type="radio" name="group" value="${i}" /><span>${name}</span></label>`).join("")}
+        </div>
         <div class="modes" role="radiogroup" aria-label="경기 방식">
-          ${tile("derby", derbyArt)}${tile("rush", rushArt)}${tile("real", realArt)}${tile("save", saveArt)}${tile("boss", bossArt)}${tile("swing", swingArt)}
+          ${tile("derby", derbyArt)}${tile("rush", rushArt)}${tile("swing", swingArt)}${tile("real", realArt)}${tile("save", saveArt)}${tile("boss", bossArt)}
         </div>
         <div class="levels" data-id="levels" role="radiogroup" aria-label="난이도">
           ${Object.entries(LEVEL).map(([k, name]) => `<label><input type="radio" name="level" value="${k}" /><span>${name}</span></label>`).join("")}
@@ -211,6 +220,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
           ${BOSSES.map((b, i) => `<label><input type="radio" name="foe" value="${i}" aria-label="${b.name}" /><span></span></label>`).join("")}
         </div>
         <div class="swingHow" data-id="bodyHow" hidden>
+          <div class="balls" role="radiogroup" aria-label="칠 공">
+            <label><input type="radio" name="ball" value="stress" /><span><i class="faces" style="background-image:url(${stressArt})"></i><b>스트레스 공</b><small>부장님, 야근, 월요일, 카드값</small></span></label>
+            <label><input type="radio" name="ball" value="plain" /><span><i class="faces" style="background-image:url(${facesArt})"></i><b>야구공</b><small>평소처럼 칩니다</small></span></label>
+          </div>
           <ol class="steps"><li>소리를 크게 켭니다. 소리를 듣고 칩니다</li><li>폰을 두 손으로 꽉 쥐고 기다립니다</li><li>딱, 딱 다음 박자에 온 힘으로 휘두릅니다</li></ol>
           <p class="soon">폰을 놓치지 않게 꽉 쥐고, 주변을 먼저 살피세요</p>
           <p class="note" data-id="bodyWhy" role="status"></p>
@@ -891,6 +904,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
       choose(i.value as Pick);
       look();
     });
+  // 묶음을 바꾸면 그 묶음에서 마지막에 고른 경기로 간다
+  const groupOf = (m: Pick) => GROUPS.findIndex(([, all]) => all.includes(m));
+  const lastOf = GROUPS.map(([, all]) => all[0]);
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=group]"))
+    i.addEventListener("change", () => {
+      choose(lastOf[Number(i.value)]);
+      look();
+    });
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=ball]")) {
+    i.checked = i.value === ballKind();
+    i.addEventListener("change", () => save("swingBall", i.value));
+  }
   for (const i of box.querySelectorAll<HTMLInputElement>("[name=foe]"))
     i.addEventListener("change", () => {
       foe = Number(i.value);
@@ -939,6 +964,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if ($("howArt").dataset.way !== name) [$("howArt").dataset.way, $("howArt").innerHTML] = [name, art[2]];
     const real = mode === "real";
     for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode], [name=level]")) i.checked = i.value === mode || i.value === level;
+    const group = groupOf(mode);
+    lastOf[group] = mode;
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=group]")) i.checked = Number(i.value) === group;
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=mode]")) i.parentElement!.hidden = groupOf(i.value as Pick) !== group;
     const now = Math.min(BOSSES.length, load("beaten", 0));
     if (now !== beaten) foe = Math.min(beaten = now, BOSSES.length - 1); // 한 명을 이기면 다음 투수를 고른 채로 둔다
     const boss = mode === "boss";

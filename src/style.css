@@ -154,7 +154,7 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .modes label, .levels label, .bats label, .types label { position: relative; min-width: 0; }
 .modes input, .levels input, .bats input, .types input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .modes span { position: relative; display: block; border-radius: 10px; overflow: hidden; background: var(--tile); }
-.modes img { display: block; width: 100%; height: clamp(56px, 9.4vh, 88px); object-fit: cover; object-position: 50% 24%; filter: brightness(0.72) saturate(0.8); transition: filter 0.15s; }
+.modes img { display: block; width: 100%; height: clamp(72px, 13vh, 118px); object-fit: cover; object-position: 50% 24%; filter: brightness(0.72) saturate(0.8); transition: filter 0.15s; }
 .modes b { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 4px 6px; background: linear-gradient(transparent, oklch(0.18 0.022 262 / 0.9)); color: var(--muted); font: 400 clamp(0.75rem, 3.7vw, 1.0625rem) / 1.1 var(--head); letter-spacing: -0.05em; text-align: center; white-space: nowrap; }
 .modes input:checked + span { box-shadow: 0 0 0 3px var(--text); }
 .modes input:checked + span img { filter: none; }
@@ -168,6 +168,32 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .swingHow .steps li { grid-template-columns: 24px 1fr; padding: 5px 0; border: 0; font-size: var(--fs-s); }
 .swingHow .steps li::before { font-size: 1.125rem; }
 .swingHow .soon { margin-top: 4px; font-size: var(--fs-s); color: var(--clay); }
+.levels.groups { grid-template-columns: 1fr 1fr; margin: 0 0 6px; }
+.groups span { min-height: 42px; font: 400 1.0625rem / 1 var(--head); }
+.modes label[hidden] { display: none; }
+/* 풀스윙에서 칠 공 */
+.balls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
+.balls label { position: relative; min-width: 0; }
+.balls input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.balls span { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 6px; align-items: center; height: 100%; padding: 6px 8px 6px 6px; border-radius: 10px; background: var(--tile); color: var(--muted); }
+.balls i { grid-row: 1 / 3; width: 44px; height: 44px; background-size: 400% 200%; }
+.balls label + label i { border-radius: 50%; background-size: 1200% 100%; background-position: 90.9% 0; }
+.balls b { align-self: end; font: 400 0.9375rem / 1.1 var(--head); white-space: nowrap; }
+.balls small { align-self: start; font-size: 0.75rem; line-height: 1.25; word-break: keep-all; }
+.balls input:checked + span { box-shadow: 0 0 0 2px var(--text); color: var(--text); }
+.balls input:focus-visible + span { outline: 3px solid var(--clay); outline-offset: 2px; }
+/* 작은 폰에서는 공 설명을 접어 제목이 위쪽 줄과 겹치지 않게 한다 */
+@media (max-height: 680px) {
+  .levels.groups { margin-bottom: 2px; }
+  .groups span { min-height: 36px; }
+  .balls span { padding-block: 2px; }
+  .balls i { width: 38px; height: 38px; }
+  .balls small { display: none; }
+  .balls b { grid-row: 1 / 3; align-self: center; }
+  .swingHow .steps li { padding: 2px 0; }
+  .modes img { height: 60px; }
+  .lead:has(~ .swingHow:not([hidden])) [data-id="about"] { display: none; }
+}
 /* 버튼 모서리에 비스듬히 붙인 추천 스티커 */
 .hot { position: absolute; z-index: 1; top: -7px; right: -5px; padding: 4px 8px 5px; border-radius: 6px; background: var(--clay); box-shadow: 0 0 0 2px var(--ink), 0 3px 6px oklch(0 0 0 / 0.45); color: var(--ink); font: 400 0.8125rem / 1 var(--head); letter-spacing: -0.02em; transform: rotate(7deg); pointer-events: none; }
 /* 풀스윙은 폰을 휘두른 뒤 멀리서 화면을 본다 */
@@ -543,7 +569,7 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 .sheet > .tiers { display: grid; grid: auto-flow / 1fr; gap: 5px; margin: 10px 0 0; padding: 0; list-style: none; }
 .tiers li { display: grid; grid-template-columns: 58px 1fr 68px; align-items: center; gap: 0 12px; min-height: 56px; padding: 2px 12px 2px 6px; border-radius: 12px; background: linear-gradient(90deg, color-mix(in oklab, var(--a) 34%, var(--ink)), color-mix(in oklab, var(--a) 7%, var(--ink)) 75%); }
 .tiers .badge { grid-row: span 2; width: 58px; height: 50px; }
-.tiers b { align-self: end; font: 400 1.1875rem / 1.2 var(--head); letter-spacing: -0.03em; white-space: nowrap; }
+.tiers b { align-self: end; font: 400 1.1875rem / 1.2 var(--head); line-height: 1.25; }
 .tiers span { grid-column: 2; align-self: start; color: var(--muted); font-size: 0.8125rem; line-height: 1.3; white-space: nowrap; }
 .tiers em { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: end; gap: 4px; font: 700 1.25rem / 1 var(--num); }
 .tiers .on { box-shadow: 0 0 0 2px var(--a); }
@@ -1158,8 +1184,18 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .hello img { display: none; }
   .lead h2 { font-size: 1.75rem; }
   .lead > p:nth-of-type(1), .top small { display: none; }
+  .levels.groups { margin: 0; }
+  .groups span { min-height: 26px; }
+  .groups input:checked + span::after { bottom: 0; }
+  .swingHow { padding-top: 5px; }
+  .swingHow .balls { margin-bottom: 0; }
+  .swingHow .soon { margin-top: 2px; font-size: 0.8125rem; line-height: 1.25; }
+  .balls i { width: 28px; height: 28px; }
+  .balls span { grid-template-columns: 28px minmax(0, 1fr); padding: 2px 6px; }
+  .balls small { display: none; }
+  .balls b { align-self: center; grid-row: 1 / 3; }
   .swingHow .steps { display: none; } /* 치는 법은 경기에 들어가면 다시 나온다 */
-  .modes img { height: 48px; object-position: 50% 12%; }
+  .modes img { height: 39px; object-position: 50% 12%; }
   .modes b { padding-top: 20px; padding-bottom: 6px; font-size: 0.75rem; }
   .levels { margin-top: 4px; }
   .menu:has(.tabs:not([hidden])) [data-s="home"] .sheet { padding-block: 4px 8px; }

@@ -17,6 +17,7 @@ import type { Bases } from "../sim/field";
 import type { Arm as Form } from "../sim/pitch";
 import { createRunners } from "./runners";
 import { buildStadium } from "./stadium";
+import stressArt from "../assets/stress.webp";
 import { mixSwing, newSwing, swingAt } from "./swing";
 
 const HOME_POS = new THREE.Vector3(0, 1.58, 3.2);
@@ -119,6 +120,31 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     new THREE.MeshBasicMaterial({ color: oklch(0.18, 0.01, 140), transparent: true, opacity: 0.45, depthWrite: false }),
   );
   scene.add(ball, trail, shadow);
+  // 풀스윙에서 공 대신 날아오는 얼굴. 언제나 화면을 마주 보고, 맞으면 표정이 바뀌어 빙글빙글 날아간다
+  const faces = new THREE.Texture();
+  faces.colorSpace = THREE.SRGBColorSpace;
+  faces.repeat.set(1 / 4, 1 / 2);
+  const face = new THREE.Sprite(new THREE.SpriteMaterial({ map: faces, transparent: true, depthWrite: false }));
+  face.visible = false;
+  scene.add(face);
+  let faceNo = -1;
+  let hurtFor = -1; // 맞은 뒤 흐른 시간 (초). 맞기 전에는 -1
+  const turnFace = () => faces.offset.set(faceNo / 4, hurtFor < 0 ? 1 / 2 : 0);
+  const showFace = (dt: number) => {
+    face.visible = faceNo >= 0 && ball.visible;
+    ball.material.visible = faceNo < 0;
+    if (!face.visible) return;
+    const d = ball.position.distanceTo(camera.position);
+    const px = (2 * d * Math.tan((camera.fov * Math.PI) / 360)) / (camera.zoom * high);
+    const calmSize = Math.max(0.36, 46 * px);
+    if (hurtFor >= 0) hurtFor += dt;
+    const grown = Math.min(1, Math.max(0, hurtFor) / 0.3), flat = hurtFor < 0 ? 0 : Math.exp(-hurtFor * 14);
+    const size = calmSize + (Math.min(7, Math.max(0.7, 58 * px)) - calmSize) * grown;
+    face.position.copy(ball.position);
+    face.scale.set(size * (1 + 0.45 * flat), size * (1 - 0.4 * flat), 1);
+    face.material.depthTest = hurtFor < 0; // 관중석에 떨어져도 묻히지 않는다
+    face.material.rotation = hurtFor < 0 ? Math.sin(time * 9) * 0.12 : -hurtFor * 7;
+  };
   const trailPts: THREE.Vector3[] = [];
   let big = 0; // 타구를 쫓는 동안 1
   let high = 1; // 화면의 세로 길이 (px)
@@ -669,6 +695,26 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       ball.visible = shadow.visible = false;
       trailPts.length = 0;
     },
+    /** 공 대신 보일 얼굴. -1이면 그냥 야구공이다 */
+    setFace(n: number) {
+      if (n >= 0 && !faces.image) {
+        const art = new Image();
+        art.onload = () => {
+          faces.image = art;
+          faces.needsUpdate = true;
+          renderer.initTexture(faces);
+        };
+        art.src = stressArt;
+      }
+      faceNo = n;
+      hurtFor = -1;
+      turnFace();
+    },
+    /** 얼굴이 배트에 맞았다 */
+    hurt() {
+      hurtFor = 0;
+      turnFace();
+    },
     clearTrail: () => void (trailPts.length = 0),
     /** 수비수들이 타구를 쫓는다 */
     play: fielders.play,
@@ -877,6 +923,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       }
       big += ((following ? 1 : 0) - big) * (1 - Math.exp(-dt * 5));
       trailMat.opacity = 0.2 + 0.3 * big;
+      showFace(dt * pace);
       const m = new THREE.Matrix4();
       for (let i = 0; i < TRAIL; i++) {
         const p = trailPts[i];
