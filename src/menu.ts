@@ -12,7 +12,7 @@ import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./co
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { used } from "./play-log";
 import { claim, feats, hasFace, readyCount } from "./feats";
-import { ALL_PAY, BOARD, FULL, STAMPS, TASK_PAY, dailyDue, gift, stamp as stampDay, stamps, streak, takeTask, tasks } from "./daily";
+import { ALL_PAY, BOARD, FULL, STAMPS, TASK_PAY, dailyDue, dayOf, gift, stamp as stampDay, stamps, streak, takeTask, tasks } from "./daily";
 import { face, FACES, FREE_FACES, isFace, myFace, seal, wearFace } from "./face";
 import { earnedFace, QUESTS, type Quest } from "./quest";
 import { buyCheer, buyFit, cheer, CHEER_IDS, cheerName, CHEERS, fit, FIT_IDS, fitName, FITS, ownsCheer, ownsFit, PLAIN, wonFit, type Cheer } from "./closet";
@@ -40,7 +40,7 @@ import { gains, points, RANKED } from "./sim/ranked";
 import type { AtBat } from "./club-api";
 import { createClub } from "./club-ui";
 import { nextSeason, place, PLACING, pt, TIERS, tierOf, timeLeft } from "./rank";
-import { BAT_IDS, FRESH, PAY, SHOP, STREAKS, arm, arms, bat, buy, coins, everything, inShop, kindOf, lent, openAll, owns, skin, woodSkin, type BatId } from "./coins";
+import { BAT_IDS, FRESH, PAY, SHOP, STREAKS, arm, arms, bat, buy, coins, everything, inShop, kindOf, lent, openAll, owns, skin, woodSkin, type BatId, type ShopId } from "./coins";
 import { average, keepProfile, levelOf, profile, XP, xpOf } from "./profile";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
@@ -411,17 +411,31 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <p class="note" data-id="pNote" role="status"></p>
       <div class="google" hidden></div>
     </div></section>
-    <section data-s="daily" hidden><div class="sheet">
-      ${head("출석", `data-go="home"`)}
-      <div class="qtop"><b data-id="dSum"></b><p class="note" data-id="dNote" role="status"></p></div>
-      <ol class="stamps" data-id="stamps"></ol>
-      <button type="button" class="go" data-id="stampGo"></button>
-      <h3 class="dayHead">연속 출석<small data-id="runNote"></small></h3>
-      <ul class="runs" data-id="runs"></ul>
-      <h3 class="dayHead">오늘의 도전<small>셋 다 하면 ${ALL_PAY}코인 더</small></h3>
-      <ul class="tasks" data-id="tasks"></ul>
-      <p class="note">하루 빠지면 연속 출석만 처음부터 셉니다. 도장은 그대로입니다. 도장과 코인은 이 폰에만 저장됩니다</p>
-    </div></section>
+    <section data-s="daily" hidden><div class="attend">
+      <img class="cheerer" src="${loadArt}" alt="" width="1000" height="1000" />
+      <h2>출석 선물</h2>
+      <button type="button" class="shut" data-go="home" aria-label="닫기">${ICON.close}</button>
+      <div class="panel">
+        <div class="pages" role="group" aria-label="보상 종류"><button type="button" data-page="stamp">출석</button><button type="button" data-page="task">오늘의 도전<em hidden></em></button></div>
+        <div class="page" data-id="pageStamp">
+          <p data-id="dNote" role="status"></p>
+          <ol class="stamps" data-id="stamps"></ol>
+          <div class="runs" data-id="runs"></div>
+          <button type="button" class="go" data-id="stampGo"></button>
+        </div>
+        <div class="page" data-id="pageTask" hidden>
+          <p>셋 다 하면 ${ALL_PAY}코인을 더 받습니다</p>
+          <ul class="tasks" data-id="tasks"></ul>
+        </div>
+      </div>
+      <p class="small">도장과 코인은 이 폰에만 저장됩니다</p>
+    </div>
+    <div class="reward" data-id="reward" role="alertdialog" aria-labelledby="rewardName" hidden><div>
+      <h3 data-id="rewardHead"></h3>
+      <div class="loot" data-id="loot"></div>
+      <b id="rewardName" data-id="rewardName"></b>
+      <button type="button" class="go" data-id="rewardOk">확인</button>
+    </div></div></section>
     <section data-s="quests" hidden><div class="sheet">
       ${head("도전과제", `data-go="profile"`)}
       <div class="qtop"><b data-id="qSum"></b><p class="note" data-id="qNote" role="status"></p><i class="meter" data-id="qBar"></i></div>
@@ -722,6 +736,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     // 로그인하지 않았으면 들어올 때마다 로그인 화면부터 보인다
     if (s === "home" && GOOGLE_CLIENT && !load("google", false) && !guest) s = "login";
     if (s === "home" && (guest || load("google", false))) trackEntry(load("google", false) && !guest ? "google" : "guest");
+    if (s === "home" && greet()) s = "daily";
     for (const el of box.querySelectorAll<HTMLElement>("[data-s]")) el.hidden = el.dataset.s !== s;
     box.hidden = false;
     // 탭은 오가는 화면에서만 보인다. 설정처럼 들어갔다 나오는 화면은 뒤로 버튼을 쓴다
@@ -740,7 +755,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       if (!peeked) void study();
     }
     if (s === "quests") drawQuests();
-    if (s === "daily") drawDaily();
+    if (s === "daily") {
+      page = !stamps().open && tasks().some((t) => t.ready) ? "task" : "stamp";
+      $("reward").hidden = true;
+      drawDaily();
+    }
     if (s === "news") {
       // 목록을 열면 종의 숫자는 지우고, 무엇이 새것인지는 누를 때까지 줄마다 보인다
       drawNews();
@@ -1282,50 +1301,82 @@ export function createMenu(root: HTMLElement, on: Actions) {
       // 이 폰에는 이미 적었다. 서버에 적지 못하면 남에게만 예전 그림이 보인다
       try { await api.pickFace(n); } catch { $("faceMsg").textContent = "다른 사람에게는 아직 예전 그림이 보입니다. 잠시 뒤 다시 골라 주세요"; }
     });
-  /** 출석 도장과 오늘의 도전. hit는 방금 찍은 도장 */
-  function drawDaily(said = "", hit = 0) {
-    const { n, open } = stamps(), bat = gift(), last = n + (open ? 1 : 0) === BOARD;
-    $("dSum").innerHTML = `${n}<small>/${BOARD}</small>`;
-    $("dNote").textContent = said || (open ? "오늘 도장을 찍을 수 있습니다" : n === BOARD ? "도장을 다 모았습니다. 내일 새 판을 시작합니다" : "오늘은 찍었습니다. 내일 또 오세요");
+  /** 코인 더미. 많이 받는 날일수록 높이 쌓인다 */
+  const PILE = [[50, 62], [32, 66], [68, 66], [41, 46], [59, 46], [50, 29]];
+  const pile = (k: number) => `<svg class="pile" viewBox="8 6 84 78" aria-hidden="true">${PILE.slice(0, k).sort((a, b) => a[1] - b[1]).map(([x, y]) =>
+    `<g transform="translate(${x} ${y})"><circle cy="3.5" r="17" fill="#a85f0c"/><circle r="17" fill="#f2a41f"/><circle r="12.5" fill="#ffd451" stroke="#d98410" stroke-width="1.6"/><path d="M0-8.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L0 4.9l-5.3 2.8 1.1-5.9-4.3-4.1 5.9-.8z" fill="#e8930f"/><path d="M-13.5-6a15 15 0 0 1 8-7.6" fill="none" stroke="#fff6cf" stroke-width="2.6" stroke-linecap="round"/></g>`).join("")}</svg>`;
+  const loot = (bat: ShopId | null, coin: number, k: number) => `${bat ? thumb(bat) : pile(k)}<b>${bat ? batName(bat) : coin}</b>`;
+  let page = "stamp";
+  /** 출석과 오늘의 도전. 받은 칸에는 도장이 찍히고 오늘 칸이 빛난다. hit는 방금 찍은 도장 */
+  function drawDaily(hit = 0) {
+    const { n, open } = stamps(), full = n === BOARD, run = streak(), ready = tasks().filter((t) => t.ready).length;
+    for (const b of box.querySelectorAll<HTMLElement>("[data-page]")) b.ariaPressed = String(b.dataset.page === page);
+    const em = box.querySelector<HTMLElement>("[data-page=task] em")!;
+    em.hidden = !ready;
+    em.textContent = String(ready);
+    $("pageStamp").hidden = page !== "stamp";
+    $("pageTask").hidden = page === "stamp";
+    $("dNote").textContent = open ? "오늘 선물이 도착했습니다" : full ? "다 모았습니다. 내일 새 출석판이 열립니다" : "내일 또 오면 다음 선물을 받습니다";
     $("stamps").innerHTML = Array.from({ length: BOARD }, (_, i) => {
-      const got = i < n, big = i === BOARD - 1;
-      const what = !big ? `<i class="coin"></i><b>${STAMPS[i]}</b>` : got ? "<b>완주</b>" : bat ? `${thumb(bat)}<b>${batName(bat)}</b>` : `<i class="coin"></i><b>${FULL}</b>`;
-      return `<li class="${got ? "got" : open && i === n ? "now" : ""}${big ? " big" : ""}${hit === i + 1 ? " hit" : ""}"><small>${i + 1}일째${got ? '<span class="sr"> 받음</span>' : ""}</small><span>${what}</span></li>`;
+      const got = i < n, now = open && i === n, big = i === BOARD - 1;
+      const what = big && got ? `${pile(6)}<b>완주</b>` : big ? loot(gift(), FULL, 6) : loot(null, STAMPS[i], i + 1);
+      return `<li class="${got ? "got" : now ? "now" : ""}${big ? " big" : ""}${hit === i + 1 ? " hit" : ""}"><small>${now ? "오늘" : !open && i === n ? "내일" : `${i + 1}일째`}${got ? '<span class="sr"> 받음</span>' : ""}</small><span>${what}</span>${got ? `<i class="ok">${ICON.check}</i>` : ""}</li>`;
     }).join("");
     const go = $<HTMLButtonElement>("stampGo");
     go.disabled = !open;
-    go.textContent = !open ? "오늘 출석 완료" : last ? `도장 찍고 ${bat ? batName(bat) : `${FULL}코인`} 받기` : `도장 찍고 ${STAMPS[n]}코인 받기`;
-    const run = streak();
-    $("runNote").textContent = run ? `지금 ${run}일째` : "오늘부터 1일째";
-    $("runs").innerHTML = STREAKS.map(({ days, bat }) => {
-      const mine = owns(bat);
-      return `<li class="${mine ? "got" : ""}">${thumb(bat)}<b>${batName(bat)}</b><small>${mine ? "받음" : `${days}일 연속`}</small>${mine ? "" : `<i class="meter" style="--v:${Math.min(1, run / days).toFixed(3)}"></i>`}</li>`;
-    }).join("");
+    go.textContent = open ? "선물 받기" : "오늘은 받았습니다";
+    // 7일과 30일 사이는 길어서, 막대는 배트마다 한 토막씩 나눠 그린다
+    let from = 0;
+    $("runs").innerHTML = `<p><b>연속 ${run}일</b><small>하루 빠지면 처음부터</small></p><div>${STREAKS.map(({ days, bat }) => {
+      const mine = owns(bat), v = mine ? 1 : Math.max(0, Math.min(1, (run - from) / (days - from)));
+      from = days;
+      return `<i class="meter" style="--v:${v.toFixed(3)}"></i><span class="${mine ? "got" : ""}">${thumb(bat)}<b>${days}일</b><small>${batName(bat)}</small>${mine ? `<i class="ok">${ICON.check}</i>` : ""}</span>`;
+    }).join("")}</div>`;
     $("tasks").replaceChildren(...tasks().map((t) => {
       const li = document.createElement("li"), unit = t.stat === "best" ? "m" : "";
       li.className = t.got ? "got" : t.ready ? "ready" : "";
-      li.innerHTML = `<b>${t.text}</b><span class="sum"><i class="coin"></i>${TASK_PAY}</span>${t.got ? `<span class="done">${ICON.check}받음</span>` : t.ready ? '<button type="button" class="take">받기</button>' : `<em>${Math.floor(t.done)}/${t.goal}${unit}</em>`}<i class="meter" style="--v:${(t.done / t.goal).toFixed(3)}"></i>`;
+      li.innerHTML = `<span class="sum">${pile(3)}${TASK_PAY}</span><b>${t.text}</b>${t.got ? `<span class="done">${ICON.check}받음</span>` : t.ready ? '<button type="button" class="take">받기</button>' : `<em>${Math.floor(t.done)}/${t.goal}${unit}</em>`}<i class="meter" style="--v:${(t.done / t.goal).toFixed(3)}"></i>`;
       li.querySelector("button")?.addEventListener("click", () => {
         const coin = takeTask(t.i);
-        if (!coin) return drawDaily();
-        paidDay();
-        drawDaily(coin > TASK_PAY ? `오늘의 도전을 다 해서 ${coin}코인을 받았습니다` : `${coin}코인을 받았습니다`);
+        if (coin) prize(coin > TASK_PAY ? "오늘의 도전 모두 달성" : "도전 달성", [], coin, coin > TASK_PAY ? 6 : 3);
+        drawDaily();
       });
       return li;
     }));
   }
-  const paidDay = () => {
+  /** 받은 것을 크게 보인다 */
+  function prize(title: string, bats: ShopId[], coin: number, k: number) {
     on.prize();
     purse();
     home();
-  };
-  $("stampGo").addEventListener("click", () => {
-    const got = stampDay();
-    if (!got) return drawDaily();
-    paidDay();
-    const bats = [...got.won, ...(got.bat ? [got.bat] : [])].map(batName);
-    drawDaily(bats.length ? `${bats.join("와 ")}를 받았습니다. 장비에 있습니다` : `${got.coin}코인을 받았습니다`, got.n);
+    $("rewardHead").textContent = title;
+    $("loot").innerHTML = bats.length ? bats.map(thumb).join("") : pile(k);
+    $("rewardName").innerHTML = bats.length ? bats.map((id) => `<span>${batName(id)}</span>`).join(" ") : `${coin}코인`;
+    $("reward").hidden = false;
+    $("rewardOk").focus({ preventScroll: true });
+  }
+  $("rewardOk").addEventListener("click", () => {
+    $("reward").hidden = true;
+    (page === "stamp" ? box.querySelector<HTMLElement>(".attend .shut")! : box.querySelector<HTMLElement>("[data-page=task]")!).focus({ preventScroll: true });
   });
+  for (const b of box.querySelectorAll<HTMLElement>("[data-page]")) b.addEventListener("click", () => {
+    page = b.dataset.page!;
+    drawDaily();
+  });
+  const takeStamp = () => {
+    const got = stampDay();
+    if (got) prize(got.won.length ? `연속 출석 ${got.run}일` : `${got.n}일째 출석`, [...got.won, ...(got.bat ? [got.bat] : [])], got.coin, Math.min(6, got.n));
+    drawDaily(got?.n);
+  };
+  $("stampGo").addEventListener("click", takeStamp);
+  $("stamps").addEventListener("click", (e) => { if ((e.target as HTMLElement).closest(".now")) takeStamp(); });
+  /** 하루에 한 번, 첫 화면에 처음 들어올 때 출석 창이 먼저 뜬다. 아직 한 번도 쳐 보지 않은 사람에게는 띄우지 않는다 */
+  function greet() {
+    const today = dayOf();
+    if (!stamps().open || load("greeted", 0) >= today || !(load("drilled", false) || load("drilledAim", false))) return false;
+    save("greeted", today);
+    return true;
+  }
   /** 보상을 받고 무엇을 받았는지 한 줄로 알린다 */
   function takePrizes(list: Quest[]) {
     const got = list.filter(claim);

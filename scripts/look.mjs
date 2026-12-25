@@ -46,7 +46,7 @@ const INJECT = `(() => {
     if (b.power) Object.assign(j, { top: top.map((r, i) => ({ ...r, skin: ["bolt", "flame", "wave", "standard", "heavy"][i % 5] })), kings: [["bolt", 0], ["flame", 1], ["wave", 2], ["standard", 3], ["heavy", 4]].map(([skin, i]) => ({ skin, name: top[i].name, pts: top[i].pts })) });
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
   };
-  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: ${way === "swing" || way === "combo"}, calm: false, way: "${way === "swing" || way === "combo" || way === "pages" ? "aim" : way}" } };
+  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, greeted: 1e9, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: ${way === "swing" || way === "combo"}, calm: false, way: "${way === "swing" || way === "combo" || way === "pages" ? "aim" : way}" } };
   localStorage.clear();
   for (const [k, v] of Object.entries(kept)) localStorage.setItem("derby." + k, JSON.stringify(v));
   if (${process.argv.includes("photo")}) { // 고른 사진 대신 그린 그림
@@ -316,7 +316,7 @@ async function checkPages([w, h]) {
   for (const s of ["profile", "quests", "daily", "news", "notes", "settings", "way", "body", "pick", "install", "leave", "make", "name", "earn", "kings", "tiers", "score", "far"]) {
     await run(`window.derby().menu.show("${s}")`);
     await settle();
-    backs.push([s, await at(`[data-s=${s}] .back`)]);
+    if (s !== "daily") backs.push([s, await at(`[data-s=${s}] .back`)]); // 출석은 가운데 뜨는 창이라 뒤로 단추가 없다
     await keep(s);
   }
   // 구단은 서버가 있어야 열려서, 같은 뼈대를 끼워 자리만 잰다
