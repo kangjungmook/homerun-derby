@@ -113,8 +113,9 @@ const MODE: Record<Pick, [string, string]> = {
 /** 비슷한 경기끼리 묶는다 */
 const GROUPS: [string, Pick[]][] = [["홈런 치기", ["derby", "rush", "swing"]], ["9회말 승부", ["real", "save", "boss"]]];
 
-/** 추천 스티커를 붙일 경기 */
-const HOT: Pick = "swing";
+/** 경기에 붙이는 스티커. 추천은 실제로 가장 많이 한 경기(2026-12-25: 실전 야구 1,918판, 홈런 더비 861판), 신규는 갓 나온 경기 */
+const STICKER: { [k in Pick]?: "추천" | "신규" } = { real: "추천", swing: "신규" };
+const sticker = (k: Pick) => STICKER[k] ? `<em class="hot${STICKER[k] === "신규" ? " fresh" : ""}">${STICKER[k]}</em>` : "";
 
 /** 치는 법: 이름, 설명, 움직이는 그림 */
 const WAY: Record<Exclude<Way, "">, { name: string; note: string; steps: [string, string, string]; art: string[] }> = {
@@ -180,7 +181,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const ig = instaLink(navigator.userAgent, navigator.maxTouchPoints, installed);
   const insta = (inside: string, more = "") => `<a class="insta" href="${ig.href}"${ig.blank ? ` target="_blank"` : ""} rel="noopener"${more}><i>${ICON.insta}</i><span>${inside}</span></a>`;
   const tile = (k: Pick, art: string) =>
-    `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span>${k === HOT ? `<em class="hot">추천</em>` : ""}</label>`;
+    `<label><input type="radio" name="mode" value="${k}" /><span><img src="${art}" alt="" width="360" height="400" /><b>${MODE[k][0]}</b></span>${sticker(k)}</label>`;
   box.innerHTML = `
     <section data-s="login" hidden><div class="sheet hello">
       <img src="/icon-192.png" alt="" width="72" height="72" />
@@ -212,7 +213,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
           <button type="button" class="link" data-id="wear"></button>
         </div>
         <div class="levels groups" role="radiogroup" aria-label="경기 종류">
-          ${GROUPS.map(([name], i) => `<label><input type="radio" name="group" value="${i}" /><span>${name}</span></label>`).join("")}
+          ${GROUPS.map(([name, all], i) => `<label><input type="radio" name="group" value="${i}" /><span>${name}${all.map(sticker).join("")}</span></label>`).join("")}
         </div>
         <div class="modes" role="radiogroup" aria-label="경기 방식">
           ${tile("derby", derbyArt)}${tile("rush", rushArt)}${tile("swing", swingArt)}${tile("real", realArt)}${tile("save", saveArt)}${tile("boss", bossArt)}

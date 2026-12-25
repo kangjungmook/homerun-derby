@@ -1,4 +1,5 @@
 import art from "./assets/give.webp";
+import field from "./assets/boot-field.webp";
 import { GIVE, QR } from "./give-link";
 
 export const canGive = GIVE !== "";
@@ -17,12 +18,11 @@ export function openGive() {
     pop.setAttribute("aria-labelledby", "giveName");
     const phone = onPhone(matchMedia("(pointer: coarse)").matches, screen.width, screen.height);
     pop.innerHTML = `<div>
-      <img src="${art}" alt="" width="480" height="383" />
+      <figure style="background-image:url(${field})"><img src="${art}" alt="" width="480" height="383" /></figure>
       <section><h3 id="giveName">${GIVE_TEXT}</h3>
-      <p>안 보내도 게임은 똑같이 할 수 있습니다</p>
+      <p>보내지 않아도 괜찮습니다. 보내도 코인, 배트, 순위는 그대로입니다</p>
       ${phone ? `<a class="go" href="${GIVE}" target="_blank" rel="noopener noreferrer">카카오페이로 보내기</a>`
-        : `<svg viewBox="0 0 ${QR.size} ${QR.size}" role="img" aria-label="카카오페이 송금 QR 코드" shape-rendering="crispEdges"><path d="${QR.path}" /></svg><p class="scan">폰 카메라로 찍으면 카카오페이가 열립니다</p>`}
-      <p class="same">보내도 코인, 배트, 순위는 그대로입니다</p>
+        : `<svg viewBox="0 0 ${QR.size} ${QR.size}" role="img" aria-label="카카오페이 송금 QR 코드" shape-rendering="crispEdges"><path d="${QR.path}" /></svg><p class="scan">폰 카메라로 찍으면 열립니다</p>`}
       <button type="button" class="link quit">닫기</button></section>
     </div>`;
     pop.querySelector("button")!.addEventListener("click", () => pop!.close());
