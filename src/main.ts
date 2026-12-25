@@ -1,5 +1,5 @@
 import { buzz } from "./buzz";
-import { SENSE, startMotion, stillFor, stopMotion, tipKmh, type Cut } from "./motion";
+import { lightly, SENSE, startMotion, stillFor, stopMotion, tipKmh, type Cut } from "./motion";
 import "@fontsource/barlow-condensed/latin-600.css";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/barlow-condensed/latin-800.css";
@@ -48,7 +48,8 @@ import { closed, site } from "./site-live";
 import { countStay } from "./stay";
 import { boosted, boostFor, coinRate, type Boost } from "./power";
 import { feelOf, gradeOf, LANDING } from "./feel";
-import { ballKind, gone, said as line, targetAt, TARGETS } from "./stress";
+import { ballKind, gone, playKind, said as line, targetAt, TARGETS, victim } from "./stress";
+import { COMBO, comboAir, comboFar, comboPath, forceOf, stageOf } from "./combo";
 import { bend, cost, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
@@ -70,7 +71,7 @@ const debug = params.get("debug") === "1"
 
 // 온라인 대결에서만 - pass: 친구를 부르는 중, aim: 코스를 잡는 중, sent: 던지고 상대를 기다리는 중, stand: 타석에서 공을 기다리는 중
 // enter: 실전에서 다음 타자가 타석으로 들어서는 중
-type Phase = "menu" | "enter" | "idle" | "pass" | "aim" | "sent" | "stand" | "windup" | "pitch" | "flight" | "miss" | "done";
+type Phase = "menu" | "enter" | "idle" | "pass" | "aim" | "sent" | "stand" | "windup" | "pitch" | "flight" | "miss" | "combo" | "launch" | "done";
 let phase: Phase = "menu";
 let t0 = 0; // 현재 단계가 시작된 시각 (ms)
 let seed = 0;
@@ -126,6 +127,8 @@ let real = false; // 스트라이크, 볼, 아웃과 주자가 있는 실전 야
 let rush = false; // 시간이 다 될 때까지 치는 30초 더비인가
 let body = false; // 폰을 진짜로 휘둘러 치는가
 let target = -1; // 공 대신 날아오는 것. 그냥 야구공이면 -1
+/** 20초 연타. left: 남은 시간, sum: 쌓인 힘, last: 마지막 한 방을 기다린 시간(ms), 아직이면 -1 */
+let combo: { left: number; hits: number; sum: number; at: number; stage: number; last: number; far: number; side: number; beat: number; end: boolean } | null = null;
 let cuts: number[] = []; // 이번 판에 휘두른 빠르기 (km/h)
 let counted = false; // 이번 공의 첫 박자를 울렸는가
 let clock = 0; // 30초 더비에 남은 시간 (ms)
@@ -370,6 +373,8 @@ function toMenu(screen: "home" | "rank" | "rooms" | "quests" | "club" = match &&
   game++;
   phase = "menu";
   isDuel = real = rush = body = false;
+  combo = null;
+  scene.setFace(target = -1);
   stopMotion();
   document.documentElement.classList.remove("swinging");
   foeAt = -1;
@@ -567,6 +572,11 @@ function newGame(id: string | null = null, given?: number, power = false, at: At
   ui.hint(true, body);
   if (real) ui.names(foe()?.name ?? "상대", foe() ? GOAL[foe().goal] : "나");
   scene.setAlone("batter");
+  combo = null;
+  if (body) {
+    lightly(playKind() === "combo");
+    if (playKind() === "combo") return startCombo(performance.now());
+  }
   windup(performance.now() + (real ? 0 : body ? 2600 : 700)); // 타석에 들어설 틈
 }
 
@@ -1126,6 +1136,156 @@ function endBody() {
     top ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 폰 휘둘러서 ${away.length ? `${away.join(", ")} 날려 버림. ` : ""}홈런 ${g.homeRuns}개, 스윙 ${top}km/h 나왔다. 이겨 봐`)] : null,
   );
 }
+/** 눈앞의 얼굴을 20초 동안 때린다 */
+function startCombo(now: number) {
+  ready();
+  scene.setFace(target = victim());
+  scene.hang(0);
+  combo = { left: COMBO.sec * 1000, hits: 0, sum: 0, at: -1, stage: 0, last: -1, far: 0, side: 0, beat: 0, end: false };
+  ui.mode("rush");
+  ui.clock(combo.left);
+  ui.hint(true, true, true);
+  scene.board(["HIT", "TIME", "BEST"], ["0", String(COMBO.sec), String(load("combo", { hits: 0, far: 0 }).hits || "-")]);
+  scene.setPitcher(0);
+  phase = "combo";
+  t0 = now + 3000; // 폰을 고쳐 쥘 틈
+}
+/** 폰을 휘두른 것이 한 대가 된다 */
+function bash(c: Cut) {
+  const s = combo!, now = performance.now();
+  if (phase !== "combo" || now < t0) return;
+  const k = forceOf(c.dps, SENSE.full);
+  if (s.last >= 0) {
+    if (s.last < COMBO.readyMs || c.dps < SENSE.start) return;
+    return launch(k, c, now);
+  }
+  if (now - s.at < COMBO.gapMs) return;
+  cuts.push(tipKmh(c.dps));
+  s.at = now;
+  s.hits++;
+  s.sum += k;
+  const side = s.hits % 2 ? 1 : -1, stage = stageOf(s.sum), at = scene.ballAt().clone();
+  scene.bash(k, side);
+  audio.smack(k, s.hits);
+  buzz(k > 0.8 ? 60 : 35);
+  ui.combo(s.hits, "대", true);
+  if (!calm()) {
+    scene.shake(0.22 + 0.4 * k);
+    scene.fx.hit(at.add(new Vector3(side * -0.1, 0, 0.1)), 0.15 + 0.45 * k, look);
+  }
+  if (stage === s.stage) return;
+  s.stage = stage;
+  scene.hang(stage);
+  ui.say(TARGETS[target].down[stage - 1]);
+  if (stage === 2) audio.shatter();
+  if (!calm()) scene.punch(0.1);
+}
+/** 마지막 한 방 */
+function launch(k: number, c: Cut, now: number) {
+  const s = combo!, at = scene.ballAt().clone();
+  cuts.push(tipKmh(c.dps));
+  s.hits++;
+  s.at = now;
+  s.far = comboFar(s.sum, k);
+  s.side = ((s.hits % 2 ? 1 : -1) * (6 + (s.hits % 5) * 2) * Math.PI) / 180; // 전광판에 가리지 않게 조금 비껴 난다
+  from = [at.x, at.y, at.z];
+  phase = "launch";
+  scene.board(["HIT", "TIME", "BEST"], [String(s.hits), "0", String(load("combo", { hits: 0, far: 0 }).hits || "-")]);
+  t0 = now;
+  const feel = feelOf("large");
+  scene.hurt();
+  scene.clearTrail();
+  audio.crack(true, bat() === "metal");
+  audio.slam(true);
+  audio.stamp(true);
+  buzz(160, 30, 90, 30, 60);
+  if (!calm()) {
+    scene.shake(feel.hit);
+    scene.punch(feel.punch);
+    scene.fx.hit(at, feel.spark, look);
+  }
+}
+function comboTick(now: number, gap: number) {
+  const s = combo!, swung = now - s.at;
+  if (phase === "combo") {
+    scene.setBat(s.at > 0 && swung < 170 ? swung / cfg.swing.delayMs : -1, 0.05, 0.9, 0);
+    if (now < t0) return;
+    if (!s.beat) {
+      s.beat = 1;
+      ui.hint(false);
+      ui.say("시작");
+      ui.combo(0);
+      audio.beat(true);
+      buzz(80);
+    }
+    const was = s.left;
+    s.left = Math.max(0, s.left - gap);
+    ui.clock(s.left);
+    if (Math.ceil(was / 1000) !== Math.ceil(s.left / 1000)) scene.board(["HIT", "TIME", "BEST"], [String(s.hits), String(Math.ceil(s.left / 1000)), String(load("combo", { hits: 0, far: 0 }).hits || "-")]);
+    if (s.last < 0 && s.left <= COMBO.lastSec * 1000) {
+      s.last = 0;
+      ui.say("멈추고, 마지막 한 방");
+      audio.beat(false);
+      buzz(200);
+      setCheer(0.6);
+    } else if (s.last >= 0) {
+      const before = s.last;
+      s.last += gap;
+      if (before < COMBO.readyMs && s.last >= COMBO.readyMs) {
+        ui.say("지금");
+        audio.beat(true);
+        buzz(60);
+      }
+    }
+    if (!s.left) endCombo();
+    return;
+  }
+  const air = comboAir(s.far), gone = s.far >= COMBO.gone, k = Math.min(1, (now - t0 - (calm() ? 0 : 110)) / air);
+  scene.setBat(swung / cfg.swing.delayMs, 0.05, 0.9, 0, swung < 260);
+  if (k <= 0) return; // 맞는 순간에 잠깐 멈춘다
+  if (!s.end) {
+    const p = comboPath(s.far, k, s.side, from as [number, number, number], standHeight(Math.max(0, s.far - fenceAt(Math.sin(s.side), -Math.cos(s.side), cfg.park))));
+    scene.setBall(p[0], Math.max(0.1, p[1]), p[2]);
+    ui.combo(Math.round(Math.hypot(p[0] - from[0], p[2] - from[2])), "m");
+    if (now - t0 > 190) scene.follow(true);
+    if (k > 0.25) setCheer(1);
+    if (!calm() && !gone) scene.fx.wake(scene.ballAt(), look, false);
+    if (k >= (gone ? 0.8 : 1)) {
+      s.end = true;
+      t0 = now - air;
+      ui.combo(s.far, "m", true);
+      const b = scene.ballAt().clone();
+      if (gone) scene.hideBall(); // 구장 밖으로 사라졌다
+      const homer = s.far >= COMBO.homer;
+      ui.say(gone ? `${TARGETS[target].name}, 구장 밖으로` : homer ? line(target, "homerun") : line(target, "fly"));
+      if (homer) {
+        audio.fanfare();
+        buzz(40, 60, 40, 60, 120);
+        if (!calm()) scene.fx.fireworks(b, audio.boom, look);
+      }
+      if (!calm()) scene.shake(LANDING);
+    }
+  } else if (now - t0 - air > 2400) endCombo();
+}
+function endCombo() {
+  const s = combo!, top = Math.max(0, ...cuts), who = TARGETS[target].name, old = load("combo", { hits: 0, far: 0 });
+  const homer = s.far >= COMBO.homer;
+  phase = "done";
+  grown = playEnd({}); // 연타의 비거리는 경기 기록에 넣지 않는다
+  scene.follow(false);
+  scene.hideBall();
+  setCheer(0);
+  ui.endCombo({ who, hits: s.hits, far: s.far, kmh: top });
+  pay([["끝까지 치기", PAY.play], homerPay(homer ? 1 : 0)]);
+  const best = s.hits > 0 && s.hits > old.hits;
+  save("combo", { hits: Math.max(old.hits, s.hits), far: Math.max(old.far, s.far) });
+  ui.after(
+    best ? "가장 많이 때린 기록입니다" : `내 최고 ${old.hits}대`,
+    ["다시 때리기", () => newGame()], ["메뉴로", () => toMenu()], false,
+    s.hits ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 20초 동안 ${who} ${s.hits}대 때리고 ${s.far}m 날렸다. 이겨 봐`)] : null,
+  );
+}
+
 /** 풀스윙이 골라진 채로 열리는 주소를 보낸다 */
 async function dare(text: string) {
   const url = `${location.origin}/?play=swing`;
@@ -1266,6 +1426,7 @@ const aiming = () => !body && settings.way === "aim" && batting();
 
 /** 폰을 휘둘렀다. 공이 오기 전에 자세를 잡으며 움직인 것은 스윙이 아니다 */
 function swingPhone(c: Cut) {
+  if (combo) return bash(c);
   if (!body || phase !== "pitch" || swing) return;
   const at = c.at - t0 - lag;
   if (at < Math.min(250, current!.plateSec * 500)) return;
@@ -1403,6 +1564,7 @@ function update(now: number, gap: number) {
   ui.pull(drawn > 0.04 ? drawn : null, gauge);
   if (drawn === 1 && !full) buzz(10);
   full ||= drawn === 1;
+  if (phase === "combo" || phase === "launch") return comboTick(now, gap);
   if (rush && ms > 0 && (phase === "windup" || phase === "pitch" || phase === "miss")) {
     const [was, left] = [clock, Math.max(0, clock - gap)];
     clock = left;
@@ -1765,4 +1927,4 @@ void Promise.all([peopleReady(), Promise.race([document.fonts?.ready, new Promis
 
 // 개발 서버에서 자동 확인할 때만 쓴다 (빌드에서는 빠진다)
 if (import.meta.env.DEV)
-  Object.assign(window, { derby: () => ({ phase, t0, n: results.length, pitches, aim, inputs, results, landed, clock, fly, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuner = () => null) }) });
+  Object.assign(window, { derby: () => ({ phase, combo, t0, n: results.length, pitches, aim, inputs, results, landed, clock, fly, cfg, duel, turns, current, scene, seed, run, level, match, watched, still: () => (tuner = () => null) }) });

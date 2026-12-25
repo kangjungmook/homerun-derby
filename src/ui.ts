@@ -1,3 +1,4 @@
+import { COMBO } from "./combo";
 import { PITCH_NAME } from "./pitch-name";
 import type { Grown } from "./profile";
 import { tintOf } from "./emblem";
@@ -126,6 +127,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <p class="net" data-id="net" role="status"></p>
     <i class="pull" data-id="pull" hidden><b></b></i>
     <p class="hint" data-id="hint" hidden></p>
+    <p class="combo" data-id="combo" hidden><b></b><span></span></p>
     <section class="hitter" data-id="hitter" hidden><h2 data-id="hitName"></h2><p data-id="hitNote"></p></section>
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <figure class="pip" hidden><figcaption></figcaption></figure>
@@ -372,6 +374,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     /** 어떤 판인지에 맞는 점수판만 보인다. null이면 메인 화면이라 모두 숨긴다 */
     mode(m: "alone" | "rush" | "duel" | "real" | null) {
       $("rush").hidden = m !== "rush";
+      $("combo").hidden = true;
       $("solo").hidden = m !== "alone";
       $("duel").hidden = m !== "duel" && m !== "real";
       $("pips2").hidden = m === "real";
@@ -526,8 +529,9 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       word.querySelector("small")?.remove();
       word.append(Object.assign(document.createElement("small"), { textContent: [line, gain.filter(Boolean).join("  ")].filter(Boolean).join("\n") }));
     },
-    hint(on: boolean, body = false) {
-      $("hint").innerHTML = body ? "폰을 배트처럼 들고 기다리세요 <br />딱, 딱 다음 박자에 휘두릅니다" : settings.way === "aim" ? "누른 채 움직여 배트를 공에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
+    hint(on: boolean, body = false, combo = false) {
+      $("hint").classList.toggle("low", combo);
+      $("hint").innerHTML = combo ? "시작 소리가 나면 <br />20초 동안 계속 휘두르세요" : body ? "폰을 배트처럼 들고 기다리세요 <br />딱, 딱 다음 박자에 휘두릅니다" : settings.way === "aim" ? "누른 채 움직여 배트를 공에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
       $("hint").hidden = !on;
     },
     duel(d: Duel, turn: string, done: Outcome[], total: number) {
@@ -740,6 +744,31 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("call").hidden = false;
     },
     /** 공이 홈에 닿는 순간 구종과 구속을 띄운다. 그 전에 알리면 어떤 공인지 미리 알게 된다. null이면 치운다 */
+    /** 연타: 때린 수나 날아간 거리. null이면 치운다. hit이면 톡 튄다 */
+    combo(n: number | null, unit = "대", hit = false) {
+      const el = $("combo"), [b, s] = [el.firstElementChild!, el.lastElementChild!];
+      el.hidden = n === null;
+      if (n === null) return;
+      if (unit === "m") $("rush").hidden = true; // 날아가는 동안은 시계가 필요 없다
+      b.textContent = String(n);
+      s.textContent = unit;
+      if (hit) b.animate([{ scale: 1.35 }, { scale: 1 }], 140);
+    },
+    /** 연타의 끝. far가 0이면 마지막 한 방을 못 쳤다 */
+    endCombo(s: { who: string; hits: number; far: number; kmh: number }) {
+      this.climb(null);
+      $("rush").hidden = $("exit").hidden = $("hint").hidden = $("call").hidden = $("combo").hidden = true;
+      hush();
+      $("endVs").hidden = true;
+      $("end").classList.toggle("won", s.far > 0);
+      $("endHr").textContent = `${s.who} ${s.hits}대`;
+      $("endBig").hidden = !s.far;
+      $("endBig").textContent = `${s.far}m`;
+      $("endBest").textContent = s.far ? "날아간 거리" : "마지막 한 방을 못 쳤습니다";
+      cells([["때린 수", s.hits], ["1초에", (s.hits / (COMBO.sec - COMBO.lastSec)).toFixed(1)], ["가장 빠른 스윙", s.kmh ? `${s.kmh}km/h` : "-"]]);
+      $("end").hidden = false;
+      $("again").focus({ preventScroll: true });
+    },
     pitched(p: Pitch | null, who?: string) {
       const el = $("pitched"), [name, kmh] = el.querySelectorAll("b");
       if (!p) return void (el.hidden = true);

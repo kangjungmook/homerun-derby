@@ -20,9 +20,11 @@ import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
 import rushArt from "./assets/mode-rush.webp";
 import swingArt from "./assets/mode-swing.webp";
+import filmCombo from "./assets/how-combo.webp";
+import filmFive from "./assets/how-five.webp";
 import stressArt from "./assets/stress.webp";
 import facesArt from "./assets/faces.webp";
-import { ballKind } from "./stress";
+import { ballKind, playKind, TARGETS, victim } from "./stress";
 import loadArt from "./assets/boot-hero.webp";
 import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
@@ -220,11 +222,18 @@ export function createMenu(root: HTMLElement, on: Actions) {
           ${BOSSES.map((b, i) => `<label><input type="radio" name="foe" value="${i}" aria-label="${b.name}" /><span></span></label>`).join("")}
         </div>
         <div class="swingHow" data-id="bodyHow" hidden>
-          <div class="balls" role="radiogroup" aria-label="칠 공">
+          <div class="levels plays" role="radiogroup" aria-label="치는 방식">
+            <label><input type="radio" name="play" value="five" /><span>5구 치기</span></label>
+            <label><input type="radio" name="play" value="combo" /><span>20초 연타</span></label>
+          </div>
+          <div class="balls whos" data-id="whos" role="radiogroup" aria-label="때릴 것">
+            ${TARGETS.map((t, i) => `<label><input type="radio" name="who" value="${i}" /><span><i style="background-image:url(${stressArt});background-position:${(i * 100) / 3}% 0"></i><b>${t.name}</b></span></label>`).join("")}
+          </div>
+          <div class="balls" data-id="balls" role="radiogroup" aria-label="칠 공">
             <label><input type="radio" name="ball" value="stress" /><span><i class="faces" style="background-image:url(${stressArt})"></i><b>스트레스 공</b><small>부장님, 야근, 월요일, 카드값</small></span></label>
             <label><input type="radio" name="ball" value="plain" /><span><i class="faces" style="background-image:url(${facesArt})"></i><b>야구공</b><small>평소처럼 칩니다</small></span></label>
           </div>
-          <ol class="steps"><li>소리를 크게 켭니다. 소리를 듣고 칩니다</li><li>폰을 두 손으로 꽉 쥐고 기다립니다</li><li>딱, 딱 다음 박자에 온 힘으로 휘두릅니다</li></ol>
+          <img class="film" data-id="film" width="720" height="256" alt="" /><p class="note filmSay" data-id="filmSay"></p>
           <p class="soon">폰을 놓치지 않게 꽉 쥐고, 주변을 먼저 살피세요</p>
           <p class="note" data-id="bodyWhy" role="status"></p>
           <button type="button" class="link" data-id="bodyOut" hidden>브라우저로 열기</button>
@@ -912,6 +921,15 @@ export function createMenu(root: HTMLElement, on: Actions) {
       choose(lastOf[Number(i.value)]);
       look();
     });
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=play]"))
+    i.addEventListener("change", () => {
+      save("swingPlay", i.value);
+      home();
+    });
+  for (const i of box.querySelectorAll<HTMLInputElement>("[name=who]")) {
+    i.checked = Number(i.value) === victim();
+    i.addEventListener("change", () => save("swingWho", Number(i.value)));
+  }
   for (const i of box.querySelectorAll<HTMLInputElement>("[name=ball]")) {
     i.checked = i.value === ballKind();
     i.addEventListener("change", () => save("swingBall", i.value));
@@ -972,6 +990,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (now !== beaten) foe = Math.min(beaten = now, BOSSES.length - 1); // 한 명을 이기면 다음 투수를 고른 채로 둔다
     const boss = mode === "boss";
     $("bodyHow").hidden = mode !== "swing";
+    const combo = playKind() === "combo";
+    for (const i of box.querySelectorAll<HTMLInputElement>("[name=play]")) i.checked = i.value === playKind();
+    $("whos").hidden = !combo;
+    $("balls").hidden = combo;
+    const film = combo ? filmCombo : filmFive;
+    if (mode === "swing" && $("film").getAttribute("src") !== film) $("film").setAttribute("src", film); // 고르기 전에는 받지 않는다
+    $("filmSay").textContent = combo ? "손목으로 계속 때리다가, 지금이 뜨면 온 힘으로" : "소리를 켜고 딱, 딱 다음 박자에 휘두르세요";
     $("levels").hidden = boss || mode === "swing";
     $("foes").hidden = $("more").hidden = !boss;
     box.querySelectorAll<HTMLInputElement>("[name=foe]").forEach((i, n) => {
@@ -981,7 +1006,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
     const b = BOSSES[foe];
     $("title").textContent = boss ? b.name : MODE[mode][0];
-    $("about").textContent = boss ? b.note : MODE[mode][1];
+    $("about").textContent = boss ? b.note : mode === "swing" && combo ? "눈앞의 얼굴을 20초 동안 때립니다" : MODE[mode][1];
     $("wear").hidden = !boss || foe >= beaten;
     $("wear").textContent = load("uniform", -1) === foe ? "내 옷 입기" : "이 유니폼 입기";
     $("start").textContent = boss ? "도전하기" : mode === "swing" ? "센서 켜고 시작하기" : "경기 시작";
@@ -1005,8 +1030,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("due").hidden = !due;
     $("due").textContent = String(due);
     $("mine").textContent = site().closed.on ? "점검 중, 개발자만 입장" : latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
-    const fast = rushes()[level], mySwing = load("swing", { hr: 0, kmh: 0 });
-    const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : mode === "swing" ? (mySwing.kmh ? [`${mySwing.kmh}km/h`, `홈런 ${mySwing.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
+    const fast = rushes()[level], mySwing = load("swing", { hr: 0, kmh: 0 }), myCombo = load("combo", { hits: 0, far: 0 });
+    const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : mode === "swing" && combo ? (myCombo.hits ? [`${myCombo.hits}대`, `${myCombo.far}m`] : ["", ""]) : mode === "swing" ? (mySwing.kmh ? [`${mySwing.kmh}km/h`, `홈런 ${mySwing.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
       ? n.streak ? [`${n.streak}${won}`, "이어 가는 중"] : n.best ? [`${n.best}${won}`, "내 최고"] : ["", ""]
       : top ? [`${top.best.toFixed(1)}m`, `홈런 ${top.hr}개`] : ["", ""];
     $("top").hidden = !big || !$("wear").hidden;

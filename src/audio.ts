@@ -252,6 +252,19 @@ export function slam(best: boolean) {
   for (let i = 0; i < (best ? 5 : 3); i++) burst("lowpass", 420, 150, 1.4, 1.1 * 0.75 ** i, 0.002, 0.07, i * 0.055);
 }
 
+/** 연타로 얼굴을 때리는 소리. k는 세기(0~1.25), n번째마다 조금씩 다르게 들린다 */
+export function smack(k: number, n: number) {
+  const v = 0.92 + ((n * 7) % 5) * 0.045;
+  thump(230 * v, 62, 0.55 + 0.6 * k, 0.1 + 0.08 * k);
+  burst("lowpass", 1500 * v, 260, 0.9, 0.5 + 0.7 * k, 0.001, 0.07);
+  burst("bandpass", 1900 * v, 900, 1.1, 0.35 + 0.5 * k, 0.001, 0.03);
+}
+/** 유리가 깨지는 소리 */
+export function shatter() {
+  burst("highpass", 5200, 3600, 0.8, 0.4, 0.001, 0.09);
+  [2350, 3140, 4020, 5230].forEach((f, i) => ring(f, 0.09, 0.14, 0.012 + i * 0.03));
+}
+
 /** 버튼이나 투구 게이지를 맞춘 순간의 짧은 확인음. good이면 두 음 */
 export function tick(good: boolean) {
   ring(good ? 880 : 420, 0.12, 0.09);

@@ -123,22 +123,45 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   // 풀스윙에서 공 대신 날아오는 얼굴. 언제나 화면을 마주 보고, 맞으면 표정이 바뀌어 빙글빙글 날아간다
   const faces = new THREE.Texture();
   faces.colorSpace = THREE.SRGBColorSpace;
-  faces.repeat.set(1 / 4, 1 / 2);
+  faces.repeat.set(1 / 4, 1 / 4);
   const face = new THREE.Sprite(new THREE.SpriteMaterial({ map: faces, transparent: true, depthWrite: false }));
   face.visible = false;
   scene.add(face);
   let faceNo = -1;
   let hurtFor = -1; // 맞은 뒤 흐른 시간 (초). 맞기 전에는 -1
-  const turnFace = () => faces.offset.set(faceNo / 4, hurtFor < 0 ? 1 / 2 : 0);
+  let hung = -1; // 연타: 눈앞에 떠서 맞는 동안의 망가진 정도(0~2). 아니면 -1
+  let faceSize = 0.36; // m
+  let flat = 0; // 납작하게 눌린 정도
+  const HANG = new THREE.Vector3(0.12, 1.02, -0.5);
+  const sway3 = new THREE.Vector3(), rush3 = new THREE.Vector3(); // 맞아서 밀려난 거리와 빠르기. 용수철처럼 돌아온다
+  const turnFace = () => faces.offset.set(faceNo / 4, 1 - ((hurtFor >= 0 ? 3 : Math.max(0, hung)) + 1) / 4);
   const showFace = (dt: number) => {
     face.visible = faceNo >= 0 && ball.visible;
     ball.material.visible = faceNo < 0;
     if (!face.visible) return;
+    flat *= Math.exp(-dt * 13);
+    if (hung >= 0 && hurtFor < 0) {
+      for (let left = Math.min(dt, 0.1); left > 0; left -= 0.008) {
+        const s = Math.min(left, 0.008);
+        rush3.addScaledVector(sway3, -260 * s).multiplyScalar(Math.exp(-9 * s));
+        sway3.addScaledVector(rush3, s);
+      }
+      ball.position.copy(HANG).add(sway3);
+      ball.position.y += Math.sin(time * 3) * 0.02;
+      face.position.copy(ball.position);
+      face.scale.set(0.98 * (1 + 0.32 * flat), 0.98 * (1 - 0.3 * flat), 1);
+      face.material.depthTest = true;
+      face.material.rotation = -sway3.x * 1.5;
+      shadow.position.set(ball.position.x, 0.015, ball.position.z);
+      shadow.scale.setScalar(0.3);
+      trailPts.length = 0;
+      return;
+    }
     const d = ball.position.distanceTo(camera.position);
     const px = (2 * d * Math.tan((camera.fov * Math.PI) / 360)) / (camera.zoom * high);
-    const calmSize = Math.max(0.36, 46 * px);
+    const calmSize = Math.max(faceSize, 46 * px);
     if (hurtFor >= 0) hurtFor += dt;
-    const grown = Math.min(1, Math.max(0, hurtFor) / 0.3), flat = hurtFor < 0 ? 0 : Math.exp(-hurtFor * 14);
+    const grown = Math.min(1, Math.max(0, hurtFor) / 0.3);
     const size = calmSize + (Math.min(7, Math.max(0.7, 58 * px)) - calmSize) * grown;
     face.position.copy(ball.position);
     face.scale.set(size * (1 + 0.45 * flat), size * (1 - 0.4 * flat), 1);
@@ -707,12 +730,35 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
         art.src = stressArt;
       }
       faceNo = n;
-      hurtFor = -1;
+      hurtFor = hung = -1;
+      flat = 0;
+      faceSize = 0.36;
       turnFace();
+    },
+    /** 연타: 얼굴을 눈앞에 띄운다. level은 망가진 정도 */
+    hang(level: number) {
+      if (hung < 0) {
+        held = false;
+        ball.visible = shadow.visible = true;
+        ball.position.copy(HANG);
+        sway3.set(0, 1.4, 0); // 위에서 내려와 자리를 잡는다
+        rush3.set(0, 0, 0);
+        hurtFor = -1;
+      }
+      hung = level;
+      turnFace();
+    },
+    /** 떠 있는 얼굴을 때린다. k는 세기, side는 맞은 쪽 */
+    bash(k: number, side: number) {
+      rush3.set(side * (1.6 + 2.4 * k), 0.8 + 1.2 * k, -2 - 4 * k);
+      flat = Math.min(1, 0.5 + 0.5 * k);
     },
     /** 얼굴이 배트에 맞았다 */
     hurt() {
+      if (hung >= 0) faceSize = 0.98; // 눈앞에 있던 크기에서 이어진다
       hurtFor = 0;
+      hung = -1;
+      flat = 1;
       turnFace();
     },
     clearTrail: () => void (trailPts.length = 0),

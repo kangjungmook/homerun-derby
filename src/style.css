@@ -165,19 +165,34 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .go:disabled::before { background: var(--tile); }
 .modes label:active span, .levels label:active span, .types label:active span { scale: 0.97; }
 .swingHow { padding-top: 8px; }
-.swingHow .steps li { grid-template-columns: 24px 1fr; padding: 5px 0; border: 0; font-size: var(--fs-s); }
-.swingHow .steps li::before { font-size: 1.125rem; }
+/* 치는 방법을 보여 주는 움직이는 그림. scripts/howto로 만든다 */
+.film { display: block; width: 100%; height: auto; max-height: 136px; object-fit: cover; border-radius: 10px; background: var(--ink); }
+.film[hidden] { display: none; }
+.swingHow .filmSay { margin: 6px 0 0; color: var(--text); font-size: var(--fs-s); word-break: keep-all; }
 .swingHow .soon { margin-top: 4px; font-size: var(--fs-s); color: var(--clay); }
 .levels.groups { grid-template-columns: 1fr 1fr; margin: 0 0 6px; }
 .groups span { min-height: 42px; font: 400 1.0625rem / 1 var(--head); }
 .modes label[hidden] { display: none; }
+.levels.plays { grid-template-columns: 1fr 1fr; margin: 0 0 4px; }
+.plays span { min-height: 38px; }
+/* 20초 연타: 때린 수와 날아간 거리 */
+.combo { position: absolute; left: 0; right: 0; bottom: 14%; margin: 0; text-align: center; color: var(--text); text-shadow: 0 2px 3px var(--ink), 0 0 16px var(--ink); pointer-events: none; }
+.hint.low { top: auto; bottom: 16%; }
+.combo b { display: inline-block; transform-origin: 100% 100%; font: 800 clamp(5rem, 27vw, 8rem) / 0.9 var(--num); }
+.combo span { margin-left: 4px; font: 400 1.75rem / 1 var(--head); }
+.swinging .rush p:not(.clock) { visibility: hidden; }
 /* 풀스윙에서 칠 공 */
 .balls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
 .balls label { position: relative; min-width: 0; }
 .balls input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .balls span { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 6px; align-items: center; height: 100%; padding: 6px 8px 6px 6px; border-radius: 10px; background: var(--tile); color: var(--muted); }
-.balls i { grid-row: 1 / 3; width: 44px; height: 44px; background-size: 400% 200%; }
+.balls i { grid-row: 1 / 3; width: 44px; height: 44px; background-size: 400% 400%; }
 .balls label + label i { border-radius: 50%; background-size: 1200% 100%; background-position: 90.9% 0; }
+.balls[hidden] { display: none; }
+.balls.whos { grid-template-columns: repeat(4, 1fr); }
+.balls.whos span { grid-template-columns: 1fr; justify-items: center; padding: 4px 2px 6px; }
+.balls.whos i { grid-row: 1; border-radius: 0; background-size: 400% 400%; }
+.balls.whos b { grid-row: 2; font-size: 0.875rem; }
 .balls b { align-self: end; font: 400 0.9375rem / 1.1 var(--head); white-space: nowrap; }
 .balls small { align-self: start; font-size: 0.75rem; line-height: 1.25; word-break: keep-all; }
 .balls input:checked + span { box-shadow: 0 0 0 2px var(--text); color: var(--text); }
@@ -190,9 +205,17 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
   .balls i { width: 38px; height: 38px; }
   .balls small { display: none; }
   .balls b { grid-row: 1 / 3; align-self: center; }
-  .swingHow .steps li { padding: 2px 0; }
+  .film { max-height: 112px; }
   .modes img { height: 60px; }
   .lead:has(~ .swingHow:not([hidden])) [data-id="about"] { display: none; }
+}
+/* 낮은 화면에서는 고른 칸에 이름이 있으므로 제목을 접는다 */
+@media (max-height: 680px) {
+  .lead:has(~ .swingHow:not([hidden])) { display: none; }
+}
+@media (max-height: 600px) {
+  .film { max-height: 78px; }
+  .swingHow .filmSay { display: none; }
 }
 /* 버튼 모서리에 비스듬히 붙인 추천 스티커 */
 .hot { position: absolute; z-index: 1; top: -7px; right: -5px; padding: 4px 8px 5px; border-radius: 6px; background: var(--clay); box-shadow: 0 0 0 2px var(--ink), 0 3px 6px oklch(0 0 0 / 0.45); color: var(--ink); font: 400 0.8125rem / 1 var(--head); letter-spacing: -0.02em; transform: rotate(7deg); pointer-events: none; }
@@ -1194,7 +1217,7 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .balls span { grid-template-columns: 28px minmax(0, 1fr); padding: 2px 6px; }
   .balls small { display: none; }
   .balls b { align-self: center; grid-row: 1 / 3; }
-  .swingHow .steps { display: none; } /* 치는 법은 경기에 들어가면 다시 나온다 */
+  .film, .swingHow .filmSay { display: none; } /* 치는 법은 경기에 들어가면 다시 나온다 */
   .modes img { height: 39px; object-position: 50% 12%; }
   .modes b { padding-top: 20px; padding-bottom: 6px; font-size: 0.75rem; }
   .levels { margin-top: 4px; }

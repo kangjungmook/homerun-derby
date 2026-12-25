@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { taps } from "../src/buzz";
 import { BODY_BAT, CONFIG, LEVELS } from "../src/config";
 import { makeSwing } from "../src/gesture";
-import { createReader, dpsOf, SENSE, tipKmh, type Cut } from "../src/motion";
+import { createReader, dpsOf, LIGHT, SENSE, tipKmh, type Cut } from "../src/motion";
 import { resolveSwing } from "../src/sim/contact";
+import { COMBO, comboFar, comboPath, forceOf, stageOf } from "../src/combo";
 import { makePitches } from "../src/sim/pitch";
 
 /** 60Hz로 종 모양의 스윙을 넣는다 */
-function play(swings: [at: number, top: number, wide: number][], end = 3000) {
-  const r = createReader(), cuts: (Cut & { told: number })[] = [];
+function play(swings: [at: number, top: number, wide: number][], end = 3000, sense = SENSE) {
+  const r = createReader(sense), cuts: (Cut & { told: number })[] = [];
   for (let t = 0; t < end; t += 1000 / 60) {
     const c = r.feed({ t, dps: 20 + swings.reduce((s, [at, top, wide]) => s + top * Math.exp(-(((t - at) / wide) ** 2)), 0) });
     if (c) cuts.push({ ...c, told: t });
@@ -61,4 +62,28 @@ it("온 힘으로 제때 휘두르면 홈런, 살살 휘두르거나 많이 어�
 it("아이폰에서는 길게 울릴 것을 여러 번 톡톡 친다", () => {
   expect(taps([12])).toEqual([0]);
   expect(taps([60, 40, 20])).toEqual([0, 28, 56, 100]);
+});
+
+describe("20초 연타", () => {
+  const many = (n: number, gap: number, top: number, wide: number) => play(Array.from({ length: n }, (_, i): [number, number, number] => [500 + i * gap, top, wide]), 700 + n * gap, LIGHT).cuts.length;
+  it("손목으로 짧게 때려도 한 번에 한 대씩 센다", () => {
+    expect(many(20, 330, 500, 45)).toBe(20);
+    expect(many(20, 250, 900, 45)).toBe(20);
+    expect(many(8, 700, 1500, 90)).toBe(8);
+  });
+  it("가만히 들고 있거나 살짝 흔들리면 세지 않는다", () => expect(many(20, 300, 200, 60)).toBe(0));
+  it("많이, 세게 때릴수록 멀리 간다", () => {
+    expect(comboFar(0, 1)).toBeLessThan(60);
+    expect(comboFar(20, 1)).toBeGreaterThan(comboFar(10, 1));
+    expect(comboFar(20, 1)).toBeGreaterThan(comboFar(20, 0.5));
+    expect(comboFar(20, 1)).toBeGreaterThan(COMBO.homer);
+    expect(comboFar(1e6, forceOf(9999, SENSE.full))).toBeLessThanOrEqual(220);
+    expect([0, 6, 30].map(stageOf)).toEqual([0, 1, 2]);
+  });
+  it("얼굴은 친 곳에서 떠나 적힌 거리에 떨어진다", () => {
+    expect(comboPath(150, 0, 0.1, [0, 1, 0], 6)).toEqual([0, 1, 0]);
+    const [x, y, z] = comboPath(150, 1, 0.1, [0, 1, 0], 6);
+    expect(Math.hypot(x, z)).toBeCloseTo(150);
+    expect(y).toBeCloseTo(6);
+  });
 });
