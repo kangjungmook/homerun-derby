@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { CONFIG } from "../config";
 import { ran, REACT, SPOTS, type Grab, type Play, type Toss } from "../sim/field";
+import { fenceAt } from "../sim/flight";
 import { createPerson, fielderPose, mixPose, place, windupPose, type Kit, type Pose } from "./people";
 
 const NUMBERS = ["3", "4", "6", "5", "7", "8", "9"];
@@ -37,7 +39,8 @@ export function createFielders(scene: THREE.Scene, pitcher: Person, catcher: Per
       const far = (x: number, z: number) => men.map((m) => ({ m, d: Math.hypot(m.x - x, m.z - z) })).filter((o) => !o.m.guest && !o.m.run).sort((a, b) => a.d - b.d);
       if (g) {
         const d = Math.hypot(g.x, g.z) || 1;
-        men[g.who].run = { x: g.x + (g.x / d) * 0.45, z: g.z + (g.z / d) * 0.45, ball: new THREE.Vector3(g.x, g.y, g.z), at: g.sec, then: p?.throws.find((v) => v.by === v.who) };
+        const r = Math.min(d + 0.45, fenceAt(g.x, g.z, CONFIG.park) - 0.55) / d; // 담장에 붙어 잡아도 몸은 담장 앞에 있다
+        men[g.who].run = { x: g.x * r, z: g.z * r, ball: new THREE.Vector3(g.x, g.y, g.z), at: g.sec, then: p?.throws.find((v) => v.by === v.who) };
         p?.posts.forEach((at, i) => { if (at) men[i].run = { x: at[0], z: at[1], ball: null, at: Infinity }; });
         throws.forEach((v, i) => {
           const last = i ? throws[i - 1] : men[g.who].run!.then ?? g;

@@ -11,11 +11,11 @@ const rad = (deg: number) => (deg * Math.PI) / 180;
 const BLOCKS = 16; // 관중석을 나눠 그리는 구역 수
 const EDGE = 112; // 관중석이 둘러싼 각도 (0 = 중견수 방향)
 const HAZE = oklch(0.31, 0.035, 258);
-const LOWER = { near: 2, far: 25, y0: 3.4, y1: 15 };
-const UPPER = { near: 23, far: 41, y0: 19.5, y1: 32 };
+export const LOWER = { near: 2, far: 25, y0: 3.4, y1: 15 };
+export const UPPER = { near: 23, far: 41, y0: 19.5, y1: 32 };
 
 /** 구장 가장자리까지의 거리. 파울 지역은 본부석 쪽으로 좁아진다. */
-function edge(theta: number, park: Config["park"]): number {
+export function edge(theta: number, park: Config["park"]): number {
   const a = Math.abs(theta);
   if (a <= 45) return fenceAt(Math.sin(rad(theta)), -Math.cos(rad(theta)), park);
   const t = Math.min(1, (a - 45) / 55);

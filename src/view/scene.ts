@@ -709,11 +709,12 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
       zone.visible = visible;
       aim.visible = ring && view === "pitcher"; // 타자는 조준점 없이 공만 보고 친다
     },
-    setBall(x: number, h: number, z: number, spin = 0) {
+    /** spin: 구른 각도, heading: 공이 가는 쪽 (0이면 중견수, 오른쪽이 +) */
+    setBall(x: number, h: number, z: number, spin = 0, heading = 0) {
       held = false;
       ball.visible = shadow.visible = true;
       ball.position.set(x, h, z);
-      ball.rotation.x = spin;
+      ball.rotation.set(spin, -heading, 0, "YXZ");
       ball.scale.setScalar(seen(ball.position));
       shadow.position.set(x, 0.015, z);
       shadow.scale.setScalar(R * ball.scale.x * 1.3);

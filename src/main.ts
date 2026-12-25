@@ -33,6 +33,7 @@ import { type BatId, PAY, arm, bat, earn, kindOf, levelPay, skin } from "./coins
 import { createUi, perfect, type Act, type TurnNote } from "./ui";
 import { ENTER_MS, peopleReady } from "./view/people";
 import { createScene } from "./view/scene";
+import { settle } from "./view/settle";
 import { standHeight } from "./view/stadium";
 import { fenceAt } from "./sim/flight";
 import { chase, type Play } from "./sim/field";
@@ -95,6 +96,8 @@ let air = 0; // 공을 맞히지 않는 스윙이 지나간 시각. 0이면 없�
 let missed: SwingInput | null = null; // 이 공에 너무 일찍 휘두른 스윙. 다시 휘두르지 않으면 헛스윙이 된다
 let swung = false; // 배트가 공 위치를 지났는가
 let landMs = 0;
+let ballPath: number[] = []; // 화면에 그리는 공의 길. 관중석이나 벽에 부딪힌 뒤까지 이어진다
+let turned = 0; // 날아가는 공이 돈 각도
 let landed = false;
 let judgeMs = 0; // 판정을 알리는 시각
 let judged = false;
@@ -1716,7 +1719,10 @@ function update(now: number, gap: number) {
           }
           finish(result, "flight", t0 + contact + stop);
           result = field(result, pitch);
-          landMs = landing(result);
+          const seen = settle(result.flight!.path, result.flight!.landStep, result.outcome === "homerun", cfg);
+          ballPath = seen.path;
+          turned = 0;
+          landMs = Math.min(seen.touch * DT, cfg.flow.maxFollowMs);
           feted = result.outcome === "homerun" && !rush && !body && !watched ? party() : "";
           judgeMs = calling();
           fly = now - t0;
@@ -1794,11 +1800,15 @@ function update(now: number, gap: number) {
       ui.contact(r, boost ? `${boost.name}, ${effect(boost)}` : "");
       if (r.solid) audio.stamp(perfect(r));
     }
-    const p = at(f.path, Math.min(Math.max(ms, 0), r.outcome === "homerun" ? landMs : caught));
+    const p = at(ballPath, Math.min(Math.max(ms, 0), caught));
+    const back = at(ballPath, Math.min(Math.max(ms, 0), caught) - 16);
+    const [vx, vz] = [(p[0] - back[0]) / 0.016, (p[2] - back[2]) / 0.016];
+    // 날아갈 때는 맞은 대로 돌고, 땅에 닿으면 가는 쪽으로 구르다가 공과 함께 멈춘다. 너무 빠른 회전은 화면에서 거꾸로 보여 막는다
+    if (ms > 0) turned += ((gap * pace) / 1000) * (ms < landMs ? clamp(r.backspin * (Math.PI / 30), [-40, 40]) : -Math.min(40, Math.hypot(vx, vz) / 0.08));
     // 실제로 맞은 위치에서 계산상의 출발점으로 짧게 이어 붙인다
     const k = Math.exp(-Math.max(ms, 0) / 60);
     const s = at(f.path, 0);
-    scene.setBall(p[0] + (from[0] - s[0]) * k, p[1] + (from[1] - s[1]) * k, p[2] + (from[2] - s[2]) * k, Math.max(0, ms) / 25);
+    scene.setBall(p[0] + (from[0] - s[0]) * k, p[1] + (from[1] - s[1]) * k, p[2] + (from[2] - s[2]) * k, turned, Math.atan2(vx, -vz));
     if (ms < 10) scene.squash(1 - Math.max(0, ms) / 10);
     scene.setBat(Math.max(0, ms) / cfg.swing.delayMs, aim.x, aim.y, clamp(from[2], [-0.7, 0.6]), ms < 260 && !watched);
     if (ms > wide && !fetedOn) scene.follow(true);
@@ -1831,7 +1841,7 @@ function update(now: number, gap: number) {
         if (!calm()) scene.lookUp(26);
         if (!calm()) scene.shake(LANDING);
         if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom, look);
-      } else if (!calm() && landMs >= 900 && landMs < caught) {
+      } else if (!calm() && landMs >= 900 && landMs < caught && scene.ballAt().y < 0.5) {
         const b = scene.ballAt();
         scene.fx.dust(b.clone().setY(0.05), 1.6, Math.hypot(b.x, b.z) > 30);
       }
@@ -1882,7 +1892,7 @@ const great = (r: SwingResult) => !calm() && (r.outcome === "homerun" || barrel(
 function slowdown(r: SwingResult, ms: number): number {
   if (calm() || r.outcome !== "homerun") return 1;
   const k = Math.abs(ms - (landMs - 350)) / 450; // 관중석에 떨어지기 직전
-  return k < 1 ? 0.3 + 0.7 * k * k : 1;
+  return k < 1 ? 0.45 + 0.55 * k * k : 1;
 }
 
 /** 결과판이 공을 가리지 않고 기다리는 시간 (ms). 땅볼은 구르는 모습을, 나머지는 떨어진 뒤까지 보여 준다 */
@@ -1897,19 +1907,6 @@ function watchMs(r: SwingResult): number {
 
 /** 다음 장부터 쓸 화질. 0이면 그대로 */
 let sharper = 0;
-/** 타구가 땅이나 관중석에 닿는 시각 (ms) */
-function landing(r: SwingResult): number {
-  const f = r.flight!;
-  if (f.homeRun) {
-    for (let i = 0; i < f.landStep; i++) {
-      const [x, y, z] = [f.path[i * 3], f.path[i * 3 + 1], f.path[i * 3 + 2]];
-      const over = Math.hypot(x, z) - fenceAt(x, z, cfg.park);
-      if (over > 2 && y < standHeight(over) + 0.5) return i * DT;
-    }
-  }
-  return Math.min(f.landStep * DT, cfg.flow.maxFollowMs);
-}
-
 let last = performance.now();
 let shown = false; // 로딩 화면 뒤에서는 그리지 않는다. 그리면 로딩 화면이 끊긴다
 let frames = 0;
