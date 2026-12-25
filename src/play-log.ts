@@ -1,3 +1,4 @@
+import { countDay } from "./daily";
 import { KEY, PROJECT } from "./api";
 import type { Level } from "./config";
 import { isId, newId, type PlayEvent, type PlayMode } from "./play-event";
@@ -36,6 +37,7 @@ export function playEnd(e: Partial<Pick<PlayEvent, "homers" | "best" | "won" | "
   send({ ...e, done: true });
   now = null;
   count(e);
+  countDay(e);
   return grow(e);
 }
 /** 던진 구종, 산 것, 받은 보상의 개수를 센다. 누구인지는 보내지 않는다 */

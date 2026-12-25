@@ -313,7 +313,7 @@ async function checkPages([w, h]) {
   }
   for (const k in seen) same(k, seen[k]);
   const backs = [];
-  for (const s of ["profile", "quests", "news", "notes", "settings", "way", "body", "pick", "install", "leave", "make", "name", "earn", "kings", "tiers", "score", "far"]) {
+  for (const s of ["profile", "quests", "daily", "news", "notes", "settings", "way", "body", "pick", "install", "leave", "make", "name", "earn", "kings", "tiers", "score", "far"]) {
     await run(`window.derby().menu.show("${s}")`);
     await settle();
     backs.push([s, await at(`[data-s=${s}] .back`)]);

@@ -45,6 +45,12 @@ const LOOK: Record<BatId, Look> = {
   dokkaebi: { ...KIND.heavy, barrel: [[0.42, 0.0178], [0.52, 0.0262], [0.62, 0.0325], [0.72, 0.035], [0.82, 0.0362], [0.856, 0.0345]], cup: false, body: [0.23, 0.018, 250], grain: [0.13, 0.01, 250], handle: [0.62, 0.1, 78], tape: [0.3, 0.1, 25], mark: [0.8, 0.13, 215], studs: true },
   tiger: { ...KIND.heavy, body: [0.7, 0.165, 58], grain: [0.6, 0.15, 50], handle: [0.2, 0.015, 60], tape: [0.24, 0.012, 60], mark: [0.95, 0.03, 85] },
   firework: { ...KIND.light, body: [0.22, 0.055, 278], grain: [0.18, 0.045, 278], handle: [0.6, 0.21, 18], tape: [0.93, 0.008, 90], mark: [0.9, 0.12, 88] },
+  maple: { ...KIND.light, body: [0.9, 0.05, 82], grain: [0.8, 0.08, 70], handle: [0.42, 0.13, 30], tape: [0.24, 0.012, 60], mark: [0.42, 0.14, 30] },
+  honey: { ...KIND.standard, body: [0.82, 0.165, 82], grain: [0.72, 0.16, 70], handle: [0.22, 0.02, 70], tape: [0.9, 0.12, 92], mark: [0.24, 0.03, 60], gloss: true },
+  celadon: { ...KIND.standard, body: [0.7, 0.055, 168], grain: [0.62, 0.05, 170], handle: [0.5, 0.06, 172], tape: [0.24, 0.012, 60], mark: [0.96, 0.015, 150], gloss: true },
+  neon: { ...KIND.torpedo, body: [0.16, 0.03, 300], grain: [0.2, 0.05, 300], handle: [0.66, 0.26, 350], tape: [0.24, 0.012, 60], mark: [0.88, 0.15, 195], gloss: true },
+  moon: { ...KIND.standard, body: [0.25, 0.065, 268], grain: [0.2, 0.05, 268], handle: [0.86, 0.09, 92], tape: [0.24, 0.03, 268], mark: [0.93, 0.08, 95], gloss: true },
+  dragon: { ...KIND.heavy, body: [0.46, 0.1, 218], grain: [0.34, 0.08, 228], handle: [0.78, 0.14, 85], tape: [0.3, 0.11, 25], mark: [0.88, 0.14, 90], gloss: true },
   gold: { ...KIND.heavy, body: [0.82, 0.14, 85], grain: [0.7, 0.13, 75], handle: [0.27, 0.03, 40], tape: [0.24, 0.012, 60], mark: [0.32, 0.06, 50], shiny: true },
 };
 const TAPE = [0.032, 0.29]; // m, 테이프를 감은 구간
@@ -249,6 +255,245 @@ const DECO: Partial<Record<BatId, (p: Pen) => void>> = {
         g.arc(x + wrap + c * r, m + s * r, i % 3 ? 1.3 : 2, 0, Math.PI * 2);
         g.fill();
       }
+    }
+  },
+  /** 바람에 날리는 단풍잎 */
+  maple({ g, css, y, W, at }) {
+    const half = [[0, -1], [0.14, -0.7], [0.3, -0.78], [0.23, -0.34], [0.5, -0.58], [0.58, -0.4], [0.9, -0.42], [0.75, -0.14], [0.86, 0.02], [0.42, 0.28], [0.47, 0.42], [0.05, 0.34]];
+    const tones: Lch[] = [[0.56, 0.21, 28], [0.68, 0.19, 48], [0.78, 0.16, 75], [0.48, 0.18, 25]];
+    for (let i = 0; i < 56; i++) {
+      const r = i % 3 ? 14 + at(i) * 8 : 29 + at(i) * 9, x = at(i * 2 + 1) * W, m = y(0.43 + ((i + 0.5) / 56) * 0.43);
+      for (const wrap of [-W, 0, W]) {
+        g.save();
+        g.translate(x + wrap, m);
+        g.scale(0.9, 1.1);
+        g.rotate(at(i + 3) * 6.3);
+        g.scale(r, r);
+        g.fillStyle = g.strokeStyle = css(tones[i % 4]);
+        g.lineWidth = 0.09;
+        g.beginPath();
+        for (const [a, b] of half) g.lineTo(a, b);
+        for (const [a, b] of [...half].reverse()) g.lineTo(-a, b);
+        g.fill();
+        g.beginPath();
+        g.moveTo(0, 0.3);
+        g.quadraticCurveTo(0.05, 0.6, 0.16, 0.85);
+        g.stroke();
+        g.strokeStyle = css([0.9, 0.08, 80], 0.6);
+        g.lineWidth = 0.05;
+        g.beginPath();
+        for (const [a, b] of [[0, -0.75], [0.6, -0.3], [-0.6, -0.3], [0.3, 0.2], [-0.3, 0.2]]) { g.moveTo(0, 0.3); g.lineTo(a, b); }
+        g.stroke();
+        g.restore();
+      }
+    }
+  },
+  /** 벌집과 벌 */
+  honey({ g, css, y, W, at }) {
+    const s = W / 7 / Math.sqrt(3); // 둘레에 일곱 칸
+    for (let r = 0; r < 24; r++) for (let k = -1; k < 8; k++) {
+      const cx = ((k + (r % 2) / 2) * W) / 7, cy = y(0.41) - r * s * 1.5, i = ((k + 7) % 7) * 5 + r * 3, q = at(i);
+      const f = g.createRadialGradient(cx, cy - s * 0.3, 0, cx, cy, s);
+      const base: Lch = q > 0.72 ? [0.62, 0.15, 62] : q > 0.4 ? [0.76, 0.17, 74] : [0.86, 0.16, 88];
+      f.addColorStop(0, css([base[0] + 0.1, base[1], base[2] + 6]));
+      f.addColorStop(1, css(base));
+      g.fillStyle = f;
+      g.strokeStyle = css([0.48, 0.12, 58]);
+      g.lineWidth = 4;
+      g.beginPath();
+      for (let c = 0; c < 6; c++) g.lineTo(cx + Math.sin((c * Math.PI) / 3) * s, cy + Math.cos((c * Math.PI) / 3) * s);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+    // 벌은 상표를 비켜 앞뒤와 옆에 앉는다
+    for (const [i, [x, m]] of [[0.21, 0.46], [0.3, 0.53], [0.27, 0.8], [0.71, 0.46], [0.8, 0.53], [0.77, 0.8], [0, 0.62], [0.5, 0.66], [0.02, 0.74]].entries()) for (const wrap of [-W, 0, W]) {
+      g.save();
+      g.translate(x * W + wrap, y(m));
+      g.rotate((at(i + 4) - 0.5) * 2.4);
+      g.fillStyle = css([0.97, 0.02, 220], 0.85);
+      for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * 14, -7, 13, 7.5, d * 0.5, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = css([0.2, 0.02, 60]);
+      g.beginPath();
+      g.ellipse(0, 0, 10, 17, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = css([0.9, 0.17, 95]);
+      for (const m of [-5, 3, 10]) g.fillRect(-8.5, m, 17, 3.6);
+      g.restore();
+    }
+  },
+  /** 비췻빛 유약에 흰 흙으로 새긴 학과 구름 */
+  celadon({ g, css, y, W, at }) {
+    g.lineCap = g.lineJoin = "round";
+    const white = css([0.97, 0.012, 140]), dark = css([0.3, 0.03, 190]);
+    g.strokeStyle = css([0.5, 0.05, 172], 0.55); // 유약의 잔금
+    g.lineWidth = 1;
+    for (let i = 0; i < 90; i++) {
+      let [x, m, a] = [at(i) * W, y(0.42 + at(i * 7 + 2) * 0.44), at(i + 5) * 6.3];
+      g.beginPath();
+      g.moveTo(x, m);
+      for (let k = 0; k < 4; k++) { a += (at(i * 3 + k) - 0.5) * 1.6; x += Math.cos(a) * 15; m += Math.sin(a) * 15; g.lineTo(x, m); }
+      g.stroke();
+    }
+    for (const m of [0.425, 0.832]) for (let k = 0; k < 16; k++) { // 위아래의 연꽃잎 띠
+      g.strokeStyle = white;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.ellipse(((k + 0.5) * W) / 16, y(m), 7, 15, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    const crane = (r: number) => {
+      g.fillStyle = g.strokeStyle = white;
+      for (const d of [-1, 1]) { // 활짝 편 날개
+        g.beginPath();
+        g.moveTo(0, -0.12 * r);
+        g.quadraticCurveTo(d * 0.5 * r, -0.62 * r, d * 1.02 * r, -0.2 * r);
+        g.quadraticCurveTo(d * 0.55 * r, -0.08 * r, d * 0.1 * r, 0.3 * r);
+        g.fill();
+      }
+      g.beginPath();
+      g.ellipse(0, 0.08 * r, 0.13 * r, 0.34 * r, 0, 0, Math.PI * 2);
+      g.fill();
+      g.lineWidth = 0.09 * r;
+      g.beginPath();
+      g.moveTo(0, -0.18 * r);
+      g.quadraticCurveTo(0.16 * r, -0.5 * r, 0, -0.82 * r);
+      g.stroke();
+      g.strokeStyle = dark;
+      g.lineWidth = 0.055 * r;
+      g.beginPath();
+      g.moveTo(0, -0.84 * r);
+      g.lineTo(-0.05 * r, -1.08 * r);
+      for (const d of [-0.05, 0.05]) { g.moveTo(d * r, 0.4 * r); g.lineTo(d * 1.6 * r, 0.86 * r); }
+      for (const d of [-1, 1]) { g.moveTo(d * 0.98 * r, -0.2 * r); g.lineTo(d * 0.56 * r, -0.04 * r); }
+      g.stroke();
+      g.fillStyle = css([0.55, 0.2, 28]);
+      g.beginPath();
+      g.arc(0, -0.85 * r, 0.07 * r, 0, Math.PI * 2);
+      g.fill();
+    };
+    for (let i = 0; i < 8; i++) for (const wrap of [-W, 0, W]) {
+      const [side, m] = [[0.25, 0.485], [0.75, 0.485], [0.24, 0.795], [0.74, 0.795], [0, 0.55], [0.5, 0.55], [0, 0.7], [0.5, 0.7]][i]; // 상표를 비켜 앞뒤와 옆
+      g.save();
+      g.translate(side * W + wrap, y(m));
+      g.rotate((at(i) - 0.5) * 0.9);
+      crane(36);
+      g.restore();
+      g.strokeStyle = white; // 구름
+      g.lineWidth = 3;
+      g.save();
+      g.translate((side + 0.24) * W + wrap, y(m + 0.045));
+      g.beginPath();
+      g.arc(-9, 0, 7, Math.PI, 0);
+      g.arc(5, 0, 7, Math.PI, 0.5);
+      g.quadraticCurveTo(2, 12, -14, 9);
+      g.stroke();
+      g.restore();
+    }
+  },
+  /** 밤거리의 네온관 */
+  neon({ g, css, y, W, at }) {
+    g.lineCap = g.lineJoin = "round";
+    const tones: Lch[] = [[0.68, 0.27, 350], [0.85, 0.16, 195], [0.88, 0.21, 125], [0.66, 0.25, 305]];
+    const tube = (c: Lch, w: number, path: () => void) => {
+      for (const [lw, a, tone] of [[w * 5, 0.13, c], [w * 2.8, 0.28, c], [w * 1.4, 1, c], [w * 0.5, 0.95, [0.97, 0.04, c[2]]]] as [number, number, Lch][]) {
+        g.strokeStyle = css(tone, a);
+        g.lineWidth = lw;
+        g.beginPath();
+        path();
+        g.stroke();
+      }
+    };
+    for (let i = 0; i < 9; i++) { // 둘레를 도는 꺾은 줄
+      const m = 0.43 + i * 0.047;
+      tube(tones[i % 4], 5, () => { for (let k = -1; k <= 9; k++) g.lineTo((k * W) / 8, y(m) + (k % 2 ? 11 : -11)); });
+    }
+    for (let i = 0; i < 6; i++) for (const wrap of [-W, 0, W]) { // 줄 사이의 별과 동그라미
+      const [x, m, r] = [(i % 2 ? 0 : 0.5) * W + wrap, y(0.5 + i * 0.06), 19 + at(i) * 7];
+      g.save();
+      g.fillStyle = css([0.16, 0.03, 300], 0.85);
+      g.beginPath();
+      g.arc(x, m, r + 9, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      tube(tones[(i + 1) % 4], 4, () => {
+        if (i % 2) return g.arc(x, m, r * 0.8, 0, Math.PI * 2);
+        for (let k = 0; k <= 10; k++) { const q = (k * Math.PI) / 5, l = k % 2 ? r * 0.48 : r * 1.15; g.lineTo(x + Math.sin(q) * l, m - Math.cos(q) * l); }
+      });
+    }
+  },
+  /** 손잡이에서 끝으로 갈수록 차오르는 달 */
+  moon({ g, css, y, W, at }) {
+    for (let i = 0; i < 120; i++) {
+      g.fillStyle = css([0.96, 0.04, 90], 0.35 + at(i + 2) * 0.6);
+      g.beginPath();
+      g.arc(at(i) * W, y(0.42 + at(i * 5 + 3) * 0.44), 0.7 + at(i + 9) ** 4 * 2.6, 0, Math.PI * 2);
+      g.fill();
+    }
+    const disc = (x: number, m: number, r: number, k: number) => { // k: 0 그믐, 1 보름
+      const f = g.createRadialGradient(x, m, r * 0.7, x, m, r * 2);
+      f.addColorStop(0, css([0.9, 0.1, 92], 0.42 * k + 0.08));
+      f.addColorStop(1, css([0.9, 0.1, 92], 0));
+      g.fillStyle = f;
+      g.fillRect(x - r * 2, m - r * 2, r * 4, r * 4);
+      g.fillStyle = css([0.36, 0.06, 268]);
+      g.beginPath();
+      g.arc(x, m, r, 0, Math.PI * 2);
+      g.fill();
+      g.save();
+      g.beginPath(); // 밝은 쪽: 오른쪽 반원과, 차오르는 만큼 불룩한 경계
+      g.arc(x, m, r, -Math.PI / 2, Math.PI / 2);
+      g.ellipse(x, m, Math.abs(2 * k - 1) * r, r, 0, Math.PI / 2, -Math.PI / 2, k < 0.5);
+      g.clip();
+      g.fillStyle = css([0.95, 0.075, 95]);
+      g.fillRect(x - r, m - r, r * 2, r * 2);
+      g.fillStyle = css([0.84, 0.08, 88], 0.8);
+      for (const [a, b, q] of [[-0.35, -0.3, 0.24], [0.3, -0.42, 0.15], [0.28, 0.2, 0.28], [-0.3, 0.42, 0.17], [-0.05, -0.02, 0.1]]) {
+        g.beginPath();
+        g.arc(x + a * r, m + b * r, q * r, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+    };
+    for (const x of [0.25, 0.75]) [0.15, 0.5, 0.85].forEach((k, i) => disc(x * W, y(0.447 + i * 0.05), 21, k)); // 상표 아래의 초승달, 반달, 배부른 달
+    for (const x of [0, W / 2, W]) [0.6, 0.72].forEach((m) => disc(x, y(m), 24, 1));
+    for (const x of [0, W / 4, W / 2, (W * 3) / 4, W]) disc(x, y(0.812), 27, 1); // 어느 쪽에서 보아도 보름달이 뜬다
+  },
+  /** 청룡의 비늘과 배, 금빛 구름 */
+  dragon({ g, css, y, W, at }) {
+    const [w, h] = [W / 6, 36];
+    for (let r = -1; r <= 15; r++) for (let k = -1; k <= 6; k++) { // 손잡이 쪽부터 겹쳐 그려 비늘이 아래로 포개진다
+      const cx = (k + (((r % 2) + 2) % 2) / 2) * w + w / 2, cy = y(0.41) - r * h, q = at(((k + 6) % 6) * 3 + r * 5 + 9);
+      const f = g.createLinearGradient(0, cy - h, 0, cy + h * 0.7);
+      f.addColorStop(0, css([0.3, 0.09, 235]));
+      f.addColorStop(1, css([0.6 + q * 0.08, 0.125, 200 + q * 14]));
+      g.fillStyle = f;
+      g.strokeStyle = css([0.84, 0.12, 95], 0.85);
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(cx - w / 2, cy - h);
+      g.quadraticCurveTo(cx - w * 0.52, cy + h * 0.3, cx, cy + h * 0.72);
+      g.quadraticCurveTo(cx + w * 0.52, cy + h * 0.3, cx + w / 2, cy - h);
+      g.fill();
+      g.stroke();
+    }
+    const belly = (m: number) => ((m - 0.41) / 0.45) * W * 1.5; // 배트를 감아 오르는 금빛 배와 갈기
+    for (const wrap of [-2, -1, 0, 1].map((k) => k * W + W * 0.02)) for (let i = 0; i < 46; i++) {
+      const m = 0.41 + (i / 46) * 0.45, x = belly(m) + wrap;
+      g.fillStyle = css(i % 2 ? [0.86, 0.13, 90] : [0.74, 0.14, 78]);
+      g.beginPath();
+      g.moveTo(x - 17, y(m) + 3);
+      g.lineTo(x + 17, y(m) - 5);
+      g.lineTo(x + 17, y(m) - 15);
+      g.lineTo(x - 17, y(m) - 9);
+      g.fill();
+      if (i % 2) continue;
+      g.fillStyle = css([0.6, 0.21, 32]);
+      g.beginPath();
+      g.moveTo(x + 17, y(m) + 5);
+      g.quadraticCurveTo(x + 27, y(m) - 4, x + 34 + at(i) * 6, y(m) - 22);
+      g.quadraticCurveTo(x + 21, y(m) - 20, x + 17, y(m) - 17);
+      g.fill();
     }
   },
   melon({ g, css, y, W }) {

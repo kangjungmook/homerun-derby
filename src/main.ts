@@ -24,6 +24,7 @@ import { duelBat, createBot, createMatch, type Match, type Mode } from "./match"
 import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, batName } from "./menu";
 import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
 import { fresh } from "./feats";
+import { stamps, tasks } from "./daily";
 import { load, save, settings } from "./store";
 import { createTuner } from "./tune";
 import { gains, goesOn, playRanked, points } from "./sim/ranked";
@@ -46,7 +47,7 @@ import { atBats, XP, type Grown } from "./profile";
 import { coinTimes } from "./site";
 import { closed, site } from "./site-live";
 import { countStay } from "./stay";
-import { boosted, boostFor, coinRate, type Boost } from "./power";
+import { boosted, boostFor, coinRate, effect, type Boost } from "./power";
 import { feelOf, gradeOf, LANDING } from "./feel";
 import { dropPhoto, photo } from "./photo";
 import { ballKind, gone, playKind, said as line, targetAt, TARGETS, victim } from "./stress";
@@ -371,7 +372,7 @@ function showChampion(b: api.Board) {
 }
 
 /** 메뉴로 돌아간다. 대결하던 사람은 방 목록으로 간다 */
-function toMenu(screen: "home" | "far" | "rank" | "rooms" | "quests" | "club" = match && !saving ? "rooms" : "home") {
+function toMenu(screen: "home" | "far" | "rank" | "rooms" | "quests" | "daily" | "club" = match && !saving ? "rooms" : "home") {
   leave();
   game++;
   phase = "menu";
@@ -1029,6 +1030,7 @@ function windup(now: number) {
   if (!isDuel && stepIn(now)) return;
   if (!isDuel) current = real ? comPitch(seed, inning(), cfg, foe()) : rush ? rushPitch(seed, results.length, cfg) : drill ? PRACTICE[PRACTICE.length - drill] : pitches[results.length];
   charge(isDuel ? (match!.power ? duelBoost(duel as Duel, look, current!) : null) : powered() ? boostFor(run ? armed : skin(), results.map((r) => r.outcome), current!.plateX) : null);
+  ui.force((isDuel ? match!.power : powered()) && !adjusted() ? (isDuel ? look : run ? armed : skin()) : null, boost);
   if (boost) {
     ui.charge(look, boost);
     audio.charge();
@@ -1112,6 +1114,8 @@ const pay = (parts: [string, number][]) => {
   grown = null;
   const made = fresh();
   if (made.length) ui.feat(`${made.length === 1 ? `'${made[0].text}' 달성` : `도전과제 ${made.length}개 달성`}. 보상 받기`, () => toMenu("quests"));
+  else if (tasks().some((t) => t.ready)) ui.feat("오늘의 도전 달성. 보상 받기", () => toMenu("daily"));
+  else if (stamps().open) ui.feat(`출석 ${stamps().n + 1}일째 도장 찍기`, () => toMenu("daily"));
 };
 
 /** 30초 더비의 시간이 다 됐다 */
@@ -1787,7 +1791,7 @@ function update(now: number, gap: number) {
     const wide = 80; // 이때부터 카메라가 공을 따라간다. 더 늦으면 뜬 공이 화면 위로 사라진다
     if (!told && ms > 180) { // 맞는 순간과 튀어 나가는 공을 글자로 가리지 않는다
       told = true;
-      ui.contact(r, boost?.name);
+      ui.contact(r, boost ? `${boost.name}, ${effect(boost)}` : "");
       if (r.solid) audio.stamp(perfect(r));
     }
     const p = at(f.path, Math.min(Math.max(ms, 0), r.outcome === "homerun" ? landMs : caught));

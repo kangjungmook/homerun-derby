@@ -197,6 +197,12 @@ export function impact(id: BatId) {
   else if (id === "dokkaebi") { thump(120, 36, 1, 0.55); burst("lowpass", 1100, 140, 0.8, 0.75, 0.03, 0.6, 0.01, true); chime([196, 185], 0.12, 0.14); }
   else if (id === "tiger") { for (let i = 0; i < 3; i++) burst("bandpass", 3200 - i * 500, 700, 1.6, 0.5, 0.004, 0.09, 0.01 + i * 0.05, true); thump(95, 34, 0.9, 0.5); burst("lowpass", 420, 90, 1.4, 0.6, 0.05, 0.55, 0.08, true); }
   else if (id === "firework") for (let i = 0; i < 5; i++) { burst("lowpass", 900 - i * 90, 130, 0.8, 0.7 - i * 0.09, 0.002, 0.16, 0.02 + i * 0.1, true); burst("highpass", 5600, 3000, 0.8, 0.16, 0.02, 0.22, 0.07 + i * 0.1, true); }
+  else if (id === "maple") { for (let i = 0; i < 4; i++) burst("highpass", 4200 - i * 500, 2200, 0.8, 0.3 - i * 0.05, 0.004, 0.07, 0.01 + i * 0.06, true); chime([1175, 1397, 1760], 0.08, 0.08); }
+  else if (id === "honey") { for (let i = 0; i < 6; i++) burst("bandpass", 240 + (i % 2) * 50, 210, 9, 0.7 - i * 0.08, 0.01, 0.07, 0.02 + i * 0.05, true); chime([784, 988], 0.09, 0.09); }
+  else if (id === "celadon") chime([1568, 2349, 3136, 4699], 0.09, 0.03);
+  else if (id === "neon") { burst("bandpass", 300, 3400, 5, 0.6, 0.01, 0.22, 0.01, true); chime([880, 1320, 1760, 2640], 0.08, 0.045); }
+  else if (id === "moon") { thump(140, 55, 0.6, 0.5); chime([523, 784, 1047, 1568], 0.1, 0.12); }
+  else if (id === "dragon") { thump(80, 28, 1, 0.7); burst("lowpass", 260, 900, 1.5, 0.7, 0.12, 0.6, 0.01, true); burst("bandpass", 900, 300, 1.4, 0.5, 0.08, 0.5, 0.12, true); chime([294, 440, 587], 0.1, 0.1); }
   else if (id === "heavy") { thump(150, 42, 1, 0.42); burst("lowpass", 300, 60, 0.7, 0.6, 0.002, 0.35, 0, true); }
 }
 

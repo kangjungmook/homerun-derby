@@ -1,7 +1,7 @@
 import { PITCH_NAME } from "./pitch-name";
 import type { Grown } from "./profile";
 import { tintOf } from "./emblem";
-import type { Boost } from "./power";
+import { effect, POWERS, type Boost } from "./power";
 import type { BatId } from "./coins";
 import { barrel, type Outcome, type SwingResult } from "./sim/contact";
 import { isStrike, type Duel, type Player } from "./sim/duel";
@@ -134,6 +134,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <p class="pitched" data-id="pitched" hidden><b></b><span><b></b>km/h</span></p>
     <div class="pop" data-id="pop" aria-live="polite"></div>
+    <p class="force" data-id="force" hidden><b></b><span></span></p>
     <p class="caster" data-id="caster" aria-live="polite"></p>
     <section class="call" data-id="call" hidden>
       <header><h3 data-id="what"></h3><p data-id="note"></p></header>
@@ -375,6 +376,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     /** 어떤 판인지에 맞는 점수판만 보인다. null이면 메인 화면이라 모두 숨긴다 */
     mode(m: "alone" | "rush" | "blow" | "duel" | "real" | null) {
+      $("force").hidden = true;
       $("rush").hidden = m !== "rush";
       $("combo").hidden = $("blow").hidden = $("nag").hidden = $("seat").hidden = true;
       $("solo").hidden = m !== "alone";
@@ -696,6 +698,16 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       el.textContent = text;
       el.style.animationDelay = `${wait}ms`;
       $("caster").replaceChildren(el);
+    },
+    /** 들고 있는 배트의 능력을 공마다 보인다. 쉬고 있으면 언제 걸리는지, 걸렸으면 얼마나 세지는지 적는다. 능력이 없는 판이면 id가 null */
+    force(id: BatId | null, b: Boost | null) {
+      const el = $("force"), on = !!b || id === "gold";
+      el.hidden = !id;
+      if (!id) return;
+      el.style.setProperty("--tint", tintOf(id));
+      el.classList.toggle("on", on);
+      el.firstElementChild!.textContent = `${POWERS[id].name}${b?.step ? ` ${b.step}단계` : ""}${on ? " 발동" : ""}`;
+      el.lastElementChild!.textContent = b ? effect(b) : POWERS[id].about;
     },
     /** 배트의 능력이 걸렸다. 공을 봐야 하므로 이름만 작게 알리고, 진짜 표시는 타구에 맡긴다 */
     charge(id: BatId, b: Boost) {

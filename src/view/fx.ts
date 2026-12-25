@@ -24,6 +24,12 @@ const BURSTS: Record<BatId, Burst> = {
   dokkaebi: { colors: [oklch(0.7, 0.17, 240), oklch(0.88, 0.11, 205), oklch(0.5, 0.2, 265)], size: [0.025, 0.06], speed: [1, 6], life: [0.5, 1.1], fall: -4, grain: GLOW },
   tiger: { colors: [oklch(0.76, 0.19, 58), oklch(0.95, 0.07, 88), oklch(0.58, 0.21, 36)], size: [0.05, 0.14], speed: [5, 13], life: [0.25, 0.7], fall: 4, grain: SPARK },
   firework: { colors: [oklch(0.72, 0.21, 12), oklch(0.88, 0.16, 88), oklch(0.74, 0.15, 228), oklch(0.82, 0.19, 145), oklch(0.72, 0.19, 310)], size: [0.02, 0.05], speed: [3, 9], life: [0.7, 1.5], fall: 3, grain: STAR },
+  maple: { colors: [oklch(0.62, 0.21, 30), oklch(0.75, 0.18, 55), oklch(0.86, 0.15, 85)], size: [0.03, 0.065], speed: [2, 6], life: [0.8, 1.6], fall: 1, grain: PETAL },
+  honey: { colors: [oklch(0.85, 0.17, 85), oklch(0.74, 0.17, 65), oklch(0.96, 0.09, 98)], size: [0.025, 0.06], speed: [2, 7], life: [0.5, 1.1], fall: 6, grain: DUST },
+  celadon: { colors: [oklch(0.8, 0.07, 168), oklch(0.97, 0.015, 150), oklch(0.62, 0.08, 172)], size: [0.025, 0.055], speed: [2, 7], life: [0.6, 1.3], fall: 1.5, shape: "ring", grain: PETAL },
+  neon: { colors: [oklch(0.7, 0.27, 350), oklch(0.87, 0.16, 195), oklch(0.89, 0.21, 125)], size: [0.05, 0.14], speed: [5, 12], life: [0.25, 0.6], fall: 0, shape: "ring", grain: SPARK },
+  moon: { colors: [oklch(0.95, 0.09, 95), oklch(0.82, 0.12, 88), oklch(0.7, 0.13, 270)], size: [0.025, 0.065], speed: [1, 5], life: [0.8, 1.6], fall: -1, grain: STAR },
+  dragon: { colors: [oklch(0.74, 0.14, 205), oklch(0.88, 0.15, 90), oklch(0.55, 0.16, 240)], size: [0.025, 0.065], speed: [2, 8], life: [0.6, 1.2], fall: -5, shape: "ring", grain: GLOW },
   gold: { colors: [oklch(0.87, 0.17, 88), oklch(0.96, 0.09, 95), oklch(0.75, 0.15, 75)], size: [0.05, 0.13], speed: [2.5, 7], life: [0.5, 1.1], fall: 7, grain: SPARK },
 };
 
@@ -46,6 +52,12 @@ const RAIN: Record<BatId, Rain> = {
   dokkaebi: { grain: GLOW, size: [0.022, 0.065], wide: 0.8 },
   tiger: { grain: SPARK, size: [0.035, 0.095], wide: 1 },
   firework: { grain: STAR, size: [0.016, 0.05], wide: 1.3 },
+  maple: { grain: PETAL, size: [0.02, 0.046], wide: 1.2 },
+  honey: { grain: DUST, size: [0.009, 0.028], wide: 1 },
+  celadon: { grain: PETAL, size: [0.014, 0.036], wide: 0.9 },
+  neon: { grain: SPARK, size: [0.04, 0.1], wide: 1.1 },
+  moon: { grain: STAR, size: [0.018, 0.055], wide: 1 },
+  dragon: { grain: GLOW, size: [0.024, 0.07], wide: 1 },
   gold: { grain: STAR, size: [0.018, 0.055], wide: 1.1 },
 };
 

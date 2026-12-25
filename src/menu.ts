@@ -12,6 +12,7 @@ import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./co
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { used } from "./play-log";
 import { claim, feats, hasFace, readyCount } from "./feats";
+import { ALL_PAY, BOARD, FULL, STAMPS, TASK_PAY, dailyDue, gift, stamp as stampDay, stamps, streak, takeTask, tasks } from "./daily";
 import { face, FACES, FREE_FACES, isFace, myFace, seal, wearFace } from "./face";
 import { earnedFace, QUESTS, type Quest } from "./quest";
 import { buyCheer, buyFit, cheer, CHEER_IDS, cheerName, CHEERS, fit, FIT_IDS, fitName, FITS, ownsCheer, ownsFit, PLAIN, wonFit, type Cheer } from "./closet";
@@ -39,7 +40,7 @@ import { gains, points, RANKED } from "./sim/ranked";
 import type { AtBat } from "./club-api";
 import { createClub } from "./club-ui";
 import { nextSeason, place, PLACING, pt, TIERS, tierOf, timeLeft } from "./rank";
-import { BAT_IDS, FRESH, PAY, SHOP, arm, arms, bat, buy, coins, everything, inShop, kindOf, lent, openAll, owns, skin, woodSkin, type BatId } from "./coins";
+import { BAT_IDS, FRESH, PAY, SHOP, STREAKS, arm, arms, bat, buy, coins, everything, inShop, kindOf, lent, openAll, owns, skin, woodSkin, type BatId } from "./coins";
 import { average, keepProfile, levelOf, profile, XP, xpOf } from "./profile";
 import { load, save, settings, type Way } from "./store";
 import type { Backdrop } from "./view/scene";
@@ -162,7 +163,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "far" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "body" | "pick" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
+type Screen = "login" | "home" | "daily" | "far" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "body" | "pick" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -206,8 +207,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
         <button type="button" class="bell" data-go="news" aria-label="공지">${ICON.bell}<em data-id="unread" hidden></em></button>
         <button type="button" data-go="settings" aria-label="설정">${ICON.settings}</button>
       </div>
+      <div class="vers">
       <button type="button" class="ver" data-go="notes"><span>패치노트 <b>${VERSION}</b><em data-id="patches"${patches ? "" : " hidden"}>${patches}</em></span></button>
+      <button type="button" class="ver" data-go="daily" data-id="toDaily"><span>출석<em hidden></em></span></button>
       <a class="ver dev" href="/dev/" data-staff hidden><span>개발자 페이지</span></a>
+      </div>
       <div class="sheet">
         <div class="lead">
           <h2 data-id="title"></h2><p data-id="about"></p>
@@ -406,6 +410,17 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <button type="button" class="card" data-id="pTier" data-go="tiers"></button>
       <p class="note" data-id="pNote" role="status"></p>
       <div class="google" hidden></div>
+    </div></section>
+    <section data-s="daily" hidden><div class="sheet">
+      ${head("출석", `data-go="home"`)}
+      <div class="qtop"><b data-id="dSum"></b><p class="note" data-id="dNote" role="status"></p></div>
+      <ol class="stamps" data-id="stamps"></ol>
+      <button type="button" class="go" data-id="stampGo"></button>
+      <h3 class="dayHead">연속 출석<small data-id="runNote"></small></h3>
+      <ul class="runs" data-id="runs"></ul>
+      <h3 class="dayHead">오늘의 도전<small>셋 다 하면 ${ALL_PAY}코인 더</small></h3>
+      <ul class="tasks" data-id="tasks"></ul>
+      <p class="note">하루 빠지면 연속 출석만 처음부터 셉니다. 도장은 그대로입니다. 도장과 코인은 이 폰에만 저장됩니다</p>
     </div></section>
     <section data-s="quests" hidden><div class="sheet">
       ${head("도전과제", `data-go="profile"`)}
@@ -725,6 +740,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       if (!peeked) void study();
     }
     if (s === "quests") drawQuests();
+    if (s === "daily") drawDaily();
     if (s === "news") {
       // 목록을 열면 종의 숫자는 지우고, 무엇이 새것인지는 누를 때까지 줄마다 보인다
       drawNews();
@@ -813,7 +829,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const goods: Record<Aisle, { ids: string[]; name(v: string): string; img(v: string): string; owns(v: string): boolean; now(): string; use(v: string): void; price(v: string): number; buy(v: string): boolean; gift(v: string): [string, string]; card(v: string): void }> = {
     bat: {
       ids: BAT_IDS, name: (v) => batName(v as BatId).replace(/ 배트| 방망이/, ""), img: (v) => thumb(v as BatId), owns: (v) => owns(v as BatId), now: skin, use: (v) => save("bat", v),
-      price: (v) => (inShop(v) ? SHOP[v].price : 0), buy: (v) => inShop(v) && buy(v), gift: (v) => ["도전과제로 받기", QUESTS.find((q) => q.bat === v)?.text ?? ""],
+      price: (v) => (inShop(v) ? SHOP[v].price : 0), buy: (v) => inShop(v) && buy(v), gift(v) {
+        const s = STREAKS.find((s) => s.bat === v);
+        return s ? ["연속 출석으로 받기", `${s.days}일 이어서 출석, 지금 ${streak()}일`] : ["도전과제로 받기", QUESTS.find((q) => q.bat === v)?.text ?? ""];
+      },
       card: (v) => batCard(v as BatId),
     },
     fit: {
@@ -864,7 +883,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     for (const c of stalls(aisle)) {
       const s = c.nextElementSibling!.querySelector("small")!, p = g.price(c.value), own = g.owns(c.value);
       s.className = own ? (c.value === g.now() ? "now" : "") : p && coins() >= p ? "can" : "far";
-      s.innerHTML = own ? (c.value === g.now() ? "쓰는 중" : "보유") : p ? `<i class="coin"></i>${p.toLocaleString("ko")}` : aisle === "bat" ? "도전과제" : "도장깨기";
+      s.innerHTML = own ? (c.value === g.now() ? "쓰는 중" : "보유") : p ? `<i class="coin"></i>${p.toLocaleString("ko")}` : aisle !== "bat" ? "도장깨기" : STREAKS.some((s) => s.bat === c.value) ? "연속 출석" : "도전과제";
     }
   }
   /** 고른 칸(상점, 장비)과 종류에 맞는 것만 늘어놓는다 */
@@ -916,7 +935,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const i = chosen(), g = goods[aisle];
     if (!i || g.owns(i.value)) return;
     if (!g.price(i.value)) {
-      if (aisle === "bat") return show("quests");
+      if (aisle === "bat") return show(STREAKS.some((s) => s.bat === i.value) ? "daily" : "quests");
       foe = +i.value;
       choose("boss");
       return show("home");
@@ -1154,6 +1173,10 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const p = profile();
     const lv = p && levelOf(xpOf(p));
     stamp($("lv"), myFace(), lv ? lv.level : null, lv ? lv.have / lv.need : 0);
+    const daily = dailyDue(), day = $("toDaily").querySelector("em")!;
+    day.hidden = !daily;
+    day.textContent = String(daily);
+    $("toDaily").ariaLabel = daily ? `출석과 오늘의 도전, 받을 보상 ${daily}개` : "출석과 오늘의 도전";
     const due = readyCount();
     $("due").hidden = !due;
     $("due").textContent = String(due);
@@ -1259,6 +1282,50 @@ export function createMenu(root: HTMLElement, on: Actions) {
       // 이 폰에는 이미 적었다. 서버에 적지 못하면 남에게만 예전 그림이 보인다
       try { await api.pickFace(n); } catch { $("faceMsg").textContent = "다른 사람에게는 아직 예전 그림이 보입니다. 잠시 뒤 다시 골라 주세요"; }
     });
+  /** 출석 도장과 오늘의 도전. hit는 방금 찍은 도장 */
+  function drawDaily(said = "", hit = 0) {
+    const { n, open } = stamps(), bat = gift(), last = n + (open ? 1 : 0) === BOARD;
+    $("dSum").innerHTML = `${n}<small>/${BOARD}</small>`;
+    $("dNote").textContent = said || (open ? "오늘 도장을 찍을 수 있습니다" : n === BOARD ? "도장을 다 모았습니다. 내일 새 판을 시작합니다" : "오늘은 찍었습니다. 내일 또 오세요");
+    $("stamps").innerHTML = Array.from({ length: BOARD }, (_, i) => {
+      const got = i < n, big = i === BOARD - 1;
+      const what = !big ? `<i class="coin"></i><b>${STAMPS[i]}</b>` : got ? "<b>완주</b>" : bat ? `${thumb(bat)}<b>${batName(bat)}</b>` : `<i class="coin"></i><b>${FULL}</b>`;
+      return `<li class="${got ? "got" : open && i === n ? "now" : ""}${big ? " big" : ""}${hit === i + 1 ? " hit" : ""}"><small>${i + 1}일째${got ? '<span class="sr"> 받음</span>' : ""}</small><span>${what}</span></li>`;
+    }).join("");
+    const go = $<HTMLButtonElement>("stampGo");
+    go.disabled = !open;
+    go.textContent = !open ? "오늘 출석 완료" : last ? `도장 찍고 ${bat ? batName(bat) : `${FULL}코인`} 받기` : `도장 찍고 ${STAMPS[n]}코인 받기`;
+    const run = streak();
+    $("runNote").textContent = run ? `지금 ${run}일째` : "오늘부터 1일째";
+    $("runs").innerHTML = STREAKS.map(({ days, bat }) => {
+      const mine = owns(bat);
+      return `<li class="${mine ? "got" : ""}">${thumb(bat)}<b>${batName(bat)}</b><small>${mine ? "받음" : `${days}일 연속`}</small>${mine ? "" : `<i class="meter" style="--v:${Math.min(1, run / days).toFixed(3)}"></i>`}</li>`;
+    }).join("");
+    $("tasks").replaceChildren(...tasks().map((t) => {
+      const li = document.createElement("li"), unit = t.stat === "best" ? "m" : "";
+      li.className = t.got ? "got" : t.ready ? "ready" : "";
+      li.innerHTML = `<b>${t.text}</b><span class="sum"><i class="coin"></i>${TASK_PAY}</span>${t.got ? `<span class="done">${ICON.check}받음</span>` : t.ready ? '<button type="button" class="take">받기</button>' : `<em>${Math.floor(t.done)}/${t.goal}${unit}</em>`}<i class="meter" style="--v:${(t.done / t.goal).toFixed(3)}"></i>`;
+      li.querySelector("button")?.addEventListener("click", () => {
+        const coin = takeTask(t.i);
+        if (!coin) return drawDaily();
+        paidDay();
+        drawDaily(coin > TASK_PAY ? `오늘의 도전을 다 해서 ${coin}코인을 받았습니다` : `${coin}코인을 받았습니다`);
+      });
+      return li;
+    }));
+  }
+  const paidDay = () => {
+    on.prize();
+    purse();
+    home();
+  };
+  $("stampGo").addEventListener("click", () => {
+    const got = stampDay();
+    if (!got) return drawDaily();
+    paidDay();
+    const bats = [...got.won, ...(got.bat ? [got.bat] : [])].map(batName);
+    drawDaily(bats.length ? `${bats.join("와 ")}를 받았습니다. 장비에 있습니다` : `${got.coin}코인을 받았습니다`, got.n);
+  });
   /** 보상을 받고 무엇을 받았는지 한 줄로 알린다 */
   function takePrizes(list: Quest[]) {
     const got = list.filter(claim);

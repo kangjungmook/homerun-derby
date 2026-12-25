@@ -146,8 +146,10 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .ver { position: absolute; z-index: 2; left: var(--side); top: calc(var(--top) + 58px); width: auto; min-height: 44px; padding: 0; }
 .ver span { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; background: oklch(0.18 0.022 262 / 0.7); font-size: 0.8125rem; line-height: 1.4; }
 .ver b { color: var(--clay); font: 700 1rem / 1 var(--num); }
+.vers { position: absolute; z-index: 2; left: var(--side); right: var(--side); top: calc(var(--top) + 58px); display: flex; flex-wrap: wrap; gap: 0 8px; pointer-events: none; }
+.vers .ver { position: static; pointer-events: auto; }
 /* 개발자 계정에만 보이는 바로가기 */
-.ver.dev { left: auto; right: var(--side); display: grid; align-items: center; color: inherit; text-decoration: none; }
+.ver.dev { margin-left: auto; display: grid; align-items: center; color: inherit; text-decoration: none; }
 .row a.link { justify-self: end; font-weight: 700; display: grid; place-items: center; color: inherit; text-decoration: none; }
 .ver.dev[hidden], .row[data-staff][hidden] { display: none; }
 .ver.dev:focus-visible, .row a.link:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -404,6 +406,42 @@ button small { display: block; font: 500 var(--fs-s) / 1.3 var(--body); letter-s
 .link em, .due { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 5px; border-radius: 10px; background: oklch(0.6 0.22 27); color: var(--text); font: 700 0.9375rem / 20px var(--num); text-align: center; }
 .link em[hidden], .due[hidden] { display: none; }
 .hud .me .due { position: absolute; left: 36px; top: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ink); }
+/* 출석: 도장 일곱 칸과 오늘의 도전 */
+.stamps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.stamps li { position: relative; display: grid; grid-template-rows: auto 1fr; min-height: 84px; padding: 8px; border-radius: 14px; background: linear-gradient(oklch(0.32 0.03 262), var(--tile)); box-shadow: inset 0 1px oklch(1 0 0 / 0.08); text-align: center; }
+.stamps .big { grid-column: span 2; background: radial-gradient(80% 90% at 50% 60%, oklch(0.6 0.16 45 / 0.6), transparent 78%), var(--tile); }
+.stamps small { color: var(--muted); font-size: 0.8125rem; font-weight: 700; }
+.stamps li > span { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; }
+.stamps b { font: 800 1.375rem / 1 var(--num); color: oklch(0.88 0.14 90); }
+.stamps .big b { font: 800 1rem / 1.2 var(--body); letter-spacing: -0.04em; }
+.stamps .coin { font-size: 1.125rem; }
+.stamps .thumb { width: 72px; aspect-ratio: 14 / 10; }
+.stamps .now { box-shadow: 0 0 0 2px oklch(0.85 0.15 88), 0 4px 18px oklch(0.85 0.15 88 / 0.25); }
+.stamps .got > span { opacity: 0; }
+.stamps .got::after { content: "출석"; position: absolute; inset: 24px 0 0; display: grid; place-items: center; width: 50px; height: 50px; margin: 2px auto 0; border: 3px solid oklch(0.68 0.21 30); border-radius: 50%; color: oklch(0.74 0.19 32); font: 400 1rem / 1 var(--head); transform: rotate(-12deg); }
+.stamps .hit::after { animation: stamp 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@keyframes stamp { from { opacity: 0; transform: rotate(-12deg) scale(2.4); } }
+@media (prefers-reduced-motion: reduce) { .stamps .hit::after { animation: none; } }
+.dayHead { display: flex; align-items: baseline; justify-content: space-between; margin: 20px 2px 8px; font: 800 1rem / 1.3 var(--body); letter-spacing: -0.03em; }
+.dayHead small { color: var(--muted); font-size: 0.875rem; font-weight: 400; }
+.runs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.runs li { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 0 8px; min-height: 72px; padding: 8px 10px; border-radius: 14px; background: radial-gradient(70% 100% at 20% 50%, oklch(0.5 0.14 270 / 0.5), transparent 80%), var(--tile); }
+.runs .thumb { grid-row: 1 / 3; width: 64px; aspect-ratio: 14 / 10; }
+.runs b { align-self: end; font: 800 0.9375rem / 1.2 var(--body); letter-spacing: -0.04em; word-break: keep-all; }
+.runs small { align-self: start; color: oklch(0.88 0.14 90); font-size: 0.8125rem; font-weight: 700; }
+.runs .got small { color: oklch(0.83 0.13 155); }
+.runs .meter { grid-column: 1 / -1; margin-top: 6px; }
+.tasks { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.tasks li { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; align-items: center; gap: 6px 10px; min-height: 64px; padding: 8px 12px; border-radius: 14px; background: var(--tile); }
+.tasks b { font: 700 0.9375rem / 1.3 var(--body); letter-spacing: -0.04em; word-break: keep-all; }
+.tasks .sum { display: flex; align-items: center; gap: 5px; font: 800 1.25rem / 1 var(--num); color: oklch(0.88 0.14 90); }
+.tasks em { font: 700 1rem / 1 var(--num); text-align: right; white-space: nowrap; }
+.tasks .meter { grid-column: 1 / -1; }
+.tasks .ready .meter, .tasks .got .meter { display: none; }
+.tasks .take { width: 100%; min-height: 44px; padding: 0; border-radius: 10px; background: linear-gradient(oklch(0.9 0.14 92), oklch(0.79 0.16 80)); color: var(--ink); font-weight: 800; text-align: center; }
+.tasks .ready { box-shadow: 0 0 0 2px oklch(0.85 0.15 88); }
+.tasks .done { display: flex; align-items: center; justify-content: end; gap: 3px; color: oklch(0.83 0.13 155); font-size: 0.875rem; font-weight: 800; white-space: nowrap; }
+.tasks .done .ic { width: 18px; height: 18px; margin: 0; }
 /* 도전과제: 특별 보상은 진열장, 코인 보상은 두 줄로 */
 .menu [data-s="quests"] .sheet { padding-bottom: 0; }
 .qtop { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 12px; }
@@ -888,6 +926,13 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 @media (orientation: portrait) { .word.huge { transform-origin: 50% 0.5em; } .word.gold.huge b { margin-bottom: max(0.46em, 29dvh - 1.1em); } }
 .word.cast { font-size: clamp(1.5rem, 7vw, 2.25rem); }
 .word.cast b, .word.dim b { transform: none; }
+/* 배트의 능력: 쉬는 동안은 흐리게 조건을, 걸리면 배트의 색으로 효과를 보인다 */
+.force { position: absolute; left: 50%; bottom: calc(var(--bottom) + 14px); display: flex; flex-direction: column; align-items: center; gap: 1px; width: max-content; max-width: calc(100vw - 32px); padding: 7px 14px; border-radius: 12px; background: oklch(0.16 0.03 255 / 0.78); color: var(--muted); font-size: 0.8125rem; line-height: 1.35; text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none; transform: translateX(-50%); }
+.force[hidden], #ui:has(:is(.call, .end, .hitter):not([hidden])) .force { display: none; }
+@media (max-height: 420px) { .force { left: auto; right: max(16px, env(safe-area-inset-right, 0px)); max-width: 34vw; transform: none; } } /* 가로 화면에서는 공이 오는 자리를 비켜 선다 */
+.force b { color: var(--text); font: 400 1rem / 1.25 var(--head); letter-spacing: -0.02em; }
+.force.on { background: color-mix(in oklch, var(--tint) 34%, oklch(0.16 0.03 255 / 0.9)); box-shadow: 0 0 0 2px var(--tint); color: var(--text); font-weight: 700; }
+.force.on b { color: color-mix(in oklch, var(--tint) 45%, white); }
 .word.able { font-size: 1.25rem; letter-spacing: -0.02em; color: color-mix(in oklch, var(--tint) 55%, white); animation: show 1.1s both; }
 @keyframes slam {
   0% { opacity: 0; scale: 2.6; }

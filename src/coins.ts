@@ -1,4 +1,4 @@
-import { inShop, kindOf, PRIZES, SHOP, woodSkin, type BatId, type ShopId } from "./bats";
+import { forSale, inShop, kindOf, SHOP, woodSkin, type BatId, type ShopId } from "./bats";
 import { isBat, type Level } from "./config";
 import { load, save } from "./store";
 export * from "./bats";
@@ -25,7 +25,7 @@ export const skin = (): BatId => {
 /** 고른 배트의 종류. 판정에는 이것만 쓴다 */
 export const bat = () => kindOf(skin());
 
-const LEND = (Object.keys(SHOP) as ShopId[]).filter((id) => id !== "gold" && !PRIZES.includes(id)); // 황금 배트의 능력은 코인이라 겨루는 데 쓸모가 없고, 도전과제 배트는 얻은 사람만 쓴다
+const LEND = (Object.keys(SHOP) as ShopId[]).filter((id) => id !== "gold" && forSale(id)); // 황금 배트의 능력은 코인이라 겨루는 데 쓸모가 없고, 팔지 않는 배트는 얻은 사람만 쓴다
 /** 능력전에서 오늘 누구나 빌려 쓰는 배트. 한국 시간 0시에 바뀐다 */
 export const lent = (now = Date.now()): ShopId => LEND[(Math.floor((now + 9 * 3_600_000) / 86_400_000) * 4) % LEND.length];
 /** 능력전에 들고 나갈 수 있는 배트. 오늘의 배트가 맨 앞이다 */
@@ -46,7 +46,7 @@ export function earn(parts: [why: string, n: number][], today = new Date().toDat
   return { total, why: all.map(([w, n]) => `${w} ${n}`).join(", ") };
 }
 export function buy(id: ShopId): boolean {
-  if (owns(id) || PRIZES.includes(id) || coins() < SHOP[id].price) return false;
+  if (owns(id) || !forSale(id) || coins() < SHOP[id].price) return false;
   give(-SHOP[id].price);
   unlock(id);
   return true;

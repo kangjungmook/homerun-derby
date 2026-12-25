@@ -2,7 +2,7 @@
  *  pitch: 투수 모드에서 던진 구종, bat와 fit과 cheer: 상점에서 산 것, quest: 보상을 받은 도전과제 */
 export const USES = {
   pitch: ["fastball", "sinker", "slider", "sweeper", "curve", "changeup", "cutter", "fork", "slowcurve", "knuckle"],
-  bat: ["blossom", "snow", "melon", "wave", "bolt", "nacre", "flame", "galaxy", "dokkaebi", "gold", "tiger", "firework"],
+  bat: ["blossom", "snow", "melon", "wave", "bolt", "nacre", "flame", "galaxy", "dokkaebi", "gold", "tiger", "firework", "maple", "honey", "celadon", "neon", "moon", "dragon"],
   fit: ["0", "1", "2", "3", "4", "5", "6", "7", "8"],
   cheer: ["sky", "flip", "flash", "show"],
   quest: ["hr1", "hr50", "hr200", "hr500", "far130", "far145", "most10", "win5", "win20", "hit30", "boss3", "bossAll", "play30", "play100", "lv5", "lv15"],

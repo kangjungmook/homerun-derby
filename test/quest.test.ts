@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from "vitest";
-import { coins, everything, lent, openAll, owns, buy, PRIZES } from "../src/coins";
+import { coins, everything, forSale, SHOP, STREAKS, type ShopId, lent, openAll, owns, buy, PRIZES } from "../src/coins";
 import { FACES, FREE_FACES } from "../src/face";
 import { claim, count, feats, fresh, hasFace, readyCount } from "../src/feats";
 import { earnedFace, QUESTS } from "../src/quest";
@@ -38,6 +38,7 @@ it("모든 도전에는 보상이 하나씩 있고, 움직이는 그림과 도�
   expect(new Set(QUESTS.map((q) => q.id)).size).toBe(QUESTS.length);
   expect(QUESTS.flatMap((q) => q.face ?? []).sort()).toEqual(FACES.map((_, i) => i).slice(FREE_FACES));
   expect(QUESTS.flatMap((q) => q.bat ?? []).sort()).toEqual([...PRIZES].sort());
+  expect((Object.keys(SHOP) as ShopId[]).filter((id) => !forSale(id)).sort()).toEqual([...PRIZES, ...STREAKS.map((s) => s.bat)].sort()); // 팔지 않는 배트는 얻을 길이 하나씩 있다
   expect(QUESTS.filter((q) => q.stat === "boss" && q.face !== undefined)).toEqual([]); // 서버가 확인하지 못한다
   expect(QUESTS.find((q) => q.id === "bossAll")!.goal).toBe(BOSSES.length);
   const p = { games: 1, homers: 0, paid: 0, best: 144.9, most: 0, won: 0, lost: 0, ab: 0, hits: 0 };
