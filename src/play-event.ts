@@ -1,6 +1,6 @@
 import type { Level } from "./config";
 
-export const PLAY_MODES = ["derby", "rush", "real", "save", "boss", "ranked", "duel", "duel-real"] as const;
+export const PLAY_MODES = ["derby", "rush", "real", "save", "boss", "swing", "ranked", "duel", "duel-real"] as const;
 export type PlayMode = (typeof PLAY_MODES)[number];
 export interface PlayEvent { id: string; mode: PlayMode; level: Level; done: boolean; homers: number | null; best: number | null; won: boolean | null;
   /** 실전의 타수와 안타. 이 값을 모르던 때의 폰은 보내지 않는다 */

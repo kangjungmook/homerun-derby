@@ -215,6 +215,17 @@ export const REAL_BAT: { input: Partial<Config["input"]>; swing: Record<Level, P
   swing: { easy: { batKmh: 126 }, normal: {}, hard: {} },
 };
 
+/**
+ * 폰을 휘둘러 치는 진짜 스윙. 화면을 못 보고 소리에 맞춰 치므로 공은 느리고 고르게 오고, 타이밍은 넉넉하다.
+ * 대신 온 힘으로 휘둘러야 담장을 넘는다
+ */
+export const BODY_BAT: { pitch: Partial<Config["pitch"]>; swing: Partial<Config["swing"]>; input: Partial<Config["input"]>; pull: number } = {
+  pitch: { count: 5, warmupKmh: [76, 78, 80], startKmh: 84, endKmh: 88, targetHalfWidth: 0.1 },
+  swing: { whiffMs: 170, sprayDegPerMs: 0.28, lossTiming: 0.3, batKmh: 136 },
+  input: { lateLift: 10, heightLift: 15, latencyMs: 40, maxLatencyMs: 200 },
+  pull: 0.9, // 홈런이 나올 만큼 띄운다
+};
+
 /** 도장깨기는 투수마다 난이도를 맞춰 두었으므로, 조준한 스윙이 늘 같은 각으로 뜬다 */
 export const BOSS_AIM: Partial<Config["input"]> = { aimLate: 0, aimHigh: 0 };
 

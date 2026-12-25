@@ -526,8 +526,8 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       word.querySelector("small")?.remove();
       word.append(Object.assign(document.createElement("small"), { textContent: gain.filter(Boolean).join("  ") }));
     },
-    hint(on: boolean) {
-      $("hint").innerHTML = settings.way === "aim" ? "누른 채 움직여 배트를 공에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
+    hint(on: boolean, body = false) {
+      $("hint").innerHTML = body ? "폰을 배트처럼 들고 기다리세요 <br />딱, 딱 다음 박자에 휘두릅니다" : settings.way === "aim" ? "누른 채 움직여 배트를 공에 맞추고 <br />원이 딱 겹칠 때 손을 떼세요" : "아래로 당겨 게이지를 채우고 <br />공이 올 때 위로 휘두르세요";
       $("hint").hidden = !on;
     },
     duel(d: Duel, turn: string, done: Outcome[], total: number) {

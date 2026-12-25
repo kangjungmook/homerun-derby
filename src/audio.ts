@@ -218,6 +218,40 @@ export function whip() {
   burst("highpass", 2600, 2000, 0.7, 0.24, 0.001, 0.03, 0.075);
 }
 
+/** 진짜 스윙의 박자. 딱, 딱 다음 세 번째 박자에 공이 온다 */
+export function beat(strong: boolean) {
+  burst("bandpass", strong ? 1900 : 1300, strong ? 1500 : 1000, 2.2, 1.1, 0.001, 0.05);
+  ring(strong ? 1180 : 790, 0.4, 0.09);
+}
+
+/** 날아오는 공. sec 뒤에 홈플레이트를 지날 때 가장 크고 높다. 스피커가 늦는 만큼 앞당긴다 */
+export function incoming(sec: number) {
+  if (!ctx) return;
+  const c = ctx, t = c.currentTime, hit = t + Math.max(0.2, sec - ((c as { outputLatency?: number }).outputLatency || 0));
+  const g = c.createGain();
+  g.gain.value = 0;
+  g.gain.setValueAtTime(0.012, t);
+  g.gain.exponentialRampToValueAtTime(0.75, hit);
+  g.gain.exponentialRampToValueAtTime(0.0001, hit + 0.12);
+  const f = c.createBiquadFilter();
+  f.type = "bandpass";
+  f.Q.value = 1.8;
+  f.frequency.setValueAtTime(320, t);
+  f.frequency.exponentialRampToValueAtTime(2600, hit);
+  f.frequency.exponentialRampToValueAtTime(700, hit + 0.12);
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  src.connect(f).connect(g).connect(sfx);
+  src.start(t);
+  src.stop(hit + 0.15);
+}
+
+/** 손에 쥔 폰이 울리도록 스피커를 낮고 세게 떤다. 진동이 없는 아이폰에서도 손에 전해진다 */
+export function slam(best: boolean) {
+  thump(210, 95, 1.3, best ? 0.55 : 0.32);
+  for (let i = 0; i < (best ? 5 : 3); i++) burst("lowpass", 420, 150, 1.4, 1.1 * 0.75 ** i, 0.002, 0.07, i * 0.055);
+}
+
 /** 버튼이나 투구 게이지를 맞춘 순간의 짧은 확인음. good이면 두 음 */
 export function tick(good: boolean) {
   ring(good ? 880 : 420, 0.12, 0.09);

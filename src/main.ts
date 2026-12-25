@@ -1,3 +1,5 @@
+import { buzz } from "./buzz";
+import { SENSE, startMotion, stillFor, stopMotion, tipKmh, type Cut } from "./motion";
 import "@fontsource/barlow-condensed/latin-600.css";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/barlow-condensed/latin-800.css";
@@ -8,7 +10,7 @@ import { needed, withMine } from "./club-ui";
 import { Vector3 } from "three";
 import * as audio from "./audio";
 import * as api from "./api";
-import { CONFIG, LEVELS, nextLevel, REAL_BAT, BOSS_AIM, swingWith, type BatKind, type Level } from "./config";
+import { BODY_BAT, CONFIG, LEVELS, nextLevel, REAL_BAT, BOSS_AIM, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
 import { again, aimSwing, steady, guess, makeSwing, readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
@@ -121,6 +123,9 @@ let foeAt = -1; // 도장깨기의 몇 번째 투수인가. 아니면 -1
 const foe = () => BOSSES[foeAt];
 let real = false; // 스트라이크, 볼, 아웃과 주자가 있는 실전 야구인가
 let rush = false; // 시간이 다 될 때까지 치는 30초 더비인가
+let body = false; // 폰을 진짜로 휘둘러 치는가
+let cuts: number[] = []; // 이번 판에 휘두른 빠르기 (km/h)
+let counted = false; // 이번 공의 첫 박자를 울렸는가
 let clock = 0; // 30초 더비에 남은 시간 (ms)
 let level: Level = "normal";
 let held: BatKind = "standard"; // 이번 판에 쥔 배트
@@ -249,6 +254,16 @@ const menu = createMenu(root, {
     newGame();
   },
   boss: challengeBoss,
+  async swing() {
+    audio.unlock();
+    const got = await startMotion(swingPhone);
+    if (got !== "ok") return got;
+    body = true;
+    setLevel("easy");
+    readLag();
+    newGame();
+    return got;
+  },
   save: startSave,
   ranked(id, s, power) {
     real = false;
@@ -299,7 +314,7 @@ function charge(b: Boost | null) {
   base = JSON.stringify(cfg);
 }
 /** 혼자 하는 판에서 능력이 걸리는 것은 홈런 더비, 30초 더비, 능력 랭킹전이다 */
-const powered = () => !isDuel && !real && (!run || able) && !bout && !drill;
+const powered = () => !isDuel && !real && (!run || able) && !bout && !body && !drill;
 
 function setLevel(l: Level, b = held) {
   plain = boost = null;
@@ -314,6 +329,7 @@ function setLevel(l: Level, b = held) {
     Object.assign(cfg.input, REAL_BAT.input);
     Object.assign(cfg.swing, REAL_BAT.swing[l]);
   }
+  if (body) for (const k of ["pitch", "swing", "input"] as const) Object.assign(cfg[k], BODY_BAT[k]);
   for (const k of ["pitch", "swing", "real"] as const) Object.assign(cfg[k], foe()?.[k]);
   Object.assign(cfg.swing, real ? realSwing(cfg.swing, cfg, b) : swingWith(cfg.swing, b));
   base = JSON.stringify(cfg);
@@ -351,7 +367,9 @@ function toMenu(screen: "home" | "rank" | "rooms" | "quests" | "club" = match &&
   leave();
   game++;
   phase = "menu";
-  isDuel = real = rush = false;
+  isDuel = real = rush = body = false;
+  stopMotion();
+  document.documentElement.classList.remove("swinging");
   foeAt = -1;
   setLevel(level, bat());
   wield();
@@ -524,7 +542,7 @@ function newGame(id: string | null = null, given?: number, power = false, at: At
   run = id;
   bout = at;
   able = power;
-  playStart(id ? "ranked" : foe() ? "boss" : real ? "real" : rush ? "rush" : "derby", level);
+  playStart(id ? "ranked" : foe() ? "boss" : real ? "real" : rush ? "rush" : body ? "swing" : "derby", level);
   audio.unlock();
   const fixed = params.get("seed");
   seed = given ?? (fixed && /^\d+$/.test(fixed) ? Number(fixed) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -536,16 +554,18 @@ function newGame(id: string | null = null, given?: number, power = false, at: At
   inputs = [];
   results = [];
   streak = 0;
-  drill = id || at || real || rush || load(drillKey(), false) ? 0 : PRACTICE.length;
+  drill = id || at || real || rush || body || load(drillKey(), false) ? 0 : PRACTICE.length;
   touched = warmed = false;
   spare = 3;
   ui.mode(real ? "real" : rush ? "rush" : "alone");
   if (id) ui.retry();
   if (rush) ui.clock(clock);
-  ui.hint(true);
+  cuts = [];
+  document.documentElement.classList.toggle("swinging", body);
+  ui.hint(true, body);
   if (real) ui.names(foe()?.name ?? "상대", foe() ? GOAL[foe().goal] : "나");
   scene.setAlone("batter");
-  windup(performance.now() + (real ? 0 : 700)); // 타석에 들어설 틈
+  windup(performance.now() + (real ? 0 : body ? 2600 : 700)); // 타석에 들어설 틈
 }
 
 function ready() {
@@ -558,7 +578,7 @@ function ready() {
   if (!pressed) [aim.x, aim.y] = cfg.input.aimStart;
   [spotAt.x, spotAt.y] = cfg.input.aimStart;
   spots = [{ t: 0, ...spotAt }];
-  locked = false;
+  locked = counted = false;
   cutAt = 0;
   scene.follow(false);
   scene.hideBall();
@@ -801,6 +821,7 @@ function goOn() {
 /** 손으로 눌러야 다음으로 넘어간다. 대결은 둘 다 눌러야 한다 */
 function offer(now: number) {
   if (rush) return next(now);
+  if (body) return void (stillFor() > 700 && next(now)); // 폰을 다시 들고 멈추면 다음 공이 온다
   if (minor()) {
     if (!isDuel || saving) return next(now);
     if (!offered) {
@@ -931,6 +952,10 @@ function judge(r: SwingResult, p: Pitch) {
     ui.clock(clock, more > 0);
     return ui.quick(more || streak ? [streak > 1 ? `${streak}연속` : "", `+${rushPoints(streak)}점`, more ? `+${more}초` : ""] : []);
   }
+  if (body) {
+    const late = Math.round(r.timingMs ?? 0);
+    return ui.quick([swing ? `스윙 ${cuts.at(-1)}km/h` : "", r.outcome !== "homerun" && Math.abs(late) > 30 ? `${(Math.abs(late) / 1000).toFixed(2)}초 ${late < 0 ? "빨랐습니다" : "늦었습니다"}` : ""]);
+  }
   if (!r.flight && !minor()) reveal(p);
 }
 
@@ -1029,6 +1054,7 @@ function next(now: number) {
     return foe() ? endBoss() : endNinth();
   }
   if (rush) return endRush();
+  if (body) return endBody();
   // 랭킹전은 시드와 입력으로 다시 계산한 값을 최종 결과로 쓴다. 혼자 하는 판은 공마다 배트의 능력이 달라 친 대로 센다
   showScore(results.length); // 마지막 공을 탭으로 넘겨도 점수판은 맞춘다
   const tuned = adjusted();
@@ -1082,6 +1108,30 @@ function endRush() {
   ui.after(top ? "이 난이도의 내 최고 기록입니다" : "", ["다시 하기", () => newGame()], ["메뉴로", () => toMenu()]);
 }
 
+/** 진짜 스윙 5구가 끝났다 */
+function endBody() {
+  showScore(results.length);
+  const g = tally(results), top = Math.max(0, ...cuts), old = load("swing", { hr: 0, best: 0, kmh: 0 });
+  ui.end(g, false);
+  pay([["끝까지 치기", PAY.play], homerPay(g.homeRuns)]);
+  const best = g.homeRuns > old.hr || (g.homeRuns === old.hr && g.best > old.best);
+  save("swing", { ...(best ? { hr: g.homeRuns, best: g.best } : old), kmh: Math.max(old.kmh, top) });
+  ui.after(
+    top ? `가장 빠른 스윙 ${top}km/h${best && g.homeRuns ? ". 내 최고 기록입니다" : ""}` : "휘두른 공이 없습니다",
+    ["다시 휘두르기", () => newGame()], ["메뉴로", () => toMenu()], false,
+    top ? ["친구한테 도전장 보내기", "내 기록을 이겨 보라고 보냅니다", () => void dare(`나 폰 휘둘러서 홈런 ${g.homeRuns}개, 스윙 ${top}km/h 나왔다. 이겨 봐`)] : null,
+  );
+}
+/** 진짜 스윙이 골라진 채로 열리는 주소를 보낸다 */
+async function dare(text: string) {
+  const url = `${location.origin}/?play=swing`;
+  try {
+    if (navigator.share) return await navigator.share({ title: "홈런 더비", text, url });
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    ui.say("복사했습니다");
+  } catch { /* 보내지 않고 닫았다 */ }
+}
+
 /** 혼자 하는 실전이 끝났다 */
 function endNinth() {
   const s = inning();
@@ -1130,12 +1180,10 @@ function finish(r: SwingResult, to: "flight" | "miss", now: number) {
   streak = r.outcome === "homerun" ? streak + 1 : 0;
 }
 
-/** 진동을 지원하는 폰에서만 (iOS 브라우저는 지원하지 않는다) */
-const buzz = (...ms: number[]) => void (settings.vibrate && !calm() && navigator.vibrate?.(ms));
-
 blockZoom();
 bindInput(canvas, {
   press(stamp, x, y) {
+    if (body) return audio.unlock(); // 폰을 쥔 손이 화면에 닿는다
     if (phase === "enter" && performance.now() - t0 > 250) stood(performance.now());
     if (rush && phase === "flight" && judged) next(performance.now()); // 결과를 봤으면 눌러서 바로 다음 공으로
     if (fetedOn && !opened) fly = Math.max(fly, watchMs(result!)); // 세리머니는 눌러서 넘긴다
@@ -1161,6 +1209,7 @@ bindInput(canvas, {
     if (phase === "idle") windup(performance.now());
   },
   move(dx, dy, x, y, stamp) {
+    if (body) return;
     if (phase === "aim") {
       // 투수는 홈을 마주 보므로 화면 오른쪽이 -x다
       const k = scene.metersPerPx() * cfg.duel.aimGain * settings.aim;
@@ -1178,6 +1227,7 @@ bindInput(canvas, {
     hitBall();
   },
   release(stamp, _, x, y) {
+    if (body) return;
     audio.unlock(); // 터치는 손을 뗄 때만 소리를 허용하는 브라우저가 있다
     if (!dropped && ui.onCancel(x, y)) cancel();
     pressed = false;
@@ -1199,7 +1249,7 @@ function touch(px: number, py: number, stamp: number) {
 /** 이 폰에서 화면과 터치가 늦는 만큼 (ms). 치면서 조금씩 맞춰진다 */
 let lag = 0;
 /** 휘두를 때와 손을 뗄 때는 늦는 만큼이 달라 따로 기억한다 */
-const lagKey = () => (settings.way === "aim" ? "lagAim" : "lag");
+const lagKey = () => (body ? "lagBody" : settings.way === "aim" ? "lagAim" : "lag");
 /** 치는 법마다 처음 한 번씩 연습 공을 준다 */
 const drillKey = () => (settings.way === "aim" ? "drilledAim" : "drilled");
 const readLag = () => void (lag = clamp(Number(load(lagKey(), cfg.input.latencyMs)) || 0, [0, cfg.input.maxLatencyMs]));
@@ -1208,11 +1258,24 @@ const readLag = () => void (lag = clamp(Number(load(lagKey(), cfg.input.latencyM
 const batting = () => !watched && (phase === "stand" || phase === "windup" || phase === "pitch");
 
 /** 동그라미를 맞추고 떼는 방식으로 치는 중인가 */
-const aiming = () => settings.way === "aim" && batting();
+const aiming = () => !body && settings.way === "aim" && batting();
+
+/** 폰을 휘둘렀다. 공이 오기 전에 자세를 잡으며 움직인 것은 스윙이 아니다 */
+function swingPhone(c: Cut) {
+  if (!body || phase !== "pitch" || swing) return;
+  const at = c.at - t0 - lag;
+  if (at < Math.min(250, current!.plateSec * 500)) return;
+  cuts.push(tipKmh(c.dps));
+  swing = makeSwing(current!, { at, deg: 0, speed: (Math.min(1.25, c.dps / SENSE.full) * cfg.swing.fullSpeed) / cfg.input.power, pull: BODY_BAT.pull }, cfg);
+  [aim.x, aim.y] = [swing.x / 1000, swing.y / 1000];
+  result = resolveSwing(current!, swing, cfg);
+  if (Math.abs(result.timingMs!) < cfg.swing.whiffMs) save(lagKey(), lag = clamp(lag + result.timingMs! * 0.15, [0, cfg.input.maxLatencyMs]));
+  ui.hint(false);
+}
 
 /** 손가락을 위로 휘둘렀으면 스윙한다. 공이 오기 전에는 몇 번이든 휘두를 수 있다. lifted: 손을 뗀 시각, key: 스페이스바를 누른 시각 */
 function hitBall(lifted?: number, key?: number) {
-  if (!batting() || swing) return;
+  if (!batting() || swing || body) return;
   const own = settings.way === "aim" && key === undefined; // 스페이스바는 어느 방식이든 공을 따라가 친다
   if (own && (lifted === undefined || phase !== "pitch")) return; // 던지기 전에는 손을 떼도 스윙이 아니다
   const f = key !== undefined ? { at: key, deg: 0, speed: cfg.swing.fullSpeed * 0.75, pull: cfg.input.levelPull }
@@ -1364,6 +1427,11 @@ function update(now: number, gap: number) {
       pressed && phase === "aim" ? "여기서 떼면 취소" : "",
     );
   }
+  if (body && phase === "windup" && !counted && ms >= windupMs - current!.plateSec * 1000) {
+    counted = true;
+    audio.beat(false);
+    buzz(25);
+  }
   if (phase === "pitch") scene.setPitcher(1 + ms / cfg.flow.windupMs);
 
   if (isDuel) netLine(now);
@@ -1390,6 +1458,11 @@ function update(now: number, gap: number) {
       phase = "pitch";
       t0 = now;
       audio.whip();
+      if (body) {
+        audio.beat(true);
+        audio.incoming(current!.plateSec);
+        buzz(25);
+      }
       if (!calm()) scene.fx.dust(new Vector3(0.5, 0.05, -cfg.pitch.distance - 0.2), 0.5);
     }
   } else if (phase === "pitch") {
@@ -1445,7 +1518,7 @@ function update(now: number, gap: number) {
           finish(result, "flight", t0 + contact + stop);
           result = field(result, pitch);
           landMs = landing(result);
-          feted = result.outcome === "homerun" && !rush && !watched ? party() : "";
+          feted = result.outcome === "homerun" && !rush && !body && !watched ? party() : "";
           judgeMs = calling();
           fly = now - t0;
           loose = false;
@@ -1454,7 +1527,10 @@ function update(now: number, gap: number) {
           scene.clearTrail();
           ui.flight(result, landMs / 1000, pitch);
           ui.pitched(pitch);
-          buzz(feel.buzz);
+          if (body && result.solid) {
+            audio.slam(best);
+            buzz(...(best ? [120, 30, 70, 30, 40] : [90, 30, 40]));
+          } else buzz(feel.buzz);
           if (!calm()) {
             scene.shake(feel.hit);
             scene.punch(feel.punch);
@@ -1565,7 +1641,7 @@ function update(now: number, gap: number) {
       opened = true;
       ui.curtain(false);
       if (r.outcome === "grounder") ui.trace(Infinity);
-      if (!minor() && !rush) reveal(current!);
+      if (!minor() && !rush && !body) reveal(current!);
     }
     if (ms > seen + cfg.flow.resultMs) offer(now);
   }
@@ -1611,6 +1687,7 @@ function slowdown(r: SwingResult, ms: number): number {
 
 /** 결과판이 공을 가리지 않고 기다리는 시간 (ms). 땅볼은 구르는 모습을, 나머지는 떨어진 뒤까지 보여 준다 */
 function watchMs(r: SwingResult): number {
+  if (body) return Math.max(judgeMs, 900) + (r.outcome === "homerun" ? 2200 : 1100);
   if (rush) return judgeMs + (r.outcome === "homerun" ? 900 : 200);
   const p = lastPlay()?.play;
   if (p && r.outcome !== "homerun") return Math.max(judgeMs + 1300, ((p.throws.at(-1)?.end ?? 0) + 0.5) * 1000); // 송구가 글러브에 들어갈 때까지 본다

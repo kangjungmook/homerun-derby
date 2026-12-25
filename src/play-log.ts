@@ -27,7 +27,7 @@ function send(e: Partial<PlayEvent>) {
 
 /** 경기가 시작됐다 */
 export function playStart(mode: PlayMode, level: Level) {
-  now = { id: newId(), mode, level, way: mode === "save" ? null : settings.way || null };
+  now = { id: newId(), mode, level, way: mode === "save" || mode === "swing" ? null : settings.way || null };
   send({});
 }
 /** 경기를 끝까지 했다. 오른 경험치를 준다. 도중에 나가면 부르지 않으므로 끝나지 않은 판으로 남는다 */

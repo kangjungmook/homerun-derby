@@ -5,6 +5,7 @@ import derbyArt from "../src/assets/mode-derby.webp";
 import realArt from "../src/assets/mode-real.webp";
 import rushArt from "../src/assets/mode-rush.webp";
 import saveArt from "../src/assets/mode-save.webp";
+import swingArt from "../src/assets/mode-swing.webp";
 import { ADMIN_NONCE, GOOGLE_CLIENT } from "../src/config";
 import { half, newKey, sign, type Ask } from "../supabase/functions/derby-admin/device";
 import { SHOP } from "../src/bats";
@@ -42,7 +43,7 @@ interface Gsi {
 }
 const gsi = () => (window as unknown as { google?: { accounts: { id: Gsi } } }).google?.accounts.id;
 
-const MODE: Record<string, string> = { derby: "홈런 더비", rush: "30초 더비", real: "실전 야구", save: "투수 등판", boss: "도장깨기", ranked: "랭킹전", duel: "친구 홈런 대결", "duel-real": "친구 실전 야구" };
+const MODE: Record<string, string> = { derby: "홈런 더비", rush: "30초 더비", real: "실전 야구", save: "투수 등판", boss: "도장깨기", swing: "진짜 스윙", ranked: "랭킹전", duel: "친구 홈런 대결", "duel-real": "친구 실전 야구" };
 const WORD: Record<string, string> = { guest: "로그인 없이", google: "구글 로그인", mobile: "폰", tablet: "태블릿", desktop: "컴퓨터", android: "안드로이드", ios: "아이폰, 아이패드", windows: "윈도우", macos: "맥", linux: "리눅스",
   chrome: "크롬", safari: "사파리", firefox: "파이어폭스", edge: "엣지", other: "그 밖", ko: "한국어", en: "영어", ja: "일본어", zh: "중국어", und: "알 수 없음" };
 const word = (k: string) => (Object.hasOwn(WORD, k) ? WORD[k] : k);
@@ -173,7 +174,7 @@ setInterval(async () => {
   } catch { /* 다음 번에 다시 받는다 */ }
 }, 30_000);
 
-const ART: Record<string, string> = { derby: derbyArt, rush: rushArt, real: realArt, save: saveArt, boss: bossArt, ranked: derbyArt, duel: rushArt, "duel-real": realArt };
+const ART: Record<string, string> = { derby: derbyArt, rush: rushArt, real: realArt, save: saveArt, boss: bossArt, swing: swingArt, ranked: derbyArt, duel: rushArt, "duel-real": realArt };
 const art = (mode: string) => picture(Object.hasOwn(ART, mode) ? ART[mode] : derbyArt, "art");
 const ago = (t: string) => {
   const m = Math.max(0, Math.floor((Date.now() - Date.parse(t)) / 60_000));

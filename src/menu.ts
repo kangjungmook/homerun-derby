@@ -1,3 +1,4 @@
+import { buzz } from "./buzz";
 import { instaLink, orWeb } from "./insta";
 import { NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
@@ -18,6 +19,7 @@ import derbyArt from "./assets/mode-derby.webp";
 import realArt from "./assets/mode-real.webp";
 import bossArt from "./assets/mode-boss.webp";
 import rushArt from "./assets/mode-rush.webp";
+import swingArt from "./assets/mode-swing.webp";
 import loadArt from "./assets/boot-hero.webp";
 import saveArt from "./assets/mode-save.webp";
 import type { Mode } from "./match";
@@ -91,13 +93,14 @@ const DEVICE: Device = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(na
 const installed = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 /** 첫 화면에서 고르는 경기 */
-type Pick = Mode | "rush" | "save" | "boss";
+type Pick = Mode | "rush" | "save" | "boss" | "swing";
 const MODE: Record<Pick, [string, string]> = {
   derby: ["홈런 더비", "공 10개를 담장 너머로 날립니다"],
   rush: ["30초 더비", "홈런을 칠 때마다 시간 추가"],
   real: ["실전 야구", "9회말 공격에서 역전합니다"],
   save: ["투수 등판", "앞선 9회말, 3아웃까지 막습니다"],
   boss: ["도장깨기", ""],
+  swing: ["진짜 스윙", "폰을 배트처럼 휘둘러 5구를 칩니다"],
 };
 
 /** 치는 법: 이름, 설명, 움직이는 그림 */
@@ -107,7 +110,7 @@ const WAY: Record<Exclude<Way, "">, { name: string; note: string; steps: [string
 };
 
 /** 업데이트 내용의 버전마다 붙는 그림 */
-const COVER: Record<Exclude<Art, "rank">, string> = { load: loadArt, derby: derbyArt, rush: rushArt, bat: derbyArt, boss: bossArt, real: realArt, icon: "/icon-192.png" };
+const COVER: Record<Exclude<Art, "rank">, string> = { load: loadArt, derby: derbyArt, rush: rushArt, bat: derbyArt, boss: bossArt, real: realArt, swing: swingArt, icon: "/icon-192.png" };
 const PICS = import.meta.glob<string>("./assets/notes/*.webp", { eager: true, query: "?url", import: "default" });
 const KIND: Record<Kind, string> = { 추가: "new", 개선: "up", 수정: "fix" };
 
@@ -117,6 +120,8 @@ interface Actions {
   rush(level: Level): void;
   /** 도장깨기의 n번째 투수 */
   boss(n: number): void;
+  /** 센서를 켜고 폰을 휘둘러 친다. 켜지 못하면 까닭을 준다 */
+  swing(): Promise<"ok" | "denied" | "none">;
   /** 컴퓨터 타자를 상대로 던진다 */
   save(level: Level): void;
   ranked(run: string, seed: number, power: boolean): void;
@@ -141,7 +146,7 @@ interface Actions {
   look(v: Backdrop, foe: number): void;
 }
 
-type Screen = "login" | "home" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
+type Screen = "login" | "home" | "profile" | "quests" | "bat" | "earn" | "rank" | "kings" | "tiers" | "score" | "club" | "install" | "name" | "settings" | "leave" | "way" | "body" | "notes" | "news" | "rooms" | "make" | "key" | "closed";
 
 export function createMenu(root: HTMLElement, on: Actions) {
   const box = document.createElement("main");
@@ -194,7 +199,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
           <button type="button" class="link" data-id="wear"></button>
         </div>
         <div class="modes" role="radiogroup" aria-label="경기 방식">
-          ${tile("derby", derbyArt)}${tile("rush", rushArt)}${tile("real", realArt)}${tile("save", saveArt)}${tile("boss", bossArt)}
+          ${tile("derby", derbyArt)}${tile("rush", rushArt)}${tile("real", realArt)}${tile("save", saveArt)}${tile("boss", bossArt)}${tile("swing", swingArt)}
         </div>
         <div class="levels" data-id="levels" role="radiogroup" aria-label="난이도">
           ${Object.entries(LEVEL).map(([k, name]) => `<label><input type="radio" name="level" value="${k}" /><span>${name}</span></label>`).join("")}
@@ -369,6 +374,14 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <div class="ways">${Object.entries(WAY).map(([k, w]) => `<button type="button" class="way" data-way="${k}"><b>${w.name}</b>${w.steps.map((t, i) => `<span>${w.art[i]}<em>${i + 1}</em><small>${t}</small></span>`).join("")}</button>`).join("")}</div>
       <p class="note later">첫 화면에서 다시 바꿀 수 있습니다</p>
     </div></section>
+    <section data-s="body" hidden><div class="sheet">
+      ${head("진짜 스윙", `data-go="home"`)}
+      <ol class="steps"><li>소리를 크게 켭니다. 화면이 아니라 소리를 듣고 칩니다</li><li>폰을 두 손으로 배트처럼 꽉 쥡니다</li><li>딱, 딱 소리 다음 세 번째 박자에 온 힘으로 휘두릅니다</li></ol>
+      <p class="soon">폰을 놓치면 위험합니다. 주변에 사람과 물건이 없는지 먼저 보세요</p>
+      <p class="note" data-id="bodyWhy" role="status"></p>
+      <button type="button" class="link" data-id="bodyOut" hidden>브라우저로 열기</button>
+      <button type="button" class="go" data-id="bodyGo">센서 켜고 시작하기</button>
+    </div></section>
     <section data-s="install" hidden><div class="sheet">
       ${head("앱으로 설치하기", `data-go="home" data-id="installBack"`)}
       ${inApp ? `<p class="soon">카카오톡이나 인스타그램 안에서는 설치할 수 없습니다. 먼저 Safari나 Chrome으로 여세요</p>` : ""}
@@ -411,7 +424,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
   let power = view === "1";
   const shown = () => (power ? abled : latest);
   const saved = load<Pick>("mode", "derby");
-  let mode: Pick = saved && Object.hasOwn(MODE, saved) ? saved : "derby";
+  let mode: Pick = new URLSearchParams(location.search).get("play") === "swing" ? "swing" : saved && Object.hasOwn(MODE, saved) ? saved : "derby";
   let foe = 0; // 고른 투수
   let beaten = -1; // 지금까지 이긴 수
   let level: Level = load<string>("level", "normal") in LEVEL ? load<Level>("level", "normal") : "normal";
@@ -866,7 +879,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     purse,
   });
   /** 도장깨기면 고른 투수가 그 옷을 입고 나온다 */
-  const look = () => on.look(mode === "boss" ? "real" : mode === "rush" ? "derby" : mode, mode === "boss" ? foe : mode === "save" ? load("uniform", -1) : -1);
+  const look = () => on.look(mode === "boss" ? "real" : mode === "rush" || mode === "swing" ? "derby" : mode, mode === "boss" ? foe : mode === "save" ? load("uniform", -1) : -1);
   const choose = (m: Pick) => {
     mode = m;
     save("mode", m);
@@ -918,7 +931,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
 
   function home() {
-    $("how").hidden = mode === "save"; // 던지는 경기에서는 치지 않는다
+    $("how").hidden = mode === "save" || mode === "swing"; // 던지는 경기에서는 치지 않는다
     const { name, note, art } = WAY[settings.way || "up"];
     $("howName").textContent = name;
     $("howNote").textContent = note;
@@ -928,7 +941,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const now = Math.min(BOSSES.length, load("beaten", 0));
     if (now !== beaten) foe = Math.min(beaten = now, BOSSES.length - 1); // 한 명을 이기면 다음 투수를 고른 채로 둔다
     const boss = mode === "boss";
-    $("levels").hidden = boss;
+    $("levels").hidden = boss || mode === "swing";
     $("foes").hidden = $("more").hidden = !boss;
     box.querySelectorAll<HTMLInputElement>("[name=foe]").forEach((i, n) => {
       i.checked = n === foe;
@@ -961,8 +974,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $("due").hidden = !due;
     $("due").textContent = String(due);
     $("mine").textContent = site().closed.on ? "점검 중, 개발자만 입장" : latest?.seat ? `${latest.seat}위, ${place(latest.rp ?? 0).name}` : load("google", false) ? "이번 시즌 기록 없음" : "로그인 안 함";
-    const fast = rushes()[level];
-    const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
+    const fast = rushes()[level], mySwing = load("swing", { hr: 0, kmh: 0 });
+    const [big, small] = mode === "rush" ? (fast ? [`${fast.points}점`, `홈런 ${fast.hr}개`] : ["", ""]) : mode === "swing" ? (mySwing.kmh ? [`${mySwing.kmh}km/h`, `홈런 ${mySwing.hr}개`] : ["", ""]) : boss ? [`${beaten}/${BOSSES.length}`, "이긴 투수"] : real || mode === "save"
       ? n.streak ? [`${n.streak}${won}`, "이어 가는 중"] : n.best ? [`${n.best}${won}`, "내 최고"] : ["", ""]
       : top ? [`${top.best.toFixed(1)}m`, `홈런 ${top.hr}개`] : ["", ""];
     $("top").hidden = !big || !$("wear").hidden;
@@ -1391,9 +1404,22 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (mode === "boss") on.boss(foe);
     else if (mode === "save") on.save(level);
     else if (mode === "rush") on.rush(level);
-    else on.solo(level, mode);
+    else if (mode !== "swing") on.solo(level, mode); // 진짜 스윙은 센서를 켜는 버튼에서 시작한다
   };
-  $("start").addEventListener("click", () => (mode === "save" ? start() : choosing(start)));
+  $("bodyGo").addEventListener("click", async () => {
+    const [go, why] = [$<HTMLButtonElement>("bodyGo"), $("bodyWhy")];
+    go.disabled = true;
+    why.textContent = "";
+    const got = await on.swing().catch(() => "none" as const);
+    go.disabled = false;
+    if (got === "ok") return void (box.hidden = true);
+    $("bodyOut").hidden = !inApp || !outside();
+    why.textContent = inApp ? "이 앱 안에서는 센서를 쓸 수 없습니다. Safari나 Chrome으로 열어 주세요"
+      : got === "denied" ? "센서를 허용해야 칠 수 있습니다. 게임을 완전히 닫았다가 다시 열고 허용을 눌러 주세요"
+      : "이 기기에는 움직임 센서가 없습니다. 폰에서 열어 주세요";
+  });
+  $("bodyOut").addEventListener("click", () => void (location.href = outside()));
+  $("start").addEventListener("click", () => (mode === "swing" ? show("body") : mode === "save" ? start() : choosing(start)));
   const picked = () => box.querySelector<HTMLInputElement>("[name=duel]:checked")!.value as Mode;
   const powers = $<HTMLInputElement>("powers");
   const able = () => {
@@ -1455,6 +1481,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       Object.assign(settings, { [k]: bool ? i.checked : Number(i.value) });
       save("settings", settings);
       on.changed();
+      if (k === "vibrate") buzz(60); // 켜자마자 울려 봐서 이 폰에서 되는지 알 수 있다
     });
   }
 

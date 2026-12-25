@@ -2,7 +2,7 @@
 import { NEWS } from "./notes";
 
 /** 열고 닫을 수 있는 경기. 홈런 더비는 늘 열려 있다 */
-export const DOORS = { rush: "30초 더비", real: "실전 야구", save: "투수 등판", boss: "도장깨기", ranked: "랭킹전", ability: "능력전", duel: "대결방" } as const;
+export const DOORS = { rush: "30초 더비", real: "실전 야구", save: "투수 등판", boss: "도장깨기", swing: "진짜 스윙", ranked: "랭킹전", ability: "능력전", duel: "대결방" } as const;
 export type Door = keyof typeof DOORS;
 export const GOES = { "": "아무 데도 안 감", rooms: "대결방", rank: "랭킹전", bat: "상점", notes: "패치노트", install: "앱 설치 방법", insta: "인스타그램" } as const;
 export type Go = keyof typeof GOES;

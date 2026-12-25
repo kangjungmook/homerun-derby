@@ -1,6 +1,7 @@
 // 게임을 크롬으로 직접 해 보고, 화면과 빠르기를 한 번에 확인한다. 개발 서버(npm run dev)를 켜 둔 채 쓴다.
 //   npm run look            조준하고 떼기로
 //   npm run look -- up      위로 휘두르기로
+//   npm run look -- swing   진짜 스윙을 가짜 센서 값으로
 // 크롬은 하나만 띄우고 화면 크기마다 창을 연다 (탭으로 열면 가려진 탭이 멈춘다). 시간은 진짜로 기다리지 않고 게임의 시계를 돌린다.
 // 화면은 .vite/look-<치는 법>.png 한 장에 모은다
 import { spawn } from "node:child_process";
@@ -11,7 +12,7 @@ import { join } from "node:path";
 const way = process.argv[2] ?? "aim";
 const SITE = process.env.SITE ?? "http://localhost:5174";
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const PORT = way === "aim" ? 9333 : 9334; // 두 방식을 함께 돌려도 부딪히지 않는다
+const PORT = { aim: 9333, up: 9334, swing: 9335 }[way]; // 두 방식을 함께 돌려도 부딪히지 않는다
 const SIZES = [[390, 844], [320, 568], [667, 375]];
 const LIMIT = { frame: 32, triangles: 250e3 }; // CPU를 4배 느리게 했을 때 한 장(ms)과 그리는 삼각형
 
@@ -38,7 +39,7 @@ const INJECT = `(() => {
     if (b.power) Object.assign(j, { top: top.map((r, i) => ({ ...r, skin: ["bolt", "flame", "wave", "standard", "heavy"][i % 5] })), kings: [["bolt", 0], ["flame", 1], ["wave", 2], ["standard", 3], ["heavy", 4]].map(([skin, i]) => ({ skin, name: top[i].name, pts: top[i].pts })) });
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
   };
-  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: false, calm: false, way: "${way}" } };
+  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: ${way === "swing"}, calm: false, way: "${way === "swing" ? "aim" : way}" } };
   localStorage.clear();
   for (const [k, v] of Object.entries(kept)) localStorage.setItem("derby." + k, JSON.stringify(v));
   const real = { now: performance.now.bind(performance), raf: requestAnimationFrame.bind(window), later: setTimeout.bind(window), clear: clearTimeout.bind(window) };
@@ -56,8 +57,23 @@ const INJECT = `(() => {
       Object.defineProperty(e, "timeStamp", { value: at });
       document.querySelector("#stage").dispatchEvent(e);
     },
+    /** 공마다 [어긋난 ms, 가장 빠른 도/초]. null이면 가만히 있는다 */
+    plan: [[0, 1500], [-260, 1300], null, [0, 760], [40, 1400]], swings: [],
+    sense() {
+      const d = window.derby();
+      if (d.phase === "pitch" && V.ball !== d.n) {
+        V.ball = d.n;
+        const s = V.plan[d.n];
+        if (s) V.swings.push([d.t0 + d.current.plateSec * 1000 + 40 + s[0], s[1]]);
+      }
+      const dps = 8 + V.swings.reduce((a, [at, top]) => a + top * Math.exp(-(((now - at) / 85) ** 2)), 0);
+      const e = Object.assign(new Event("devicemotion"), { rotationRate: { alpha: dps, beta: 0, gamma: 0 }, acceleration: null });
+      Object.defineProperty(e, "timeStamp", { value: now });
+      dispatchEvent(e);
+    },
     step(ms = 1000 / 60) {
       now += ms;
+      if ("${way}" === "swing") V.sense();
       const due = timers.filter((t) => t.at <= now);
       timers = timers.filter((t) => t.at > now);
       for (const t of due) t.f();
@@ -151,6 +167,43 @@ async function open(w, h, url) {
 }
 
 const shots = [];
+/** 진짜 스윙 5구: 정확히, 너무 일찍, 가만히, 살살, 조금 늦게 */
+async function checkSwing([w, h], first) {
+  const { run, shot } = await open(w, h, `${SITE}/?seed=74&play=swing`);
+  for (let i = 0; ; i++) {
+    if (await run(`!!window.derby && !!document.querySelector("[data-id=bodyGo]") && !document.querySelector("#boot:not(.done)")`).catch(() => false)) break;
+    if (i > 200) throw new Error(`${w}x${h} 게임이 뜨지 않는다`);
+    await rest(50);
+  }
+  await run(`window.buzzed = []; navigator.vibrate = (m) => (buzzed.push(m.join(" ")), true); if (window.DeviceMotionEvent) DeviceMotionEvent.requestPermission = async () => "granted"; V.start()`);
+  await rest(60);
+  const settle = async (n = 4) => { for (let i = 0; i < n; i++) { await run("for (let i = 0; i < 20; i++) V.step()"); await rest(8); } };
+  const keep = async (name) => shots.push({ w, h, name, data: await shot() });
+  await settle();
+  await keep("첫 화면");
+  await run(`document.querySelector("[data-id=start]").click()`);
+  await settle();
+  await keep("안내");
+  if (!first) return;
+  await run(`document.querySelector("[data-id=bodyGo]").click()`);
+  await settle(3);
+  const go = async (until, name) => {
+    for (let i = 0; i < 120; i++) {
+      if (await run(`(() => { for (let i = 0; i < 30; i++) { const d = window.derby(); if (${until}) return true; V.step(); } return false; })()`)) return await keep(name);
+      await rest(2);
+    }
+    problems.push(`${name}까지 가지 못했다`);
+  };
+  await keep("기다림");
+  for (const [n, what] of ["정확히", "너무 일찍", "가만히", "살살", "조금 늦게"].entries()) {
+    await go(`d.results.length === ${n + 1} && (d.phase === "miss" || d.landed) && V.now() - (V.shown === ${n} ? V.shownAt : (V.shown = ${n}, V.shownAt = V.now())) > 260`, what);
+  }
+  await go(`d.phase === "done"`, "끝");
+  await settle();
+  await keep("결과");
+  console.log(await run(`JSON.stringify({ 결과: window.derby().results.map((r) => [r.outcome, Math.round(r.timingMs ?? 0), Math.round(r.distance)].join(" ")), 진동: buzzed, 기록: localStorage.getItem("derby.swing"), 글: document.querySelector("[data-id=endMsg]").textContent })`));
+}
+
 async function check([w, h], first) {
   const { send, run, shot } = await open(w, h, `${SITE}/?seed=74`);
   for (let i = 0; ; i++) { // 로딩 화면이 걷힐 때까지
@@ -216,14 +269,14 @@ try {
   browser = new WebSocket((await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl);
   await new Promise((r) => (browser.onopen = r));
   await fetch(SITE).catch(() => { throw new Error(`개발 서버(${SITE})가 꺼져 있다`); });
-  await Promise.all(SIZES.map((s, i) => check(s, i === 0)));
+  await Promise.all(SIZES.map((s, i) => (way === "swing" ? checkSwing : check)(s, i === 0)));
   // 찍은 화면을 한 장에 모은다
   const sheet = await open(1500, 1240);
   await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);
   for (const [w, h] of SIZES) {
     const row = shots.filter((s) => s.w === w);
     const tall = w > h ? 112 : 366;
-    await sheet.run(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<div style="display:flex;gap:6px;padding:3px">${row.map((s) => `<div>${s.w}x${s.h} ${s.name}<br><img height=${tall} src="data:image/png;base64,${s.data}"></div>`).join("")}</div>`)})`);
+    await sheet.run(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<div style="display:flex;flex-wrap:wrap;gap:6px;padding:3px">${row.map((s) => `<div>${s.w}x${s.h} ${s.name}<br><img height=${tall} src="data:image/png;base64,${s.data}"></div>`).join("")}</div>`)})`);
   }
   await sheet.run(`Promise.all([...document.images].map((i) => i.decode()))`);
   mkdirSync(".vite", { recursive: true });

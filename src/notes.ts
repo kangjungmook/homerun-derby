@@ -1,5 +1,5 @@
 export type Kind = "추가" | "개선" | "수정";
-export type Art = "load" | "derby" | "rank" | "rush" | "bat" | "boss" | "real" | "icon";
+export type Art = "load" | "derby" | "rank" | "rush" | "bat" | "boss" | "real" | "swing" | "icon";
 /** 글 아래에 넣는 사진. src/assets/notes의 파일 이름이고 scripts/note-pic.py로 만든다 */
 export type Pic = "pitches" | "toss" | "quests" | "shop" | "cheer" | "aim" | "field" | "field2" | "tiger" | "profile" | "club" | "night";
 interface Note { v: string; art: Art; date: string; title: string; items: [Kind, string, Pic?][] }
@@ -9,6 +9,10 @@ interface Note { v: string; art: Art; date: string; title: string; items: [Kind,
  * 가운데 숫자는 새로 할 것이 생겼을 때, 끝 숫자는 고치기만 했을 때 올린다. 게임하는 사람이 알아들을 말로 적는다
  */
 export const NOTES: Note[] = [
+  { v: "1.25.0", art: "swing", date: "2026.12.25", title: "진짜 스윙", items: [
+    ["추가", "폰을 배트처럼 쥐고 진짜로 휘둘러 치는 진짜 스윙이 생겼습니다. 소리에 맞춰 5구를 치고 스윙 속도를 잽니다"],
+    ["수정", "진동이 약하거나 울리지 않던 문제를 고쳤습니다. 아이폰은 iOS 버전에 따라 울리지 않을 수 있습니다"],
+  ] },
   { v: "1.24.0", art: "derby", date: "2026.12.25", title: "타석 위치와 구종 표시", items: [
     ["추가", "공이 도착하는 순간 구종과 구속이 크게 나옵니다"],
     ["개선", "타자가 홈플레이트 왼쪽에 서서 스윙합니다. 치는 방법과 판정은 그대로입니다"],
