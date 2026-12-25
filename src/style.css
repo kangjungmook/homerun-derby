@@ -794,6 +794,12 @@ ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(
 @media (prefers-reduced-motion: reduce) { .word { animation-name: show; } .hitter, .menu .sheet { animation: none; } .row input::before { transition: none; } }
 @keyframes rise { from { opacity: 0; } }
 @keyframes show { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
+/* 구종과 구속. 날아가는 공과 가운데의 판정 글자를 피해 오른쪽에 둔다 */
+.pitched { position: absolute; right: var(--side); top: 57%; display: grid; justify-items: end; text-shadow: 0 1px 2px var(--ink), 0 0 10px var(--ink); animation: show 2.4s both; }
+#ui:has(.pitched:not([hidden])) .hint { visibility: hidden; }
+.pitched > b { font: 400 clamp(1.5rem, 7vw, 2rem) / 1.15 var(--head); letter-spacing: -0.03em; }
+.pitched span { font: 700 var(--fs-m) / 1.1 var(--num); letter-spacing: 0; }
+.pitched span b { position: relative; margin-right: 4px; font-size: 1.75rem; font-weight: 800; }
 .hint { position: absolute; left: 16px; right: 16px; top: 54%; text-align: center; font-weight: 600; text-shadow: 0 1px 2px var(--ink), 0 0 10px var(--ink); }
 
 /* 타석에 들어서는 타자의 자막 */
@@ -1246,7 +1252,8 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
   .pop, .pop:has(.huge) { right: 46%; top: calc(var(--top) + 72px); }
   .net, .net.low { margin: 0 0 0 64px; max-width: 40%; }
   .net:not(.low) { margin-top: 44vh; }
-  #ui:has(.word.huge) .net { visibility: hidden; }
+  #ui:has(.word) .net { visibility: hidden; }
+  .pitched { right: auto; left: max(64px, env(safe-area-inset-left, 0px)); top: 74%; justify-items: start; }
   /* 가운데는 공이 오는 길이라 비워 둔다 */
   .hint { top: 56%; width: 32%; font-size: 0.875rem; text-wrap: balance; }
   .hint br { display: none; }

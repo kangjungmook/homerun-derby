@@ -129,6 +129,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     <section class="hitter" data-id="hitter" hidden><h2 data-id="hitName"></h2><p data-id="hitNote"></p></section>
     <figure class="pip" hidden><figcaption></figcaption></figure>
     <figure class="pip" hidden><figcaption></figcaption></figure>
+    <p class="pitched" data-id="pitched" hidden><b></b><span><b></b>km/h</span></p>
     <div class="pop" data-id="pop" aria-live="polite"></div>
     <p class="caster" data-id="caster" aria-live="polite"></p>
     <section class="call" data-id="call" hidden>
@@ -493,7 +494,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("hitName").textContent = name;
       $("hitNote").textContent = note;
     },
-    /** 배트를 당긴 정도(0~1). at은 스트라이크존 왼쪽 옆의 자리 (px). null이면 치운다 */
+    /** 배트를 당긴 정도(0~1). at은 스트라이크존 오른쪽 옆의 자리 (px). null이면 치운다 */
     pull(v: number | null, at = { x: 0, y: 0, h: 0 }) {
       const el = $("pull");
       el.hidden = v === null;
@@ -738,8 +739,19 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
       $("call").classList.add("live");
       $("call").hidden = false;
     },
+    /** 공이 홈에 닿는 순간 구종과 구속을 띄운다. 그 전에 알리면 어떤 공인지 미리 알게 된다. null이면 치운다 */
+    pitched(p: Pitch | null) {
+      const el = $("pitched"), [name, kmh] = el.querySelectorAll("b");
+      if (!p) return void (el.hidden = true);
+      name.textContent = PITCH_NAME[p.type];
+      kmh.textContent = p.kmh.toFixed(0);
+      el.hidden = true;
+      void el.offsetWidth; // 앞 공의 움직임을 끊고 처음부터 다시 나타난다
+      el.hidden = false;
+    },
     /** 결과판을 편다 */
     open() {
+      $("pitched").hidden = true; // 결과판에도 적혀 있다
       if ($("call").classList.contains("live")) hush(); // 같은 말을 두 번 하지 않는다
       $("call").classList.remove("live");
     },
@@ -792,7 +804,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     },
     clear() {
       this.curtain(false);
-      $("hitter").hidden = true;
+      $("hitter").hidden = $("pitched").hidden = true;
       $("next").hidden = true;
       $("call").hidden = true;
       hush();

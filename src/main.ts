@@ -1002,6 +1002,7 @@ function windup(now: number) {
   if (!isDuel && !real && !rush && !drill) tellFans(before(situation()), boost ? 900 : 0);
   scene.setArm(current!.arm);
   if (watched) scene.setMeter(current!.plateX, current!.plateY, null); // 포수가 공이 올 곳에 미트를 댄다
+  ui.pitched(null);
   phase = "windup";
   t0 = now;
 }
@@ -1146,7 +1147,7 @@ bindInput(canvas, {
     const [x0, y0] = scene.toPlate(0, 0);
     const k = 100 / (scene.toPlate(100, 0)[0] - x0);
     const Z = cfg.zone;
-    gauge = { x: Math.max(12, (-Z.halfWidth - x0) * k - 36), y: (y0 - Z.high) * k, h: (Z.high - Z.low) * k };
+    gauge = { x: Math.min(innerWidth - 26, (Z.halfWidth - x0) * k + 22), y: (y0 - Z.high) * k, h: (Z.high - Z.low) * k };
     full = false;
     if (phase === "aim") {
       if (lockedAt) {
@@ -1409,6 +1410,7 @@ function update(now: number, gap: number) {
     if (!mitted && ms > plate + 35) {
       mitted = true;
       audio.mitt();
+      ui.pitched(pitch);
     }
     if (!swing) {
       const u = cock(now);
@@ -1451,6 +1453,7 @@ function update(now: number, gap: number) {
           if (great(result)) audio.slow(0.35);
           scene.clearTrail();
           ui.flight(result, landMs / 1000, pitch);
+          ui.pitched(pitch);
           buzz(feel.buzz);
           if (!calm()) {
             scene.shake(feel.hit);
