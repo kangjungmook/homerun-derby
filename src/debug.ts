@@ -17,7 +17,6 @@ const SLIDERS: [string, string, number, number, number][] = [
   ["pitch.startKmh", "4구째 속도 km/h", 80, 130, 1],
   ["pitch.endKmh", "마지막 속도 km/h", 90, 160, 1],
   ["physics.dragCd", "공기저항 계수", 0.2, 0.6, 0.01],
-  ["flow.hitStopMs", "멈춤 ms", 0, 200, 10],
 ];
 
 export function createDebug(cfg: Config, onChange: () => void) {

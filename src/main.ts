@@ -45,6 +45,7 @@ import { coinTimes } from "./site";
 import { closed, site } from "./site-live";
 import { countStay } from "./stay";
 import { boosted, boostFor, coinRate, type Boost } from "./power";
+import { feelOf, gradeOf, LANDING } from "./feel";
 import { bend, cost, release, shakeOf } from "./throwing";
 
 const params = new URLSearchParams(location.search);
@@ -332,6 +333,7 @@ function applySettings() {
   readLag();
   document.documentElement.classList.toggle("calm", settings.calm);
   scene.drift(!calm());
+  scene.steady(settings.shake);
 }
 
 /** 랭킹전의 지금 1등을 전광판에 올린다 */
@@ -1429,7 +1431,8 @@ function update(now: number, gap: number) {
           }
           else audio.thud();
           from = at(pitch.path, contact);
-          const stop = calm() ? 48 : Math.max(48, cfg.flow.hitStopMs * (best ? 2.4 : result.solid ? 1.5 : 0) * (boost && result.solid ? 1.25 : 1)); // 보이는 배트가 공에 닿을 때까지는 공을 잡아 둔다
+          const feel = feelOf(gradeOf(result.solid, best), !!boost);
+          const stop = calm() ? feelOf("small").stop : feel.stop;
           scene.setBall(...from); // 공은 이 프레임에 이미 지나쳐 있다. 맞은 자리로 되돌려 번쩍임과 겹친다
           if (watched) {
             // 중계처럼 홈 쪽 카메라로 바꿔 타구를 쫓는다
@@ -1448,11 +1451,11 @@ function update(now: number, gap: number) {
           if (great(result)) audio.slow(0.35);
           scene.clearTrail();
           ui.flight(result, landMs / 1000, pitch);
-          buzz(best ? 60 : result.solid ? 35 : 8);
+          buzz(feel.buzz);
           if (!calm()) {
-            scene.shake(best ? 0.04 : result.solid ? 0.025 : 0.003);
-            scene.punch(best ? 0.16 : result.solid ? 0.1 : 0);
-            scene.fx.hit(new Vector3(...from), best ? 1 : result.solid ? 0.6 : 0.12, look, !!boost);
+            scene.shake(feel.hit);
+            scene.punch(feel.punch);
+            scene.fx.hit(new Vector3(...from), feel.spark, look, !!boost);
           }
           return;
         }
@@ -1494,7 +1497,7 @@ function update(now: number, gap: number) {
     const ms = fly;
     if (!loose && ms >= 0) {
       loose = true;
-      if (r.solid && !calm()) scene.shake(perfect(r) ? 0.03 : 0.018); // 공이 튀어 나가며 한 번 더 흔들린다
+      if (r.solid && !calm()) scene.shake(feelOf(gradeOf(true, perfect(r))).leave); // 공이 튀어 나가며 한 번 더 흔들린다
     }
     scene.setPlay(ms);
     if (!mitted && ms >= caught) {
@@ -1547,6 +1550,7 @@ function update(now: number, gap: number) {
         audio.fanfare();
         buzz(40, 60, 40, 60, 120);
         if (!calm()) scene.lookUp(26);
+        if (!calm()) scene.shake(LANDING);
         if (!calm()) scene.fx.fireworks(scene.ballAt(), audio.boom, look);
       } else if (!calm() && landMs >= 900 && landMs < caught) {
         const b = scene.ballAt();

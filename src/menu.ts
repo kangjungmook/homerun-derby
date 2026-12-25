@@ -325,6 +325,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
       <label class="row">조준 감도<input type="range" min="0.5" max="2" step="0.05" data-k="aim" /></label>
       <label class="row">해설 자막<input type="checkbox" data-k="cast" /></label>
       <label class="row">진동<input type="checkbox" data-k="vibrate" /></label>
+      <label class="row">화면 흔들림 세기<input type="range" min="0" max="1" step="0.05" data-k="shake" /></label>
       <label class="row">흔들림과 번쩍임 끄기<input type="checkbox" data-k="calm" /></label>
       <label class="row" data-id="openRow"><span>프로필 공개<small data-id="openMsg" role="status">순위표에서 내 이름을 누르면 보입니다</small></span><input type="checkbox" data-id="open" /></label>
       <div class="row">닉네임<button class="link" data-go="name" data-id="who"></button></div>

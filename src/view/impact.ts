@@ -97,7 +97,7 @@ export function createImpact(scene: THREE.Scene) {
           add += (uB * slit * 1.7 + mix(uA, uB, smoothstep(0.3, 0.8, f.y)) * horn * 1.1) * face;
         }
       } else if (uStyle == 2) {
-        float beat = floor(uT * 26.0), g = 0.0, h = 0.0;
+        float beat = floor(uT * 9.0), g = 0.0, h = 0.0;
         for (int i = 0; i < 7; i++) {
           float s = float(i) * 3.7 + uSeed + beat * 1.3, t = (float(i) + (hash(vec2(float(i), uSeed)) - 0.5) * 0.7) / 7.0 * 2.0 * PI + uSeed;
           vec2 d = vec2(cos(t), sin(t)), q = vec2(dot(p, d), dot(p, vec2(-d.y, d.x)));
@@ -109,8 +109,7 @@ export function createImpact(scene: THREE.Scene) {
           float e2 = abs(q.y - jag(L * 0.4, s) - x2 * bend - jag(q.x, s + 4.0) * 0.6 * smoothstep(0.0, 0.1, x2)), on2 = step(0.0, x2) * (1.0 - smoothstep(L * 0.3, L * 0.42, x2));
           g += smoothstep(0.009, 0.003, e2) * on2 * 0.9; h += exp(-e2 * 34.0) * on2 * 0.35;
         }
-        float blink = 0.65 + 0.35 * hash(vec2(beat, 3.0));
-        add = (uB * min(g, 1.3) * 1.5 + uA * h * 0.8 * smoothstep(1.0, 0.6, r) + uC * h * h * 0.5 * smoothstep(1.0, 0.3, r) + uC * exp(-r * r * 7.0) * 0.45) * fade * blink;
+        add = (uB * min(g, 1.3) * 1.5 + uA * h * 0.8 * smoothstep(1.0, 0.6, r) + uC * h * h * 0.5 * smoothstep(1.0, 0.3, r) + uC * exp(-r * r * 7.0) * 0.45) * fade; // 밝기는 깜빡이지 않는다. 빛에 민감한 사람에게 해롭다
       } else if (uStyle == 3) {
         float ang = a + uSeed, crown = noise(vec2(cos(ang), sin(ang)) * 4.5 + uSeed) * 0.65 + noise(vec2(cos(ang), sin(ang)) * 13.0) * 0.35;
         float R = 0.2 + (0.35 + 0.42 * crown * crown * 1.6) * grow, in0 = 0.12 + 0.5 * grow * (0.35 + 0.65 * k) * (0.75 + 0.3 * crown);
@@ -273,7 +272,7 @@ export function createImpact(scene: THREE.Scene) {
         float n = fbm(vec2(x * 9.0 - uT * 7.0, y * 1.8 + uT));
         g = smoothstep(0.0, 0.5, body * 1.3 + (n - 0.62) * 1.5 - x * 0.45);
       } else if (uStyle == 2) {
-        float b = floor(uT * 30.0), o = (noise(vec2(x * 22.0, b)) - 0.5) * 1.3 * smoothstep(0.0, 0.1, x);
+        float b = floor(uT * 12.0), o = (noise(vec2(x * 22.0, b)) - 0.5) * 1.3 * smoothstep(0.0, 0.1, x);
         g = smoothstep(0.24, 0.04, abs(y - o)) + 0.35 * smoothstep(0.8, 0.0, abs(y - o));
       } else {
         g = body * body * (0.65 + 0.35 * noise(vec2(x * 6.0 - uT * 4.0, y * 5.0))) + 0.5 * smoothstep(0.18, 0.0, e);

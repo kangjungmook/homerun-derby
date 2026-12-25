@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { BatId } from "../coins";
 import { FITS, type Cheer } from "../closet";
 import type { Config } from "../config";
+import { createShake } from "../feel";
 import { createBats, createRack } from "./bat";
 import { createReticle } from "./reticle";
 import { edge, lit } from "./glow";
@@ -225,7 +226,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   let following = false;
   let known = true; // 대결 화면의 타자가 누구인지 아는가
   let view: View = "batter";
-  let shake = 0;
+  const shake = createShake();
+  let sway = 1; // 설정에서 고른 흔들림의 세기 (0~1)
   let punch = 0;
   let lift = 0; // 홈런 뒤 불꽃이 보이게 시선을 올리는 높이 (m)
   // 3배로 촘촘한 폰은 2배로 그리면 살짝 흐리다. 화면이 큰 태블릿과 컴퓨터는 2배면 충분하다
@@ -682,7 +684,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     fx,
     ballAt: () => ball.position,
     /** 화면을 순간적으로 당겼다 놓는다 */
-    punch: (amount: number) => void (punch = amount),
+    punch: (amount: number) => void (punch = amount * sway),
     /** u: -2 끝까지 모음, -1 준비, 0 타격 순간, 그 뒤 팔로스루 */
     setBat(u: number, x: number, h: number, z: number, visible = true) {
       own.visible = visible;
@@ -810,7 +812,8 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
     /** 보이는 배트가 공에 닿았는가. 상대의 배트는 언제나 제때 닿는다 */
     batThere: () => !own.visible || batU >= 0,
     lookUp: (m: number) => void (lift = m),
-    shake: (amount: number) => void (shake = amount),
+    shake: shake.add,
+    steady: (k: number) => void (sway = k),
     setCheer: (v: number) => void (stadium.crowd.uCheer.value = v),
     /** 숨어 있는 것까지 모두 한 번 점 하나 크기로 그려 둔다. 경기 중에 처음 보일 때 준비하느라 멈칫하지 않는다 */
     async warm() {
@@ -865,10 +868,12 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
         camera.zoom = fit * (1 + punch);
         camera.updateProjectionMatrix();
       }
-      if (shake > 0.0005) {
-        camera.rotateX((Math.random() - 0.5) * shake);
-        camera.rotateY((Math.random() - 0.5) * shake);
-        shake *= Math.exp(-dt * 14);
+      const jolt = shake.tick(dt);
+      if (jolt) {
+        const k = sway * Math.min(1, camera.fov / HOME_FOV); // 당겨 찍을수록 같은 각도도 크게 흔들려 보인다
+        camera.rotateX(jolt[0] * k);
+        camera.rotateY(jolt[1] * k);
+        camera.rotateZ(jolt[2] * k);
       }
       big += ((following ? 1 : 0) - big) * (1 - Math.exp(-dt * 5));
       trailMat.opacity = 0.2 + 0.3 * big;
