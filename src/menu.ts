@@ -1,5 +1,6 @@
 import { buzz } from "./buzz";
 import { instaLink, orWeb } from "./insta";
+import { canGive, GIVE_TEXT, openGive } from "./give";
 import { NOTES, unseen, VERSION, type Art, type Kind } from "./notes";
 import * as api from "./api";
 import { coinTimes, DOORS, type Door } from "./site";
@@ -651,6 +652,11 @@ export function createMenu(root: HTMLElement, on: Actions) {
       });
       return li;
     }) : [none("지금은 공지가 없습니다")]));
+    if (!canGive) return;
+    const li = document.createElement("li");
+    li.innerHTML = `<button type="button" class="tip">${ICON.cup}${GIVE_TEXT}</button>`;
+    li.firstElementChild!.addEventListener("click", openGive);
+    $("news").append(li);
   }
   /** 운영 값을 다시 받아 화면에 맞춘다. 점검이 시작되거나 끝나면 그 화면으로 바꾼다 */
   async function sync(force = false) {
