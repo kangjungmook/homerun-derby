@@ -98,7 +98,7 @@ export function createScene(canvas: HTMLCanvasElement, cfg: Config, calm: () => 
   for (const who of [pitcher, batter, catcher]) scene.add(who.group);
   const KITS: Kit[] = [
     { shirt: oklch(0.93, 0.006, 90), pants: oklch(0.92, 0.006, 90), under: oklch(0.4, 0.11, 25), cap: oklch(0.4, 0.12, 25), trim: oklch(0.42, 0.13, 25), number: "11" },
-    { shirt: oklch(0.38, 0.06, 255), pants: oklch(0.8, 0.008, 255), under: oklch(0.3, 0.045, 258), cap: oklch(0.31, 0.055, 258), trim: oklch(0.92, 0.01, 90), number: "7" },
+    { shirt: oklch(0.38, 0.06, 255), pants: oklch(0.8, 0.008, 255), under: oklch(0.3, 0.045, 258), cap: oklch(0.31, 0.055, 258), trim: oklch(0.92, 0.01, 90), number: "7", accent: oklch(0.63, 0.155, 47) },
   ];
 
   const paint = (c?: Lch) => c && oklch(...c);

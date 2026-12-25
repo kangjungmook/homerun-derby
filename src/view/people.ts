@@ -4,6 +4,7 @@ import bodyUrl from "../assets/body.bin?url";
 import gloveUrl from "../assets/glove.bin?url";
 import type { Arm } from "../sim/pitch";
 import { oklch } from "./color";
+import { HERO_SLOTS, heroMaterial, loadHero, type Hero, type HeroSlot } from "./hero";
 import { BONES, HEAD, L, R, REST, SLOTS, type Bone, type P3, type Slot } from "./rig";
 
 /** 관절 목표. 팔꿈치와 무릎은 굽는 방향만 정하고, 실제 위치는 팔다리 길이에 맞춰 계산한다. */
@@ -39,6 +40,7 @@ const REST_INV = Object.fromEntries(
   BONES.map((b) => [b, frame(vec(REST[b][0]), vec(REST[b][1]), restRef(b)).invert()]),
 ) as Record<Bone, THREE.Matrix4>;
 const BIG = new V(1.14, 1.12, 1.14);
+const HERO_BIG = new V(1.06, 1.05, 1.06);
 const LEN = Object.fromEntries(BONES.map((b) => [b, dist(...REST[b])])) as Record<Bone, number>;
 
 /** 두 마디 팔다리: 길이를 지키면서 끝점에 닿도록 가운데 관절을 구한다 */
@@ -54,7 +56,7 @@ function bend(a: THREE.Vector3, end: THREE.Vector3, hint: THREE.Vector3, l1: num
 }
 
 interface Shape { body: THREE.BufferGeometry; glove: THREE.BufferGeometry }
-interface Meshes extends Shape { mid: Shape; far: Shape; blob: THREE.BufferGeometry }
+interface Meshes extends Shape { mid: Shape; far: Shape; blob: THREE.BufferGeometry; hero: Hero; heroFar: THREE.BufferGeometry }
 let meshes: Promise<Meshes> | null = null;
 /** 선수 모델을 다 받았을 때. 받지 못하면 거절된다 */
 export const peopleReady = () => meshes!;
@@ -107,6 +109,8 @@ export interface Kit {
   /** 옷의 세로줄, 타격 장갑의 색 */
   stripe?: THREE.Color; glove?: THREE.Color;
   skin?: THREE.Color;
+  /** 소매 띠, 바지 옆줄, 팔꿈치 보호대의 색. 없으면 trim */
+  accent?: THREE.Color;
 }
 
 function numberTexture() {
@@ -154,6 +158,7 @@ function coarse(g: THREE.BufferGeometry, cell: number) {
 /** far: 언제나 멀리 서 있는 사람. 면과 그림자를 줄여 그린다. 그 밖의 사람은 detail로 가까이 볼 때만 자세히 그린다 */
 export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: boolean; far?: boolean }) {
   const group = new THREE.Group();
+  const isHero = !!opt.helmet && !opt.mask && !opt.far; // 타자는 새로 만든 몸을 쓴다
   const bones = BONES.map(() => {
     const b = new THREE.Bone();
     b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false;
@@ -227,10 +232,11 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
         outgoingLight += (diffuseColor.rgb * 0.7 + 0.05) * rim * (0.35 + 0.65 * clamp(vRest.y, 0.0, 1.0));
         #include <opaque_fragment>`);
   };
+  const hero = isHero ? heroMaterial(num.t, lit, pin) : null;
   const capMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   const cap = new THREE.Mesh(capGeometry(!!opt.helmet, !!opt.mask), capMat);
   cap.matrixAutoUpdate = false;
-  group.add(cap);
+  if (!hero) group.add(cap);
   let glove: THREE.Mesh | null = null;
   let ready = false;
   let near = true;
@@ -254,7 +260,7 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
     const look = heading(headY);
     set("head", neck, neck.clone().addScaledVector(UP, 0.145).addScaledVector(spine.normalize(), 0.03).addScaledVector(look, 0.03).sub(neck).setLength(LEN.head).add(neck), look);
     // 멀리서도 표정과 모자가 읽히게 머리를 조금 키운다
-    M.head.copy(frame(neck, neck.clone().addScaledVector(new V().setFromMatrixColumn(M.head, 1), 1), look).scale(BIG).multiply(REST_INV.head));
+    M.head.copy(frame(neck, neck.clone().addScaledVector(new V().setFromMatrixColumn(M.head, 1), 1), look).scale(hero ? HERO_BIG : BIG).multiply(REST_INV.head));
     cap.matrix.copy(M.head);
 
     for (const [J, s, hand, elbow, foot, knee, footY, heel] of [
@@ -281,18 +287,19 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
     }
   }
 
-  meshes ??= Promise.all([load(bodyUrl), load(gloveUrl)]).then(([body, glove]) => ({ body, glove, mid: { body: coarse(body, 0.012), glove: coarse(glove, 0.012) }, far: { body: coarse(body, 0.03), glove: coarse(glove, 0.03) }, blob: coarse(body, 0.06) }));
+  meshes ??= Promise.all([load(bodyUrl), load(gloveUrl), loadHero()]).then(([body, glove, hero]) => ({ body, glove, hero, heroFar: coarse(hero.body, 0.03), mid: { body: coarse(body, 0.012), glove: coarse(glove, 0.012) }, far: { body: coarse(body, 0.03), glove: coarse(glove, 0.03) }, blob: coarse(body, 0.06) }));
   void meshes.then((all) => {
     const g = opt.far ? all.far : all;
-    const add = (m: THREE.Material, body = opt.far ? all.blob : all.far.body) => { // 땅에 눕는 그림자는 윤곽만 맞으면 된다
+    const add = (m: THREE.Material, body = opt.far ? all.blob : hero ? all.heroFar : all.far.body) => { // 땅에 눕는 그림자는 윤곽만 맞으면 된다
       const mesh = new THREE.SkinnedMesh(body, m);
       mesh.bind(skeleton, new THREE.Matrix4());
       mesh.frustumCulled = false;
       group.add(mesh);
       return mesh;
     };
-    const body = add(cloth, g.body);
-    if (!opt.far) {
+    hero?.wear(all.hero);
+    const body = hero ? add(hero.mat, all.hero.body) : add(cloth, g.body);
+    if (!opt.far && !hero) {
       refine = () => void (body.geometry = near ? all.body : all.mid.body);
       refine();
     }
@@ -340,6 +347,15 @@ export function createPerson(opt: { glove?: boolean; helmet?: boolean; mask?: bo
       };
       SLOTS.forEach((s, i) => kit[i].copy(color[s]));
       trim.copy(k.trim);
+      if (hero) {
+        const own: Record<HeroSlot, THREE.Color> = {
+          skin, arm: skin, shirt: k.shirt, pants: k.pants, sock: k.under, shoe: oklch(0.24, 0.012, 255), hand: color.hand, sole: oklch(0.8, 0.005, 90),
+          belt: oklch(0.22, 0.012, 255), buckle: oklch(0.72, 0.008, 255), guard: k.accent ?? k.trim, helmet: k.cap,
+        };
+        HERO_SLOTS.forEach((s, i) => hero.kit[i].copy(own[s]));
+        hero.trim.copy(k.trim);
+        hero.accent.copy(k.accent ?? k.trim);
+      }
       belt.copy(k.cap);
       if (k.stripe) pin.value.set(k.stripe.r, k.stripe.g, k.stripe.b, 1);
       else pin.value.w = 0;
