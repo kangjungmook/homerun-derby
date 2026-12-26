@@ -361,18 +361,20 @@ function modes(s: Stats) {
   const all = s.modes.reduce((t, m) => t + m.plays, 0);
   return s.modes.map((m, i) => {
     const fact = (k: string, v: string) => h("div", {}, h("dt", {}, k), h("dd", {}, v)), fill = h("i");
-    fill.style.width = `${m.plays ? (100 * m.finished) / m.plays : 0}%`;
+    // 바로 다시 시작한 판은 그만둔 판이 아니므로 끝까지 한 비율에서 뺀다
+    const again = (s.more.fresh?.modes ?? []).reduce((t, f) => t + (f.mode === m.mode ? f.again ?? 0 : 0), 0), whole = m.plays - again;
+    fill.style.width = `${whole ? (100 * m.finished) / whole : 0}%`;
     return h("section", { class: `card mode c${i % 5}` }, h("header", {}, art(m.mode), h("div", {}, h("h2", {}, modeName(m.mode)), h("strong", {}, n(m.plays), h("small", {}, "판"))), h("small", { class: "pill" }, pct(m.plays, all))),
-      h("div", { class: "in" }, h("p", {}, h("span", {}, "끝까지 한 판"), h("b", {}, pct(m.finished, m.plays))), h("em", {}, fill), h("dl", {}, fact("한 판", m.secs === null ? "-" : hms(m.secs)), fact("평균 홈런", m.homers === null ? "-" : `${m.homers}개`), fact("승률", m.won === null ? "-" : `${m.won}%`))),
-      h("footer", {}, h("small", { class: "pill" }, icon("people"), `${n(m.people)}명이 함`), h("small", { class: "pill" }, icon("play"), `한 사람 ${m.people ? (m.plays / m.people).toFixed(1) : "-"}판`)));
+      h("div", { class: "in" }, h("p", {}, h("span", {}, "끝까지 한 판"), h("b", {}, pct(m.finished, whole))), h("em", {}, fill), h("dl", {}, fact("한 판", m.secs === null ? "-" : hms(m.secs)), fact("평균 홈런", m.homers === null ? "-" : `${m.homers}개`), fact("승률", m.won === null ? "-" : `${m.won}%`))),
+      h("footer", {}, h("small", { class: "pill" }, icon("people"), `${n(m.people)}명이 함`), h("small", { class: "pill" }, icon("play"), `한 사람 ${m.people ? (m.plays / m.people).toFixed(1) : "-"}판`), again ? h("small", { class: "pill" }, icon("play"), `다시 시작 ${n(again)}판`) : null));
   }).concat(levels(s), h("div", { class: "trio" }, ...used(s)));
 }
 /** 난이도마다 끝까지 하는지, 이기는지. 끝까지 한 비율이 낮으면 조작이 어렵고, 이긴 비율이 낮으면 상대가 세다 */
 function levels(s: Stats) {
   const at = ["easy", "normal", "hard"], order = Object.keys(MODE);
   const list = [...(s.more.fresh?.modes ?? [])].sort((a, b) => order.indexOf(a.mode) - order.indexOf(b.mode) || at.indexOf(a.level) - at.indexOf(b.level));
-  return list.length ? [card("daily", "난이도마다 얼마나 어려운가", "끝까지 한 비율이 낮으면 조작이 어려운 것이고, 이긴 비율이 낮으면 상대가 센 것입니다",
-    table("난이도마다 얼마나 어려운가", ["모드", "난이도", "시작한 판", "끝까지", "이긴 비율"], list.map((m) => [modeName(m.mode), ["쉬움", "보통", "어려움"][at.indexOf(m.level)] ?? m.level, n(m.plays), pct(m.finished, m.plays), pct(m.won, m.judged)])))] : [];
+  return list.length ? [card("daily", "난이도마다 얼마나 어려운가", "끝까지 한 비율이 낮으면 조작이 어려운 것이고, 이긴 비율이 낮으면 상대가 센 것입니다. 랭킹전에서 바로 다시 시작한 판은 끝까지 한 비율에서 뺍니다",
+    table("난이도마다 얼마나 어려운가", ["모드", "난이도", "시작한 판", "끝까지", "이긴 비율"], list.map((m) => [modeName(m.mode), ["쉬움", "보통", "어려움"][at.indexOf(m.level)] ?? m.level, n(m.plays), pct(m.finished, m.plays - (m.again ?? 0)), pct(m.won, m.judged)])))] : [];
 }
 
 function used(s: Stats) {

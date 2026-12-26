@@ -5,8 +5,8 @@ export interface Spent { hidden: boolean; rp: number; secs: number; play: number
 export interface Report { id: number; at: string; reason: number; text: string; chat: boolean; name: string | null; player: number | null; muted: boolean | null; club: string | null; before: number }
 export interface More {
   reports?: Report[];
-  /** 모드와 난이도마다 끝까지 한 판과 이긴 판, 그리고 구종과 상점과 도전과제를 쓴 개수 */
-  fresh?: { modes: { mode: string; level: string; plays: number; finished: number; judged: number; won: number }[]; uses: { kind: string; item: string; n: number }[] };
+  /** 모드와 난이도마다 끝까지 한 판과 이긴 판, 끝내지 않고 바로 다시 시작한 판(again), 그리고 구종과 상점과 도전과제를 쓴 개수 */
+  fresh?: { modes: { mode: string; level: string; plays: number; finished: number; judged: number; won: number; again?: number }[]; uses: { kind: string; item: string; n: number }[] };
   site: { rev: number; doc: unknown; at: string }; log: { at: string; what: string[] }[]; who: Record<string, Spent>;
   time: { since: string | null; people: number; secs: number; usual: number | null; daily: { d: string; secs: number; people: number }[]; spread: number[] };
 }

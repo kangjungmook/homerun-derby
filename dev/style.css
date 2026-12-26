@@ -256,7 +256,7 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
 .in dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; margin-top: 16px; }
 .in dt { color: var(--muted); font-size: 13px; }
 .in dd { font-size: 16px; font-weight: 700; }
-.mode footer { display: flex; gap: 6px; margin: 0 -12px -12px !important; padding: 11px 14px 13px; background: rgb(20 24 60 / 0.09); }
+.mode footer { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -12px -12px !important; padding: 11px 14px 13px; background: rgb(20 24 60 / 0.09); }
 .c0 { background: #cdd3ff; } .c1 { background: #ffe3b3; } .c2 { background: #ffd0c9; } .c3 { background: #bff3dc; } .c4 { background: #ead2f7; }
 
 /* 방문 */
@@ -311,7 +311,7 @@ tbody tr + tr > * { border-top: 1px solid var(--line); }
   .brand, nav a { display: none !important; }
   .tools .play { display: grid; }
   .side { position: fixed; z-index: 4; inset: auto 10px calc(10px + env(safe-area-inset-bottom)); height: auto; margin: 0; padding: 6px; align-items: stretch; border-radius: 24px; background: var(--dark); color: #b9bccb; box-shadow: 0 10px 30px rgb(12 15 26 / 0.3); }
-  nav { grid-template-columns: repeat(6, 1fr); }
+  nav { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   nav button { flex-direction: column; gap: 2px !important; width: auto !important; font-size: 12px; border-radius: 18px !important; }
   nav button:hover { background: none; }
   nav [aria-current] { box-shadow: none; }
