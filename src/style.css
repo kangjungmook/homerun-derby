@@ -1154,10 +1154,13 @@ dd { margin: 0; font: 600 var(--fs-m) / 1.3 "Barlow Condensed", var(--body); }
 .end .step.seat b { color: oklch(0.88 0.14 90); }
 .end .step.seat + .step { margin-top: 8px; }
 .farNote { margin: 0 0 8px; color: var(--muted); font-size: var(--fs-s); }
-[data-s="far"] .ranks li { grid-template-columns: 34px 0 minmax(0, 1fr) auto; column-gap: 6px; padding-left: 8px; }
-[data-s="far"] .ranks .v { grid-row: 1 / span 2; }
+[data-s="far"] .ranks li, .long .ranks li { grid-template-columns: 34px 0 minmax(0, 1fr) auto; column-gap: 6px; padding-left: 8px; }
+[data-s="far"] .ranks .v, .long .ranks .v { grid-row: 1 / span 2; }
 [data-s="far"] .go { position: sticky; bottom: 12px; }
 .farMe[hidden] { display: none; }
+.card.long { grid-template-columns: 1fr auto; padding-left: 14px; background: var(--tile); }
+.card.long .sub { grid-column: 1 / -1; }
+.card.long .who:not(:has(+ .big)) { grid-column: 1 / -1; }
 .farMe { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; padding: 12px 16px; border-radius: 12px; background: var(--tile); font-size: var(--fs-s); font-weight: 600; }
 .farMe b { font: 800 1.625rem / 1 var(--num); }
 .lead .toFar { grid-area: 1 / 2 / 3; width: auto; min-height: 44px; padding: 0; background: none; text-align: right; }

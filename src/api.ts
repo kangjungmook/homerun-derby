@@ -17,7 +17,11 @@ export interface Board { week: string; name: string | null; top: Rank[]; me: Ran
   /** 능력 랭킹전에는 없다. season은 이번 시즌의 첫날, rp는 내 티어 포인트, gain은 마지막 판에 오르내린 포인트, runs는 이번 시즌에 친 판 */
   season?: string; rp?: number; runs?: number | null; gain?: number | null;
   /** 랭킹전의 순위. 이번 시즌의 티어 포인트 순서와 그 안의 내 자리다. top은 이번 주에 가장 잘 친 한 판의 순서라서 최고 기록에만 쓴다 */
-  tiers?: Seat[]; seat?: number | null }
+  tiers?: Seat[]; seat?: number | null;
+  /** 이번 주 랭킹전에서 가장 멀리 보낸 공의 순위와 그 안의 내 자리. 능력 랭킹전에는 없다 */
+  fars?: Far[]; far?: Far | null }
+/** hr: 그 공을 친 판의 홈런 */
+export interface Far { rank: number; name: string; far: number; hr: number }
 export interface Seat { rank: number; name: string; rp: number }
 /** 능력 랭킹전에서 이 배트로 이번 주 가장 높은 점수를 낸 사람 */
 export interface King { skin: BatId; name: string; pts: number }

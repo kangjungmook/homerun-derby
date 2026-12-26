@@ -296,7 +296,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     </div></section>
     <section data-s="rank" hidden><div class="sheet">
       <header>
-        <h2 class="boards" role="group" aria-label="랭킹전 종류"><button type="button" data-board="">랭킹전</button><button type="button" data-board="1">능력전</button></h2>
+        <h2 class="boards" role="group" aria-label="랭킹전 종류"><button type="button" data-board="">랭킹전</button><button type="button" data-board="1">능력전</button><button type="button" data-board="far">비거리</button></h2>
         <button type="button" class="link" data-id="toKings" data-go="kings">배트별 1등</button>
         <button type="button" class="link" data-id="toTiers" data-go="tiers">티어 안내</button>
       </header>
@@ -505,8 +505,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
   const nick = box.querySelector<HTMLInputElement>("#nick")!;
   let latest: api.Board | null = null;
   let abled: api.Board | null = null; // 능력 랭킹전의 순위표
-  // 보고 있는 순위표. 랭킹전은 이번 시즌의 티어 순서, 능력전(1)은 이번 주에 가장 잘 친 한 판의 순서다
-  let view = load<string>("board", "") === "1" ? "1" : "";
+  // 보고 있는 순위표. 랭킹전은 이번 시즌의 티어 순서, 능력전(1)은 이번 주에 가장 잘 친 한 판, 비거리(far)는 이번 주 랭킹전에서 가장 멀리 보낸 공의 순서다
+  let view = ["1", "far"].find((v) => v === load<string>("board", "")) ?? "";
   let power = view === "1";
   const shown = () => (power ? abled : latest);
   const saved = load<Pick>("mode", "derby");
@@ -1479,6 +1479,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     return b;
   }
   const seatRow = (r: api.Seat) => row(r.rank, r.name, badge(tierOf(r.rp)), place(r.rp).name, r.rp.toLocaleString("ko"), "포인트", `t${tierOf(r.rp)}`);
+  const longRow = (r: api.Far) => row(r.rank, r.name, "", `그 판 홈런 ${r.hr}개`, `${r.far.toFixed(1)}m`);
   const hitRow = (r: api.Rank) => row(r.rank, r.name, r.skin ? emblem(r.skin) : "", `홈런 ${r.hr}개`, r.pts.toLocaleString("ko"), "점");
   /** 모았다가 한 방의 이번 주 순위. 코인이나 티어는 걸려 있지 않다 */
   const farRow = (r: FarRank) => row(r.rank, r.name, "", r.far >= BLOW.gone ? "구장 밖으로" : r.far >= BLOW.homer ? "담장 밖으로" : "담장 안", `${r.far.toFixed(1)}m`);
@@ -1536,7 +1537,9 @@ export function createMenu(root: HTMLElement, on: Actions) {
     $<HTMLButtonElement>("try").disabled = shut || starting;
     if (shut) $("try").textContent = power ? "능력전은 지금 쉬고 있습니다" : "랭킹전은 지금 쉬고 있습니다";
     for (const b of box.querySelectorAll<HTMLElement>("[data-board]")) b.setAttribute("aria-pressed", String(b.dataset.board === view));
-    $("toTiers").hidden = power;
+    const long = view === "far";
+    box.querySelector('[data-s="rank"] .sheet')!.classList.toggle("long", long);
+    $("toTiers").hidden = power || long;
     $("arms").hidden = !power;
     if (power) rack();
     $("toKings").hidden = !power;
@@ -1548,8 +1551,8 @@ export function createMenu(root: HTMLElement, on: Actions) {
     const { top, me } = now;
     const seats = now.tiers ?? [];
     const left = timeLeft(now.week, Date.now());
-    cells($("order"), power ? ["이번 주 한 판 최고 점수 순서", left] : ["티어 포인트가 높은 순서", now.season ? `${nextSeason(now.season)}에 새 시즌` : ""]);
-    const list = power ? top.map(hitRow) : seats.map(seatRow), rest = list.slice(3);
+    cells($("order"), long ? ["이번 주 랭킹전에서 가장 멀리 친 공", left] : power ? ["이번 주 한 판 최고 점수 순서", left] : ["티어 포인트가 높은 순서", now.season ? `${nextSeason(now.season)}에 새 시즌` : ""]);
+    const list = long ? (now.fars ?? []).map(longRow) : power ? top.map(hitRow) : seats.map(seatRow), rest = list.slice(3);
     $("podium").replaceChildren(...(list.length ? [0, 1, 2].map((i) => list[i] ?? row(i + 1)) : []));
     $("ranks").replaceChildren(...(rest.length ? rest : [none(list.length ? "4위 자리가 비어 있습니다" : "아직 기록이 없습니다. 첫 기록을 남겨 보세요")]));
     const mine = $("ranks").querySelector<HTMLElement>(".me");
@@ -1592,6 +1595,13 @@ export function createMenu(root: HTMLElement, on: Actions) {
       const i = all.length - 1 - n;
       li.classList.toggle("on", on && i === tier);
     });
+    if (!long) return;
+    const mineFar = now.far, ahead = mineFar && now.fars?.find((r) => r.rank === Math.min(mineFar.rank - 1, 50));
+    card.className = "card long";
+    card.dataset.go = "profile";
+    card.replaceChildren(...(!on ? [line("who", "로그인하면 순위에 올라갑니다"), line("sub", "랭킹전 한 판을 치면 가장 멀리 간 공이 기록됩니다")]
+      : !mineFar ? [line("who", "이번 주 기록이 없습니다"), line("sub", "랭킹전 한 판을 치면 가장 멀리 간 공이 기록됩니다")]
+      : [line("who", `내 최고 ${mineFar.far.toFixed(1)}m`), line("big", `${mineFar.rank}위`), line("sub", ahead ? `${ahead.rank}위까지 ${Math.max(0.1, ahead.far - mineFar.far).toFixed(1)}m` : "지금 1위입니다")]));
   }
 
   function take(b: api.Board, able = false) {
@@ -1676,6 +1686,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     if (b.dataset.go === "name") back = b.closest<HTMLElement>("[data-s]")!.dataset.s as Screen;
     if (b.dataset.go === "profile") peeked = null;
     show(b.dataset.go as Screen);
+    if (b === $("me") && b.dataset.go === "profile") $("profileBack").dataset.go = "rank"; // 비거리 순위에서 온 길로 돌아간다
   }
   for (const b of box.querySelectorAll<HTMLElement>("[data-go]")) b.addEventListener("click", () => follow(b));
   if (ig.app) for (const a of box.querySelectorAll<HTMLAnchorElement>(".insta")) a.addEventListener("click", () => orWeb(a));

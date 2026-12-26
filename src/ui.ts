@@ -412,6 +412,7 @@ export function createUi(root: HTMLElement, onExit: () => void, onNext: () => vo
     /** 다음으로 넘어가는 버튼. small은 친구의 상태 */
     next(text: string, small = "", busy = false) {
       const b = $("next") as HTMLButtonElement;
+      $("call").hidden = false; // 볼넷이나 삼진으로 끝나면 결과판이 접혀 있다. 단추가 그 안에 있어 함께 펴야 한다
       if (!b.hidden && b.dataset.now === text + small) return;
       b.dataset.now = text + small;
       b.textContent = text;

@@ -32,7 +32,7 @@ const INJECT = `(() => {
   const top = names.map((name, i) => ({ rank: i + 1, name, hr: 9 - i, rp: 2150 - i * 260, pts: (9 - i) * 132, best: 138.4 - i * 1.7 }));
   const me = top[7];
   const tiers = [1, 0, 3, 2, 7, 5, 4, 6, ...top.keys()].slice(0, 8).map((n, i) => ({ rank: i + 1, name: top[n].name, rp: [2150, 1394, 1190, 850, 780, 777, 502, 191][i] }));
-  const board = (m = me, more = { rp: 780, gain: 25, seat: 5 }) => ({ week: "2026-12-21", season: "2027-01-01", ...more, name: me.name, top, me: m, champion: top[1], tiers });
+  const board = (m = me, more = { rp: 780, gain: 25, seat: 5 }) => ({ week: "2026-12-21", season: "2027-01-01", ...more, name: me.name, top, me: m, champion: top[1], tiers, fars: top.map(({ rank, name, best: far, hr }) => ({ rank, name, far, hr })), far: { rank: 8, name: me.name, far: me.best, hr: me.hr } });
   const fetched = window.fetch.bind(window);
   window.fetch = async (url, o) => {
     if (!String(url).includes("supabase")) return fetched(url, o);
@@ -318,6 +318,15 @@ async function checkPages([w, h]) {
     await settle();
     if (s !== "daily") backs.push([s, await at(`[data-s=${s}] .back`)]); // 출석은 가운데 뜨는 창이라 뒤로 단추가 없다
     await keep(s);
+  }
+  for (const b of ["", "1", "far"]) {
+    await run(`window.derby().menu.show("rank"); document.querySelector("[data-board='${b}']").click()`);
+    await settle();
+    await rest(60);
+    await settle();
+    const wide = await run(`(() => { const e = document.querySelector("[data-s=rank] header"), r = [...e.children].filter((c) => c.checkVisibility()).map((c) => c.getBoundingClientRect()); return e.scrollWidth > e.clientWidth + 1 || r.some((a, i) => i && a.left < r[i - 1].right) ? "순위 단추가 넘친다" : ""; })()`);
+    if (wide) problems.push(`${w}x${h} ${b || "랭킹전"} ${wide}`);
+    await keep(`순위 ${b}`);
   }
   // 구단은 서버가 있어야 열려서, 같은 뼈대를 끼워 자리만 잰다
   await run(`window.derby().menu.show("home"); document.querySelectorAll(".menu section").forEach((s) => (s.hidden = !s.querySelector(".clubpage")))`);
