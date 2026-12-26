@@ -10,7 +10,7 @@ import { needed, withMine } from "./club-ui";
 import { Vector3 } from "three";
 import * as audio from "./audio";
 import * as api from "./api";
-import { BODY_BAT, CONFIG, LEVELS, nextLevel, REAL_BAT, BOSS_AIM, swingWith, type BatKind, type Level } from "./config";
+import { BODY_BAT, CONFIG, FIRST_BALLS, LEVELS, nextLevel, REAL_BAT, BOSS_AIM, swingWith, type BatKind, type Level } from "./config";
 import { createDebug } from "./debug";
 import { again, aimSwing, steady, guess, makeSwing, readSwing, track, type Touch } from "./gesture";
 import { bindInput, blockZoom } from "./input";
@@ -84,6 +84,9 @@ let inputs: (SwingInput | null)[] = [];
 /** 처음 하는 사람이 먼저 쳐 보는, 기록에 넣지 않는 느린 공 */
 const PRACTICE = makePitches(7, { ...CONFIG, pitch: { ...CONFIG.pitch, ...LEVELS.easy.pitch } }).slice(0, 3);
 let drill = 0; // 남은 연습 공
+/** 홈런 더비를 한 번도 끝내 보지 않은 사람의 판. 끝까지 쳐 보도록 짧게 준다. 수치(cfg)를 바꾸면 코인이 안 나오므로 따로 센다 */
+let brief = false;
+const balls = () => (brief && !isDuel ? FIRST_BALLS : cfg.pitch.count);
 let boost: Boost | null = null; // 이번 공에 걸린 배트의 능력
 let plain: typeof cfg.swing | null = null; // 능력을 걸기 전의 수치
 let touched = false; // 연습 공을 하나라도 맞혔는가
@@ -230,7 +233,7 @@ function showScore(n: number) {
     return;
   }
   const g = tally(results);
-  ui.score(results.map((r) => r.outcome), cfg.pitch.count, g.homeRuns, g.best);
+  ui.score(results.map((r) => r.outcome), balls(), g.homeRuns, g.best);
   // 랭킹전이면 목표까지 얼마나 남았는지, 능력전이면 지금 몇 위인지 알린다
   if (run) {
     const b = menu.latest(able);
@@ -238,19 +241,19 @@ function showScore(n: number) {
     const { rank } = standing(total, b?.top ?? [], b?.me?.name ?? null);
     const king = b?.kings?.find((k) => k.skin === armed);
     const goal = place(b?.rp ?? 0).goal, most = b?.top[0]?.pts ?? 0;
-    const more = n > cfg.pitch.count;
-    if (results.length < n && n >= cfg.pitch.count) ui.net(more ? "보너스 공. 넘기면 계속 칩니다" : "마지막 공. 넘기면 계속 칩니다");
+    const more = n > balls();
+    if (results.length < n && n >= balls()) ui.net(more ? "보너스 공. 넘기면 계속 칩니다" : "마지막 공. 넘기면 계속 칩니다");
     else if (!able && b) ui.net(total < goal ? (total ? `목표까지 ${pt(goal - total)}` : `이번 판 목표 ${pt(goal)}`) : total > most ? "이번 주 최고 기록입니다" : `목표 달성. 이번 주 최고 기록까지 ${pt(most - total)}`);
     else ui.net(!b ? "" : king && total <= king.pts ? `${batName(armed)} ${king.name === b.name ? "내 1등 기록" : "1등"}까지 ${pt(king.pts - total)}` : !total ? `${batName(armed)} 1등 자리가 비어 있습니다` : `지금 ${batName(armed)} 1등 점수입니다${rank ? `. 전체 ${rank}위` : ""}`);
-    return scene.board(["BALL", "HR", "SCORE"], [more ? `+${n - cfg.pitch.count}` : `${n}/${cfg.pitch.count}`, String(g.homeRuns), String(total)]);
+    return scene.board(["BALL", "HR", "SCORE"], [more ? `+${n - balls()}` : `${n}/${balls()}`, String(g.homeRuns), String(total)]);
   }
   if (bout) {
-    const [us, need] = [withMine(bout, g.homeRuns), needed(bout) - g.homeRuns], left = cfg.pitch.count - results.length;
+    const [us, need] = [withMine(bout, g.homeRuns), needed(bout) - g.homeRuns], left = balls() - results.length;
     ui.net(need <= 0 ? (us > bout.them ? `${us} : ${bout.them}, 이기고 있습니다` : `${us} : ${bout.them}`) : need > left ? `지금 ${us} : ${bout.them}` : `지금 ${us} : ${bout.them}, 홈런 ${need}개면 앞섭니다`);
-    return scene.board(["US", "BALL", "THEM"], [String(us), `${n}/${cfg.pitch.count}`, String(bout.them)]);
+    return scene.board(["US", "BALL", "THEM"], [String(us), `${n}/${balls()}`, String(bout.them)]);
   }
   ui.net("");
-  scene.board(["BALL", "HR", "BEST"], [drill ? "연습" : `${n}/${cfg.pitch.count}`, String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
+  scene.board(["BALL", "HR", "BEST"], [drill ? "연습" : `${n}/${balls()}`, String(g.homeRuns), g.best ? String(Math.round(g.best)) : "-"]);
 }
 
 const menu = createMenu(root, {
@@ -569,6 +572,7 @@ function newGame(id: string | null = null, given?: number, power = false, at: At
   results = [];
   streak = 0;
   drill = id || at || real || rush || body || load(drillKey(), false) ? 0 : PRACTICE.length;
+  brief = !id && !at && !real && !rush && !body && !load("derbied", false) && !Object.keys(load("best", {})).length;
   touched = warmed = false;
   spare = 3;
   ui.mode(real ? "real" : rush ? "rush" : "alone");
@@ -853,7 +857,7 @@ function offer(now: number) {
   }
   offered = true;
   ui.hint(false);
-  const last = isDuel || real ? duel.pitcher === null : run ? !goesOn(results, cfg.pitch.count) : results.length >= cfg.pitch.count;
+  const last = isDuel || real ? duel.pitcher === null : run ? !goesOn(results, balls()) : results.length >= balls();
   const text = last ? "결과 보기" : real ? "다음 타자" : "다음 공";
   if (!isDuel || saving) return ui.next(text);
   const [mine, theirs] = match!.passed(turns.length);
@@ -953,7 +957,7 @@ function situation(): Situation {
   const last = results.map((r) => r.outcome).lastIndexOf("homerun");
   let row = 0;
   while (results[results.length - 1 - row]?.outcome === "homerun") row++;
-  return { n: results.length, homers: results.filter((r) => r.outcome === "homerun").length, streak: row, dry: results.length - 1 - last, left: rush || real || isDuel ? 0 : cfg.pitch.count - results.length };
+  return { n: results.length, homers: results.filter((r) => r.outcome === "homerun").length, streak: row, dry: results.length - 1 - last, left: rush || real || isDuel ? 0 : balls() - results.length };
 }
 const tellFans = (text: string | null, wait = 0) => { if (settings.cast) ui.cast(text, wait); };
 
@@ -1043,7 +1047,7 @@ function windup(now: number) {
     ui.say(spare < 3 ? "맞을 때까지 한 번 더" : `연습 공 ${PRACTICE.length + 1 - drill}/${PRACTICE.length}`);
   } else if (warmed) {
     warmed = false;
-    ui.say(`이제 진짜 ${cfg.pitch.count}구`);
+    ui.say(`이제 진짜 ${balls()}구`);
   }
   if (!isDuel && !real && !rush && !drill) tellFans(before(situation()), boost ? 900 : 0);
   scene.setArm(current!.arm);
@@ -1062,7 +1066,7 @@ function next(now: number) {
     endDuel();
     return pay([duel.winner === match!.side() ? ["승리", Math.round(PAY.duel * (match!.power ? coinRate(skin()) : 1))] : ["끝까지 치기", PAY.play]]);
   }
-  if (real ? duel.pitcher !== null : rush ? clock > 0 : run ? goesOn(results, cfg.pitch.count) : results.length < cfg.pitch.count) return windup(now);
+  if (real ? duel.pitcher !== null : rush ? clock > 0 : run ? goesOn(results, balls()) : results.length < balls()) return windup(now);
   phase = "done";
   charge(null);
   const sum = tally(results);
@@ -1084,8 +1088,10 @@ function next(now: number) {
   if (!tuned) pay([["끝까지 치기", PAY.play], homerPay(g.homeRuns), ["랭킹전", run ? PAY.ranked : 0]]);
   if (run) return void report(run, inputs, able ? armed : undefined);
   if (bout) return void hand(bout, inputs);
+  save("derbied", true);
   const best = !tuned && keepBest(level, g.homeRuns, g.best);
-  ui.after(best ? "이 난이도의 내 최고 기록입니다" : "", ["10구 다시 치기", () => newGame()], ["메뉴로", () => toMenu()], false, tuned ? null : suggest(g.homeRuns));
+  // 첫 판은 공이 적으므로 10구로 쳤을 때의 홈런 수로 난이도를 권한다
+  ui.after(brief ? "첫 판은 5구였습니다. 다음 판부터 10구입니다" : best ? "이 난이도의 내 최고 기록입니다" : "", [brief ? "10구 치기" : "10구 다시 치기", () => newGame()], ["메뉴로", () => toMenu()], false, tuned ? null : suggest((g.homeRuns * cfg.pitch.count) / balls()));
 }
 
 /** 너무 쉽거나 어려웠으면 알맞은 난이도를 권한다 */

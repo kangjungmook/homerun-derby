@@ -4,7 +4,7 @@
 //   npm run look -- swing   풀스윙을 가짜 센서 값으로
 //   npm run look -- combo   모았다가 한 방을 가짜 센서 값으로
 //   npm run look -- pages   첫 화면의 높이와 뒤로 단추의 자리가 어디서나 같은지
-//   npm run look -- ends    실전, 세이브, 도장깨기가 삼진이나 볼넷으로 끝나도 결과 화면으로 넘어가는지
+//   npm run look -- ends    실전, 세이브, 도장깨기가 삼진이나 볼넷으로 끝나도 결과 화면으로 넘어가는지. 처음 온 사람의 첫 더비가 5구인지
 // 크롬은 하나만 띄우고 화면 크기마다 창을 연다 (탭으로 열면 가려진 탭이 멈춘다). 시간은 진짜로 기다리지 않고 게임의 시계를 돌린다.
 // 화면은 .vite/look-<치는 법>.png 한 장에 모은다
 import { spawn } from "node:child_process";
@@ -371,6 +371,29 @@ async function checkPages([w, h]) {
   same("뒤로", backs.map(([n, p]) => [n, p.split(",").slice(0, 2).join()]));
 }
 
+/** 처음 온 사람은 연습 공 뒤에 5구만 치고, 다음 판은 10구다 */
+async function checkFirst([w, h]) {
+  const { run, shot } = await open(w, h, `${SITE}/?seed=74`);
+  for (let i = 0; !(await run(`!!window.derby && !!document.querySelector(".tabs [data-go=rank]") && !document.querySelector("#boot:not(.done)")`).catch(() => false)); i++) {
+    if (i > 200) throw new Error("첫 판이 뜨지 않는다");
+    await rest(50);
+  }
+  await run(`localStorage.removeItem("derby.drilledAim"); V.start(); document.querySelector("[name=group][value='0']").click(); document.querySelector("[name=mode][value=derby]").click(); document.querySelector("[data-id=start]").click()`);
+  for (const want of [5, 10]) {
+    let n = 0;
+    await run(`for (let i = 0; i < 60; i++) V.step()`);
+    for (let i = 0; i < 200 && !n; i++) {
+      n = await run(`(() => { for (let i = 0; i < 60; i++) { const d = window.derby(), b = document.querySelector("[data-id=next]"); if (d.phase === "done") return d.n; if (b.checkVisibility()) b.click(); V.step(1000 / 30); } return 0; })()`);
+      await rest(2);
+    }
+    await run(`for (let i = 0; i < 40; i++) V.step()`);
+    shots.push({ w, h, name: `첫 더비 ${want}구`, data: await shot() });
+    if (n !== want) problems.push(`더비가 ${want}구가 아니라 ${n}구에서 끝났다`);
+    else console.log(`더비 ${n}구, 다음 단추 "${await run(`document.querySelector("[data-id=again]").textContent`)}", 코인 ${await run(`!!document.querySelector("[data-id=end]").innerText.match(/\\+\\d+/)`) ? "받음" : "없음"}`);
+    await run(`document.querySelector("[data-id=again]").click()`);
+  }
+}
+
 /** 공을 치지 않고 끝난 경기에도 결과 보기 단추가 보이고, 누르면 끝 화면이 나와야 한다 */
 async function checkEnd([w, h, mode]) {
   const { run, shot } = await open(w, h, `${SITE}/?seed=32`); // 이 시드의 칼제구 투수는 볼넷 셋을 준다
@@ -479,12 +502,12 @@ try {
   browser = new WebSocket((await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl);
   await new Promise((r) => (browser.onopen = r));
   await fetch(SITE).catch(() => { throw new Error(`개발 서버(${SITE})가 꺼져 있다`); });
-  await Promise.all(SIZES.map((s, i) => (way === "ends" ? checkEnd : way === "pages" ? checkPages : way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)).concat(way === "pages" ? [[390, 844], [320, 568], [667, 375], [1280, 800]].map(checkGive) : []));
+  await Promise.all(SIZES.map((s, i) => (way === "ends" ? checkEnd : way === "pages" ? checkPages : way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)).concat(way === "ends" ? [checkFirst([375, 667])] : way === "pages" ? [[390, 844], [320, 568], [667, 375], [1280, 800]].map(checkGive) : []));
   // 찍은 화면을 한 장에 모은다
   if (process.env.LOOK_ONLY) shots.splice(0, shots.length, ...shots.filter((x) => process.env.LOOK_ONLY.split(",").includes(x.name))); // 이 화면만 한 장에 담는다
   const sheet = await open(1500, 2200);
   await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);
-  for (const [w, h] of [...SIZES, [1280, 800]]) {
+  for (const [w, h] of [...SIZES, ...(way === "ends" ? [[375, 667]] : []), [1280, 800]]) {
     const row = shots.filter((s) => s.w === w);
     const tall = w > 1000 ? 420 : w > h ? 112 : 366;
     await sheet.run(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<div style="display:flex;flex-wrap:wrap;gap:6px;padding:3px">${row.map((s) => `<div>${s.w}x${s.h} ${s.name}<br><img height=${tall} src="data:image/png;base64,${s.data}"></div>`).join("")}</div>`)})`);

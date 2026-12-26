@@ -9,6 +9,9 @@ interface Note { v: string; art: Art; date: string; title: string; items: [Kind,
  * 가운데 숫자는 새로 할 것이 생겼을 때, 끝 숫자는 고치기만 했을 때 올린다. 게임하는 사람이 알아들을 말로 적는다
  */
 export const NOTES: Note[] = [
+  { v: "1.28.2", art: "derby", date: "2026.12.27", title: "짧아진 첫 판", items: [
+    ["개선", "홈런 더비를 처음 하는 사람은 첫 판을 5구로 가볍게 칩니다. 다음 판부터는 10구입니다"],
+  ] },
   { v: "1.28.1", art: "real", date: "2026.12.27", title: "작은 화면 점수판 정리", items: [
     ["수정", "작은 폰이나 눕힌 화면에서 실전 야구, 세이브, 도장깨기의 점수가 주자 그림과 볼카운트를 가리던 문제를 고쳤습니다"],
   ] },

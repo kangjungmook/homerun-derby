@@ -229,6 +229,9 @@ export const BODY_BAT: { pitch: Partial<Config["pitch"]>; swing: Partial<Config[
 /** 도장깨기는 투수마다 난이도를 맞춰 두었으므로, 조준한 스윙이 늘 같은 각으로 뜬다 */
 export const BOSS_AIM: Partial<Config["input"]> = { aimLate: 0, aimHigh: 0 };
 
+/** 처음 온 사람이 치는 첫 더비의 공 */
+export const FIRST_BALLS = 5;
+
 /** 10구 더비를 이만큼 치면 권할 난이도. 알맞으면 null */
 export const nextLevel = (level: Level, hr: number): Level | null =>
   level === "easy" ? (hr >= 5 ? "normal" : null) : hr >= 5 && level === "normal" ? "hard" : hr <= 1 ? (level === "hard" ? "normal" : "easy") : null;
