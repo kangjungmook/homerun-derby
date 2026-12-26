@@ -8,7 +8,7 @@ import { closed, freshSite, site } from "./site-live";
 import { trackEntry } from "./entry-analytics";
 import { cheerThumb, emblem, fitThumb, tintOf, thumb } from "./emblem";
 import { POWERS } from "./power";
-import { CONFIG, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
+import { CONFIG, FIRST_BALLS, GOOGLE_CLIENT, swingWith, type BatKind, type Level } from "./config";
 import { closePrompt, googleButton, inApp, outside } from "./google";
 import { used } from "./play-log";
 import { claim, feats, hasFace, readyCount } from "./feats";
@@ -56,6 +56,9 @@ const BAT: Record<BatKind, [string, string]> = {
 export const batName = (id: BatId) => (inShop(id) ? SHOP[id].name : BAT[id][0]);
 
 /** 난이도별 최고 기록: 홈런 수가 먼저, 같으면 비거리 */
+/** 홈런 더비를 한 번도 끝내 보지 않았는가. 그 사람의 첫 판은 FIRST_BALLS구다 */
+export const newcomer = () => !load("derbied", false) && !Object.keys(load("best", {})).length;
+
 export function keepBest(level: Level, hr: number, best: number): boolean {
   const all = load<Partial<Record<Level, { hr: number; best: number }>>>("best", {});
   const old = all[level];
@@ -1172,7 +1175,7 @@ export function createMenu(root: HTMLElement, on: Actions) {
     });
     const b = BOSSES[foe];
     $("title").textContent = boss ? b.name : MODE[mode][0];
-    $("about").textContent = boss ? b.note : mode === "swing" && combo ? "네 번 모아 쳐서 멀리 날립니다" : MODE[mode][1];
+    $("about").textContent = boss ? b.note : mode === "swing" && combo ? "네 번 모아 쳐서 멀리 날립니다" : mode === "derby" && newcomer() ? `첫 판은 공 ${FIRST_BALLS}개로 가볍게 칩니다` : MODE[mode][1];
     $("wear").hidden = !boss || foe >= beaten;
     $("wear").textContent = load("uniform", -1) === foe ? "내 옷 입기" : "이 유니폼 입기";
     $("start").textContent = boss ? "도전하기" : mode === "swing" && DEVICE === "desktop" ? "치는 방법 보기" : mode === "swing" && !watched().includes(playKind()) ? "치는 방법 보고 시작" : "경기 시작";

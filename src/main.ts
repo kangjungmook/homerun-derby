@@ -21,7 +21,7 @@ import { ARMS, makePitches, type Pitch } from "./sim/pitch";
 import { duelBoost } from "./sim/duel";
 import { after, before, flying, type Scene as Situation } from "./cast";
 import { duelBat, createBot, createMatch, type Match, type Mode } from "./match";
-import { REVIVE_MS, createMenu, keepBest, keepNinth, keepRush, ninth, batName } from "./menu";
+import { REVIVE_MS, createMenu, keepBest, newcomer, keepNinth, keepRush, ninth, batName } from "./menu";
 import { invite, isRoom, lockRoom, newRoom, openRoom, type Listed, type Room } from "./net";
 import { fresh } from "./feats";
 import { stamps, tasks } from "./daily";
@@ -572,7 +572,7 @@ function newGame(id: string | null = null, given?: number, power = false, at: At
   results = [];
   streak = 0;
   drill = id || at || real || rush || body || load(drillKey(), false) ? 0 : PRACTICE.length;
-  brief = !id && !at && !real && !rush && !body && !load("derbied", false) && !Object.keys(load("best", {})).length;
+  brief = !id && !at && !real && !rush && !body && newcomer();
   touched = warmed = false;
   spare = 3;
   ui.mode(real ? "real" : rush ? "rush" : "alone");

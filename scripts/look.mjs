@@ -309,6 +309,8 @@ async function checkPages([w, h]) {
   for (const [g, m] of [[0, "derby"], [0, "rush"], [0, "swing"], [1, "real"], [1, "save"], [1, "boss"]]) {
     await run(`document.querySelector("[name=group][value='${g}']").click(); document.querySelector("[name=mode][value=${m}]").click()`);
     await settle();
+    const hid = await run(`(() => { const b = document.querySelector("[data-id=start]").getBoundingClientRect(), t = document.querySelector(".tabs").getBoundingClientRect(); return b.bottom > t.top ? Math.round(b.bottom - t.top) : 0; })()`);
+    if (hid) problems.push(`${w}x${h} ${m} 시작 단추가 아래 메뉴에 ${hid}px 가린다`);
     for (const [k, css] of [["groups", ".groups"], ["modes", ".modes"], ["how", ".how"], ["start", "[data-id=start]"]]) seen[k].push([m, await at(css)]);
     if (["derby", "swing", "save", "boss"].includes(m)) await keep(m);
   }
@@ -348,6 +350,7 @@ async function checkPages([w, h]) {
   await rest(300);
   await run(`(() => { const z = document.querySelector("[data-id=picZoom]"); z.value = 1.4; z.dispatchEvent(new Event("input")); })()`);
   await settle();
+  if (await run(`document.querySelector("[data-id=picOk]").getBoundingClientRect().bottom > innerHeight || document.querySelector("[data-id=picBox]").scrollHeight > document.querySelector("[data-id=picBox]").clientHeight + 1`)) problems.push(`${w}x${h} 사진 창이 화면을 넘는다`);
   await keep("사진 자리");
   await run(`document.querySelector("[data-id=picOk]").click()`);
   await settle();
@@ -509,10 +512,12 @@ try {
   await sheet.run(`document.body.style.cssText = "margin:0;background:#222;font:14px sans-serif;color:#fff"`);
   for (const [w, h] of [...SIZES, ...(way === "ends" ? [[375, 667]] : []), [1280, 800]]) {
     const row = shots.filter((s) => s.w === w);
-    const tall = w > 1000 ? 420 : w > h ? 112 : 366;
+    const tall = w > 1000 ? 420 : w > h ? 220 : 366;
     await sheet.run(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(`<div style="display:flex;flex-wrap:wrap;gap:6px;padding:3px">${row.map((s) => `<div>${s.w}x${s.h} ${s.name}<br><img height=${tall} src="data:image/png;base64,${s.data}"></div>`).join("")}</div>`)})`);
   }
   await sheet.run(`Promise.all([...document.images].map((i) => i.decode()))`);
+  // 넘치는 줄이 잘리지 않게 다 담길 만큼 늘린다
+  await sheet.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: Math.max(600, await sheet.run("document.body.scrollHeight")), deviceScaleFactor: 1.5, mobile: false });
   mkdirSync(".vite", { recursive: true });
   const out = `.vite/look-${way}.png`;
   writeFileSync(out, Buffer.from(await sheet.shot(), "base64"));
