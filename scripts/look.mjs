@@ -4,6 +4,7 @@
 //   npm run look -- swing   풀스윙을 가짜 센서 값으로
 //   npm run look -- combo   모았다가 한 방을 가짜 센서 값으로
 //   npm run look -- pages   첫 화면의 높이와 뒤로 단추의 자리가 어디서나 같은지
+//   npm run look -- ends    실전, 세이브, 도장깨기가 삼진이나 볼넷으로 끝나도 결과 화면으로 넘어가는지
 // 크롬은 하나만 띄우고 화면 크기마다 창을 연다 (탭으로 열면 가려진 탭이 멈춘다). 시간은 진짜로 기다리지 않고 게임의 시계를 돌린다.
 // 화면은 .vite/look-<치는 법>.png 한 장에 모은다
 import { spawn } from "node:child_process";
@@ -14,8 +15,8 @@ import { join } from "node:path";
 const way = process.argv[2] ?? "aim";
 const SITE = process.env.SITE ?? "http://localhost:5174";
 const CHROME = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const PORT = { aim: 9333, up: 9334, swing: 9335, combo: 9336, pages: 9337 }[way]; // 두 방식을 함께 돌려도 부딪히지 않는다
-const SIZES = way === "combo" || way === "pages" ? [[390, 844], [320, 568], [375, 667], [667, 375]] : [[390, 844], [320, 568], [667, 375]];
+const PORT = { aim: 9333, up: 9334, swing: 9335, combo: 9336, pages: 9337, ends: 9338 }[way]; // 두 방식을 함께 돌려도 부딪히지 않는다
+const SIZES = way === "ends" ? [[390, 844, "real"], [320, 568, "save"], [667, 375, "boss"]] : way === "combo" || way === "pages" ? [[390, 844], [320, 568], [375, 667], [667, 375]] : [[390, 844], [320, 568], [667, 375]];
 const LIMIT = { frame: 32, triangles: 250e3 }; // CPU를 4배 느리게 했을 때 한 장(ms)과 그리는 삼각형
 
 const began = Date.now();
@@ -46,7 +47,7 @@ const INJECT = `(() => {
     if (b.power) Object.assign(j, { top: top.map((r, i) => ({ ...r, skin: ["bolt", "flame", "wave", "standard", "heavy"][i % 5] })), kings: [["bolt", 0], ["flame", 1], ["wave", 2], ["standard", 3], ["heavy", 4]].map(([skin, i]) => ({ skin, name: top[i].name, pts: top[i].pts })) });
     return new Response(JSON.stringify(j), { headers: { "content-type": "application/json" } });
   };
-  const kept = { google: true, token: "x", name: me.name, drilled: true, drilledAim: true, greeted: 1e9, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: ${way === "swing" || way === "combo"}, calm: false, way: "${way === "swing" || way === "combo" || way === "pages" ? "aim" : way}" } };
+  const kept = { ${way === "ends" ? "beaten: 3, " : ""}google: true, token: "x", name: me.name, drilled: true, drilledAim: true, greeted: 1e9, noticed: true, merged: true, seen: "1.5.0", level: "normal", lag: 20, lagAim: 20, mode: "derby", settings: { volume: 0, aim: 1, vibrate: ${way === "swing" || way === "combo"}, calm: false, way: "${way === "swing" || way === "combo" || way === "pages" || way === "ends" ? "aim" : way}" } };
   localStorage.clear();
   for (const [k, v] of Object.entries(kept)) localStorage.setItem("derby." + k, JSON.stringify(v));
   if (${process.argv.includes("photo")}) { // 고른 사진 대신 그린 그림
@@ -370,6 +371,49 @@ async function checkPages([w, h]) {
   same("뒤로", backs.map(([n, p]) => [n, p.split(",").slice(0, 2).join()]));
 }
 
+/** 공을 치지 않고 끝난 경기에도 결과 보기 단추가 보이고, 누르면 끝 화면이 나와야 한다 */
+async function checkEnd([w, h, mode]) {
+  const { run, shot } = await open(w, h, `${SITE}/?seed=32`); // 이 시드의 칼제구 투수는 볼넷 셋을 준다
+  for (let i = 0; !(await run(`!!window.derby && !!document.querySelector(".tabs [data-go=rank]") && !document.querySelector("#boot:not(.done)")`).catch(() => false)); i++) {
+    if (i > 200) throw new Error(`${mode} 게임이 뜨지 않는다`);
+    await rest(50);
+  }
+  await run(`V.start(); document.querySelector("[name=group][value='1']").click(); document.querySelector("[name=mode][value=${mode}]").click(); ${mode === "boss" ? `document.querySelector("[name=foe][value='3']").click();` : ""} document.querySelector("[data-id=start]").click()`);
+  // 칠 때는 가만히 있고, 던질 때는 존 밖으로만 던져 삼진이나 볼넷이 나오게 한다. 경기가 끝나고 3초가 지나면 멈춘다
+  await run(`V.end = 0; V.go = () => {
+    for (let i = 0; i < 60; i++) {
+      const d = window.derby(), [x, y] = [innerWidth / 2, innerHeight * 0.65], next = document.querySelector("[data-id=next]");
+      if (d.phase === "done") { V.end = 0; document.querySelector("[data-id=again]").click(); }
+      else if (d.duel?.pitcher === null) { V.end ||= V.now(); const hit = d.duel.turns.at(-1).play; if (V.now() - V.end > (hit ? 40000 : 5000)) return d.duel.turns.at(-1).call; if (hit && next.checkVisibility()) next.click(); }
+      else if (next.checkVisibility()) next.click();
+      else if (d.phase === "aim") {
+        if (!V.lock) { V.touch("pointerdown", x, y); V.touch("pointermove", x + 90, y + 60); V.touch("pointerup", x + 90, y + 60); V.lock = V.now(); }
+        else if (V.now() - V.lock >= 885) { V.lock = 0; V.touch("pointerdown", x, y); V.touch("pointerup", x, y); }
+      }
+      V.step(1000 / 30);
+    }
+    return "";
+  }`);
+  const keep = async (name) => shots.push({ w, h, name, data: await shot() });
+  await run(`for (let i = 0; i < 30; i++) V.step()`);
+  // 점수, 주자, 볼카운트가 서로 가리지 않는다
+  const over = await run(`(() => {
+    const b = [...document.querySelectorAll("[data-id=duel] .team span, [data-id=duel] .team b, [data-id=duel] .count svg, [data-id=duel] .bso")].filter((e) => e.checkVisibility() && (e.textContent || e.matches("svg"))).map((e) => { const g = document.createRange(); g.selectNodeContents(e); const r = (e.matches("b") ? g : e).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }).sort((p, q) => p[0] - q[0]);
+    return b.some((r, i) => i && r[0] < b[i - 1][1]) || b.at(-1)[1] > innerWidth ? JSON.stringify(b) : "";
+  })()`);
+  if (over) problems.push(`${w}x${h} ${mode} 점수판이 겹친다 ${over}`);
+  await keep(`${mode} 점수판`);
+  let call = "";
+  for (let i = 0; i < 400 && !call; i++) { call = await run("V.go()"); await rest(2); }
+  await keep(`${mode} ${call}`);
+  if (!["walk", "strikeout"].includes(call)) return problems.push(`${mode}: 삼진이나 볼넷으로 끝내지 못했다 (${call || "끝나지 않음"})`);
+  if (!(await run(`document.querySelector("[data-id=next]").checkVisibility()`))) return problems.push(`${mode}: ${call}으로 끝났는데 결과 보기 단추가 없다`);
+  await run(`document.querySelector("[data-id=next]").click(); for (let i = 0; i < 40; i++) V.step()`);
+  await keep(`${mode} 결과`);
+  if (!(await run(`document.querySelector("[data-id=end]").checkVisibility()`))) problems.push(`${mode}: 결과 화면이 나오지 않는다`);
+  else console.log(`${mode}: ${call}으로 끝나고 "${await run(`document.querySelector("[data-id=endHr]").textContent`)}"`);
+}
+
 async function check([w, h], first) {
   const { send, run, shot } = await open(w, h, `${SITE}/?seed=74`);
   for (let i = 0; ; i++) { // 로딩 화면이 걷힐 때까지
@@ -435,7 +479,7 @@ try {
   browser = new WebSocket((await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()).webSocketDebuggerUrl);
   await new Promise((r) => (browser.onopen = r));
   await fetch(SITE).catch(() => { throw new Error(`개발 서버(${SITE})가 꺼져 있다`); });
-  await Promise.all(SIZES.map((s, i) => (way === "pages" ? checkPages : way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)).concat(way === "pages" ? [[390, 844], [320, 568], [667, 375], [1280, 800]].map(checkGive) : []));
+  await Promise.all(SIZES.map((s, i) => (way === "ends" ? checkEnd : way === "pages" ? checkPages : way === "swing" || way === "combo" ? checkSwing : check)(s, i === 0)).concat(way === "pages" ? [[390, 844], [320, 568], [667, 375], [1280, 800]].map(checkGive) : []));
   // 찍은 화면을 한 장에 모은다
   if (process.env.LOOK_ONLY) shots.splice(0, shots.length, ...shots.filter((x) => process.env.LOOK_ONLY.split(",").includes(x.name))); // 이 화면만 한 장에 담는다
   const sheet = await open(1500, 2200);
